@@ -154,6 +154,44 @@ func TestConventionalEnvNamesAreProtected(t *testing.T) {
 	}
 }
 
+func TestSelfProtectionIsAlwaysReadonly(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	// No defaults, an allow rule for the file: self-protection still holds.
+	s := New(root, home, nil, nil).With(nil, []string{".claude/settings.json"}, "project")
+	for _, p := range []string{
+		filepath.Join(root, ".claude/settings.json"),
+		filepath.Join(root, ".sorokin-skills.toml"),
+		filepath.Join(home, ".claude/settings.json"),
+		filepath.Join(home, ".config/sorokin-skills/config.toml"),
+		filepath.Join(root, ".codex/config.toml"),
+		filepath.Join(root, ".git/hooks/pre-commit"),
+	} {
+		rule, ok := s.MatchReadonly(p, false)
+		if !ok || rule.Source != GuardSource {
+			t.Errorf("%s should be read-only by self-protection, got %+v %v", p, rule, ok)
+		}
+		if _, ok := s.Match(p); ok {
+			t.Errorf("%s should stay readable", p)
+		}
+	}
+}
+
+func TestReadonlyTreeCoversParents(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	s := New(root, home, nil, nil)
+	for _, p := range []string{filepath.Join(root, ".claude"), root, home, filepath.Join(home, ".config")} {
+		if _, ok := s.MatchReadonly(p, true); !ok {
+			t.Errorf("removing %s removes a read-only file", p)
+		}
+		if _, ok := s.MatchReadonly(p, false); ok {
+			t.Errorf("%s itself is not read-only", p)
+		}
+	}
+	if _, ok := s.MatchReadonly(filepath.Join(root, "src"), true); ok {
+		t.Error("src holds no read-only file")
+	}
+}
+
 func sampleName(pattern string) string {
 	return strings.NewReplacer("**", "x", "*", "x", "?", "x").Replace(pattern)
 }

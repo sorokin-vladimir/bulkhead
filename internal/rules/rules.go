@@ -24,21 +24,24 @@ type Rule struct {
 	Source  string
 }
 
-// Set holds the protect and allow rules for one project.
+// Set holds the protect, allow and read-only rules for one project.
 type Set struct {
-	roots   []string
-	homes   []string
-	protect []Rule
-	allow   []Rule
+	roots    []string
+	homes    []string
+	protect  []Rule
+	allow    []Rule
+	readonly []Rule
 }
 
 // New builds a set for the project at root, with home as the home directory.
+// The set always carries the self-protection read-only rules.
 func New(root, home string, protect, allow []Rule) *Set {
 	return &Set{
-		roots:   variants(root),
-		homes:   variants(home),
-		protect: append([]Rule(nil), protect...),
-		allow:   append([]Rule(nil), allow...),
+		roots:    variants(root),
+		homes:    variants(home),
+		protect:  append([]Rule(nil), protect...),
+		allow:    append([]Rule(nil), allow...),
+		readonly: toRules(guardReadonly, GuardSource),
 	}
 }
 
@@ -72,6 +75,60 @@ func (s *Set) Match(p string) (Rule, bool) {
 		}
 	}
 	return Rule{}, false
+}
+
+// MatchReadonly reports the read-only rule that forbids changing the absolute
+// path p. With tree, p is also caught when it is a directory holding a
+// read-only file, for commands that remove or move a whole tree. Allow rules
+// do not apply: they are exceptions to protect only.
+func (s *Set) MatchReadonly(p string, tree bool) (Rule, bool) {
+	for _, candidate := range variants(p) {
+		if rule, ok := s.find(s.readonly, candidate); ok {
+			return rule, true
+		}
+		if !tree {
+			continue
+		}
+		for _, rule := range s.readonly {
+			for _, base := range s.bases(rule) {
+				if within(base, candidate) {
+					return rule, true
+				}
+			}
+		}
+	}
+	return Rule{}, false
+}
+
+// bases are the absolute paths a rule's matches lie under: the pattern up to
+// its first glob character. A basename rule has none.
+func (s *Set) bases(rule Rule) []string {
+	lit := rule.Pattern
+	if i := strings.IndexAny(lit, "*?[{"); i >= 0 {
+		lit = lit[:i]
+	}
+	lit = strings.TrimSuffix(lit, "/")
+	var out []string
+	switch KindOf(rule.Pattern) {
+	case Home:
+		rel := strings.TrimPrefix(strings.TrimPrefix(lit, "~"), "/")
+		for _, home := range s.homes {
+			out = append(out, filepath.Join(home, filepath.FromSlash(rel)))
+		}
+	case Absolute:
+		out = append(out, filepath.FromSlash(lit))
+	case Anchored:
+		for _, root := range s.roots {
+			out = append(out, filepath.Join(root, filepath.FromSlash(lit)))
+		}
+	}
+	return out
+}
+
+// within reports whether p is dir or lies inside it.
+func within(p, dir string) bool {
+	rel, err := filepath.Rel(dir, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func (s *Set) allowed(p string) bool {

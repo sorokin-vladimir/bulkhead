@@ -56,10 +56,15 @@ func (c Context) command(cmd string, depth int) Decision {
 		}
 		switch x := n.(type) {
 		case *syntax.Redirect:
+			s, ok := literal(x.Word)
+			if !ok {
+				break
+			}
 			if x.Op == syntax.RdrIn || x.Op == syntax.RdrInOut {
-				if s, ok := literal(x.Word); ok {
-					d = c.path(s)
-				}
+				d = c.path(s)
+			}
+			if !d.Deny && writeRedirects[x.Op] {
+				d = c.writePath(s, false)
 			}
 		case *syntax.CallExpr:
 			d = c.call(x, depth)
@@ -212,6 +217,9 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 	if d := secretManager(args); d.Deny {
 		return d
 	}
+	if d := c.writes(name, rest); d.Deny {
+		return d
+	}
 	if metaOnly[name] {
 		return Decision{}
 	}
@@ -233,6 +241,10 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 func (c Context) code(src string) Decision {
 	for _, m := range quotedInCode.FindAllStringSubmatch(src, -1) {
 		if d := c.path(m[1]); d.Deny {
+			return d
+		}
+		// Reads and writes look alike in a program: any mention counts.
+		if d := c.writePath(m[1], false); d.Deny {
 			return d
 		}
 	}
@@ -299,6 +311,32 @@ func (c Context) path(p string) Decision {
 	return Decision{}
 }
 
+// writePath denies changing p when a read-only rule covers it; tree also
+// covers directories that hold a read-only file.
+func (c Context) writePath(p string, tree bool) Decision {
+	if p == "" {
+		return Decision{}
+	}
+	rule, ok := c.Set.MatchReadonly(c.abs(p), tree)
+	if !ok {
+		return Decision{}
+	}
+	if rule.Source == rules.GuardSource {
+		return deny(fmt.Sprintf("%s holds secret-guard's protection (%q): read it, but do not change it; ask the person to edit it",
+			p, rule.Pattern))
+	}
+	return deny(fmt.Sprintf("%s is read-only under %q (%s): read it, but do not change it", p, rule.Pattern, rule.Source))
+}
+
+// editPath checks a file an edit tool would change: it must be neither
+// read-only nor protected.
+func (c Context) editPath(p string) Decision {
+	if d := c.writePath(p, false); d.Deny {
+		return d
+	}
+	return c.path(p)
+}
+
 func (c Context) abs(p string) string {
 	if strings.HasPrefix(p, "~/") {
 		return filepath.Join(c.Home, p[2:])
@@ -313,7 +351,8 @@ func (c Context) abs(p string) string {
 // checked as a path, so a plain read still fails closed.
 func (c Context) words(fields []string) Decision {
 	for _, f := range fields {
-		if d := c.path(strings.Trim(f, `"'`)); d.Deny {
+		f = strings.TrimLeft(strings.Trim(f, `"'`), "<>&|")
+		if d := c.editPath(f); d.Deny {
 			return d
 		}
 	}

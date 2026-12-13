@@ -93,6 +93,28 @@ func TestPreDeniesCodexPatchOnProtectedFile(t *testing.T) {
 	}
 }
 
+func TestPreDeniesEditsOfReadonlyFiles(t *testing.T) {
+	set, root := maskProject(t)
+	settings := filepath.Join(root, ".claude", "settings.json")
+	for _, tc := range []map[string]any{
+		{"tool_name": "Edit", "tool_input": map[string]any{"file_path": settings, "old_string": "a", "new_string": "b"}},
+		{"tool_name": "Write", "tool_input": map[string]any{"file_path": settings, "content": "{}"}},
+		{"tool_name": "apply_patch", "tool_input": map[string]any{"command": "*** Begin Patch\n*** Delete File: .sorokin-skills.toml\n*** End Patch\n"}},
+	} {
+		tc["hook_event_name"] = "PreToolUse"
+		if d, _ := decision(handle(t, Codex, set, tc)); d != "deny" {
+			t.Errorf("%v should be denied", tc["tool_name"])
+		}
+	}
+	v := handle(t, Claude, set, map[string]any{
+		"hook_event_name": "PreToolUse", "tool_name": "Read",
+		"tool_input": map[string]any{"file_path": settings},
+	})
+	if v != nil {
+		t.Errorf("reading a read-only file passes, got %v", v)
+	}
+}
+
 func TestPreAnswersKeysFromOutsideTheSandbox(t *testing.T) {
 	set, _ := maskProject(t)
 	for _, cmd := range []string{"secret-guard keys .env", "secret-guard.exe keys .env"} {

@@ -121,7 +121,7 @@ The default level adds protection without changing how the agent works. `--stric
 - copying it elsewhere: `cp .env /tmp/x`, redirects;
 - printing the environment: `env`, `printenv`, `export -p`, `set`, `echo $GITHUB_TOKEN`;
 - secret managers: `op read`, `vault read`, `kubectl get secret`, `security find-generic-password -w`;
-- editing the protection itself: `.sorokin-skills.toml`, `.claude/settings.json`, `~/.claude/settings.json`.
+- changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`): `.sorokin-skills.toml`, `~/.config/sorokin-skills/`, `.claude/settings.json`, `.claude/settings.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`. The agent may still read these files. No config can take them off the list.
 
 The refusal tells the agent which rule matched and points it to `secret-guard keys`.
 
@@ -168,6 +168,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 ## Limits
 
 - **No defense against a hostile agent.** At the default level, an agent set on it can transform a value before printing it (base64, one character at a time) and get past masking. Against that, use `--strict`, or run the agent as another user or in a container.
+- **Writes are caught by the command, not by the file.** At the default level the hook knows the usual ways to write a file. A program that writes on its own, such as a script the agent saved first or `git clean`, gets past it.
 - **Exported variables are not files.** An agent started from your shell inherits them. Masking hides the values of secret-looking names wherever they show up, `~/.zshenv` included, but a secret under another name, or a program that uses the variable on the agent's behalf, gets past it. See below.
 - **Windows** is not checked live yet. Claude Code has no sandbox there, so hooks and masking do the work.
 

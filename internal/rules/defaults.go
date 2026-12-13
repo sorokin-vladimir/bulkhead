@@ -54,6 +54,23 @@ var defaultAllow = []string{
 	"*.pub",
 }
 
+// GuardSource marks the read-only rules that keep secret-guard itself in place.
+const GuardSource = "self-protection"
+
+// guardReadonly are the files that hold the protection: the config, the
+// hosts' settings and hooks. The agent may read them but not change them, or
+// it could switch the protection off. Every Set carries them, whatever the
+// config says.
+var guardReadonly = []string{
+	".sorokin-skills.toml",
+	"~/.config/sorokin-skills/**",
+	".claude/settings.json",
+	".claude/settings.local.json",
+	"~/.claude/settings.json",
+	".codex/**",
+	".git/hooks/**",
+}
+
 // DefaultProtect is the built-in list of protected patterns.
 func DefaultProtect() []Rule { return toRules(defaultProtect, DefaultSource) }
 

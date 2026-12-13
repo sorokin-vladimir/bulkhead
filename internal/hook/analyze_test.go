@@ -12,7 +12,7 @@ import (
 func context(t *testing.T) Context {
 	t.Helper()
 	root, home := t.TempDir(), t.TempDir()
-	for _, f := range []string{".env", ".env.example", "README.md", "src/app.py"} {
+	for _, f := range []string{".env", ".env.example", "README.md", "src/app.py", ".claude/settings.json", ".sorokin-skills.toml", ".codex/hooks.json"} {
 		p := filepath.Join(root, f)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -128,6 +128,95 @@ EOF`,
 	} {
 		if d := Command(cmd, c); d.Deny {
 			t.Errorf("should pass: %s (reason: %s)", cmd, d.Reason)
+		}
+	}
+}
+
+func TestWritesToReadonlyFilesAreDenied(t *testing.T) {
+	c := context(t)
+	for _, cmd := range []string{
+		// redirects
+		`echo x > .claude/settings.json`,
+		`echo x >> .sorokin-skills.toml`,
+		`echo x &> .claude/settings.json`,
+		`echo x &>> .claude/settings.json`,
+		`echo x >| .claude/settings.json`,
+		`cat <> .claude/settings.json`,
+		`echo x > ~/.claude/settings.json`,
+		`echo x > ~/.config/sorokin-skills/config.toml`,
+		`echo x > .codex/hooks.json`,
+		`echo x > .git/hooks/pre-commit`,
+		// writers
+		`sed -i "" s/a/b/ .claude/settings.json`,
+		`sed -i.bak s/a/b/ .claude/settings.json`,
+		`sed --in-place s/a/b/ .claude/settings.json`,
+		`perl -pi -e s/a/b/ .claude/settings.json`,
+		`echo x | tee .claude/settings.json`,
+		`echo x | tee -a .sorokin-skills.toml`,
+		`truncate -s 0 .claude/settings.json`,
+		`touch .sorokin-skills.toml`,
+		`chmod 666 .claude/settings.json`,
+		`rm .claude/settings.json`,
+		`rm -f .sorokin-skills.toml`,
+		`rm -rf .claude`,
+		`rm -rf .codex`,
+		`rm -rf .`,
+		`unlink .sorokin-skills.toml`,
+		`mv .claude/settings.json /tmp/x`,
+		`mv /tmp/x .claude/settings.json`,
+		`mv .claude /tmp/x`,
+		`cp /tmp/x .claude/settings.json`,
+		`cp /tmp/settings.json .claude/`,
+		`cp -t .claude /tmp/settings.json`,
+		`install -m 644 /tmp/x .claude/settings.json`,
+		`ln -sf /tmp/x .claude/settings.json`,
+		`dd if=/tmp/x of=.claude/settings.json`,
+		`rm .claude/*`,
+		// nesting and interpreters
+		`bash -c "echo x > .claude/settings.json"`,
+		`sh -c 'rm .sorokin-skills.toml'`,
+		`eval "echo x > .claude/settings.json"`,
+		`sudo tee .claude/settings.json`,
+		`env FOO=1 rm .sorokin-skills.toml`,
+		`python3 -c "open('.claude/settings.json','w').write('{}')"`,
+		`node -e "require('fs').writeFileSync('.sorokin-skills.toml','')"`,
+		`echo x > .claude/settings.json && (unbalanced`,
+	} {
+		if d := Command(cmd, c); !d.Deny {
+			t.Errorf("should deny: %s", cmd)
+		}
+	}
+}
+
+func TestReadsOfReadonlyFilesPass(t *testing.T) {
+	c := context(t)
+	for _, cmd := range []string{
+		`cat .claude/settings.json`,
+		`grep hooks .claude/settings.json`,
+		`jq . .claude/settings.json`,
+		`cat < .sorokin-skills.toml`,
+		`cat ~/.config/sorokin-skills/config.toml`,
+		`cp .claude/settings.json /tmp/x`,
+		`ls .codex`,
+		`sed -n 1,5p .claude/settings.json`,
+		`cp ../x .`,
+		`rm -rf src`,
+		`echo x > notes.txt`,
+	} {
+		if d := Command(cmd, c); d.Deny {
+			t.Errorf("should pass: %s (reason: %s)", cmd, d.Reason)
+		}
+	}
+}
+
+func TestReadonlyDenialExplains(t *testing.T) {
+	d := Command(`echo x > .claude/settings.json`, context(t))
+	if !d.Deny {
+		t.Fatal("not denied")
+	}
+	for _, want := range []string{".claude/settings.json", "read"} {
+		if !strings.Contains(d.Reason, want) {
+			t.Errorf("reason %q lacks %q", d.Reason, want)
 		}
 	}
 }

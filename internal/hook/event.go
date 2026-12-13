@@ -81,12 +81,12 @@ func (c Context) pre(ev Event) Decision {
 	case "Grep", "Glob":
 		return c.path(str("path"))
 	case "Edit", "Write", "NotebookEdit", "MultiEdit":
-		return c.path(str("file_path"))
+		return c.editPath(str("file_path"))
 	case "apply_patch":
 		for _, v := range ev.ToolInput {
 			if s, ok := v.(string); ok {
 				for _, m := range patchFile.FindAllStringSubmatch(s, -1) {
-					if d := c.path(strings.TrimSpace(m[1])); d.Deny {
+					if d := c.editPath(strings.TrimSpace(m[1])); d.Deny {
 						return d
 					}
 				}
