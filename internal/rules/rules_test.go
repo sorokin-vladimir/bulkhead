@@ -176,6 +176,27 @@ func TestSelfProtectionIsAlwaysReadonly(t *testing.T) {
 	}
 }
 
+func TestUserReadonlyAddsToSelfProtection(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	s := New(root, home, nil, nil).WithReadonly([]string{"~/.config/tele/config.yml"}, "global")
+	rule, ok := s.MatchReadonly(filepath.Join(home, ".config/tele/config.yml"), false)
+	if !ok || rule.Source != "global" {
+		t.Errorf("got %+v %v", rule, ok)
+	}
+	if _, ok := s.MatchReadonly(filepath.Join(root, ".claude/settings.json"), false); !ok {
+		t.Error("user rules must not replace self-protection")
+	}
+	if _, ok := s.MatchReadonly(filepath.Join(home, ".codex/config.toml"), false); !ok {
+		t.Error("the global Codex config is self-protected")
+	}
+	if _, ok := s.MatchReadonly(filepath.Join(home, ".codex/hooks.json"), false); !ok {
+		t.Error("the global Codex hooks are self-protected")
+	}
+	if got := s.Readonly(); len(got) == 0 || got[0].Source != GuardSource || got[len(got)-1].Source != "global" {
+		t.Errorf("self-protection first, then user rules: %+v", got)
+	}
+}
+
 func TestReadonlyTreeCoversParents(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
 	s := New(root, home, nil, nil)

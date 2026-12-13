@@ -29,12 +29,14 @@ type Config struct {
 	UseDefaults bool
 	Protect     []Entry
 	Allow       []Entry
+	Readonly    []Entry
 }
 
 type file struct {
 	SecretGuard struct {
 		Protect     []string `toml:"protect"`
 		Allow       []string `toml:"allow"`
+		Readonly    []string `toml:"readonly"`
 		UseDefaults *bool    `toml:"use_defaults"`
 	} `toml:"secret_guard"`
 }
@@ -75,6 +77,9 @@ func Load(home, root string) (Config, error) {
 		}
 		for _, p := range sg.Allow {
 			cfg.Allow = append(cfg.Allow, Entry{p, layer.source})
+		}
+		for _, p := range sg.Readonly {
+			cfg.Readonly = append(cfg.Readonly, Entry{p, layer.source})
 		}
 		if sg.UseDefaults != nil {
 			cfg.UseDefaults = *sg.UseDefaults

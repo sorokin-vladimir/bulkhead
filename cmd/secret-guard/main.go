@@ -17,7 +17,8 @@ import (
 const usage = `usage: secret-guard <command> [args]
 
 commands:
-  check <path>...   tell whether each path is protected, and by which rule
+  check <path>...   tell whether each path is protected or read-only, and by
+                    which rule
   keys <file>       list the key names in a secrets file, without values
   install --host claude|codex [--strict] [--dry-run]
                     write the host's read bans into this project's settings;
@@ -114,9 +115,15 @@ func check(paths []string, e env) (string, int, error) {
 	var b strings.Builder
 	code := 0
 	for _, p := range paths {
-		if rule, ok := set.MatchFrom(e.cwd, p); ok {
+		abs := p
+		if !filepath.IsAbs(abs) {
+			abs = filepath.Join(e.cwd, p)
+		}
+		if rule, ok := set.Match(abs); ok {
 			fmt.Fprintf(&b, "%s: protected by %q (%s)\n", p, rule.Pattern, rule.Source)
 			code = 1
+		} else if rule, ok := set.MatchReadonly(abs, false); ok {
+			fmt.Fprintf(&b, "%s: read-only by %q (%s)\n", p, rule.Pattern, rule.Source)
 		} else {
 			fmt.Fprintf(&b, "%s: not protected\n", p)
 		}
@@ -160,7 +167,11 @@ func loadSet(e env) (*rules.Set, error) {
 	for _, entry := range cfg.Allow {
 		allow = append(allow, rules.Rule{Pattern: entry.Pattern, Source: entry.Source})
 	}
-	return rules.New(root, e.home, protect, allow), nil
+	set := rules.New(root, e.home, protect, allow)
+	for _, entry := range cfg.Readonly {
+		set = set.WithReadonly([]string{entry.Pattern}, entry.Source)
+	}
+	return set, nil
 }
 
 // projectRoot is the nearest directory up from dir holding .git or the project

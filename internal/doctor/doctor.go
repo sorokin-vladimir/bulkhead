@@ -168,7 +168,11 @@ func codex(e Env, plan native.Plan, files []string) []Finding {
 		out = append(out, Finding{Fail, CheckCodex, fmt.Sprintf("%d paths missing in .codex/config.toml (%s): run secret-guard install --host codex",
 			len(missing), list(missing))})
 	} else {
-		out = append(out, Finding{OK, CheckCodex, fmt.Sprintf("%d paths in the secret-guard profile of .codex/config.toml", len(plan.Codex))})
+		msg := fmt.Sprintf("%d paths in the secret-guard profile of .codex/config.toml", len(plan.Codex))
+		if len(plan.SkippedForCodex) > 0 {
+			msg += "; outside the project, only the hook holds " + list(plan.SkippedForCodex)
+		}
+		out = append(out, Finding{OK, CheckCodex, msg})
 	}
 
 	trusted := install.Trusted(userConfig, rootVariants(e.Root)...)

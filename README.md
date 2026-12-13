@@ -105,6 +105,8 @@ Then check the result:
 secret-guard doctor
 ```
 
+After you upgrade secret-guard, run `install` again in each project: a new version may add rules, and `doctor` fails until they are written.
+
 ## Levels
 
 | | Default | `--strict` |
@@ -121,7 +123,8 @@ The default level adds protection without changing how the agent works. `--stric
 - copying it elsewhere: `cp .env /tmp/x`, redirects;
 - printing the environment: `env`, `printenv`, `export -p`, `set`, `echo $GITHUB_TOKEN`;
 - secret managers: `op read`, `vault read`, `kubectl get secret`, `security find-generic-password -w`;
-- changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`): `.sorokin-skills.toml`, `~/.config/sorokin-skills/`, `.claude/settings.json`, `.claude/settings.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`. The agent may still read these files. No config can take them off the list.
+- changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`): `.sorokin-skills.toml`, `~/.config/sorokin-skills/`, `.claude/settings.json`, `.claude/settings.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. The agent may still read these files. No config can take them off the list;
+- changing a [read-only file](#read-only-files) of your own, in the same ways.
 
 The refusal tells the agent which rule matched and points it to `secret-guard keys`.
 
@@ -153,6 +156,19 @@ allow = ["deploy/schema.json"]
 Both files add up. `secret-guard check <path>` tells whether a path is protected and by which rule. After changing the config, run `install` again.
 
 Neither host can ban a glob minus an exception. When your `protect` glob covers an allowed file, `install` writes the files it protects now one by one, and `doctor` tells you when new files need another `install`. Rules for your home folder never go into the committed Codex config, since they would carry your username.
+
+### Read-only files
+
+Some files the agent should read but never change, such as a tool's config that sets what an agent may do through it. List them under `readonly`:
+
+```toml
+[secret_guard]
+readonly = ["~/.config/tele/config.yml"]
+```
+
+Patterns work as in `protect`; a whole folder takes `/**`. Global and project lists add up, and they add to the built-in self-protection, never replace it. `allow` does not apply to them. A path in both `protect` and `readonly` stays protected.
+
+In Claude Code a read-only file gets an `Edit` deny rule, which the sandbox also applies to commands; in Codex, read access in the profile. Read-only paths in your home folder stay out of the Codex profile, as above: there the hook alone holds them, and `doctor` says so. `secret-guard check` reports a read-only path and exits 0, since reading it is allowed.
 
 ## In VS Code
 

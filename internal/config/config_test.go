@@ -42,6 +42,18 @@ allow = [".env.ci"]
 	assertHas(t, cfg.Allow, Entry{".env.ci", ProjectSource})
 }
 
+func TestReadonlyListsAddUp(t *testing.T) {
+	home, root := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(home, ".config/sorokin-skills/config.toml"), "[secret_guard]\nreadonly = [\"~/.config/tele/config.yml\"]\n")
+	write(t, filepath.Join(root, ".sorokin-skills.toml"), "[secret_guard]\nreadonly = [\"deploy/policy.json\"]\nuse_defaults = false\n")
+	cfg, err := Load(home, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertHas(t, cfg.Readonly, Entry{"~/.config/tele/config.yml", GlobalSource})
+	assertHas(t, cfg.Readonly, Entry{"deploy/policy.json", ProjectSource})
+}
+
 func TestMissingFilesGiveDefaultsOnly(t *testing.T) {
 	cfg, err := Load(t.TempDir(), t.TempDir())
 	if err != nil {

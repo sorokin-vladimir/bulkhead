@@ -325,7 +325,8 @@ func (c Context) writePath(p string, tree bool) Decision {
 		return deny(fmt.Sprintf("%s holds secret-guard's protection (%q): read it, but do not change it; ask the person to edit it",
 			p, rule.Pattern))
 	}
-	return deny(fmt.Sprintf("%s is read-only under %q (%s): read it, but do not change it", p, rule.Pattern, rule.Source))
+	return deny(fmt.Sprintf("%s is read-only by %q (%s): read it, but do not change it; ask the person to edit it",
+		p, rule.Pattern, rule.Source))
 }
 
 // editPath checks a file an edit tool would change: it must be neither

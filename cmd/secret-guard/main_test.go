@@ -71,6 +71,19 @@ func TestCheckUsesProjectConfig(t *testing.T) {
 	}
 }
 
+func TestCheckReportsReadonlyPath(t *testing.T) {
+	e, root := setup(t)
+	cfg := "[secret_guard]\nreadonly = [\"src/policy.yml\"]\n"
+	if err := os.WriteFile(filepath.Join(root, ".sorokin-skills.toml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := call(e, "check", "policy.yml", "../.sorokin-skills.toml")
+	if r.code != 0 || strings.Count(r.stdout, "read-only") != 2 ||
+		!strings.Contains(r.stdout, "src/policy.yml") || !strings.Contains(r.stdout, "self-protection") {
+		t.Errorf("a read-only path is readable, so check exits 0 and names the rule: %+v", r)
+	}
+}
+
 func TestKeysListsNamesWithoutValues(t *testing.T) {
 	e, _ := setup(t)
 	r := call(e, "keys", "../.env")

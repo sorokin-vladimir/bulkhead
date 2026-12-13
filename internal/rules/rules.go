@@ -53,6 +53,17 @@ func (s *Set) With(protect, allow []string, source string) *Set {
 	return &out
 }
 
+// WithReadonly returns the set with read-only patterns from one source added
+// after the ones it has. Self-protection always stays.
+func (s *Set) WithReadonly(patterns []string, source string) *Set {
+	out := *s
+	out.readonly = append(append([]Rule(nil), s.readonly...), toRules(patterns, source)...)
+	return &out
+}
+
+// Readonly lists the read-only rules: self-protection first, then the config's.
+func (s *Set) Readonly() []Rule { return append([]Rule(nil), s.readonly...) }
+
 // Root is the project root the set was built for.
 func (s *Set) Root() string { return s.roots[0] }
 

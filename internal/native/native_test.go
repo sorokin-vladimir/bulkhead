@@ -51,7 +51,11 @@ func TestClaudeProtectsTheGuardConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Edit(/.sorokin-skills.toml)", "Edit(/.claude/settings.json)", "Edit(/.claude/settings.local.json)"} {
+	for _, want := range []string{
+		"Edit(**/.sorokin-skills.toml)", "Edit(/.claude/settings.json)", "Edit(/.claude/settings.local.json)",
+		"Edit(~/.claude/settings.json)", "Edit(~/.config/sorokin-skills/**)", "Edit(/.codex/**)", "Edit(/.git/hooks/**)",
+		"Edit(~/.codex/config.toml)", "Edit(~/.codex/hooks.json)",
+	} {
 		if !slices.Contains(plan.Claude.Deny, want) {
 			t.Errorf("missing %s", want)
 		}
@@ -97,6 +101,56 @@ func TestCodexKeepsItsConfigReadOnly(t *testing.T) {
 	for _, want := range []Entry{{".codex", "read"}, {".git/hooks", "read"}, {".sorokin-skills.toml", "read"}} {
 		if !slices.Contains(plan.Codex, want) {
 			t.Errorf("missing %+v", want)
+		}
+	}
+}
+
+func TestReadonlyTranslatesEachPatternForm(t *testing.T) {
+	root := project(t)
+	s := set(root, nil, nil).WithReadonly([]string{"~/.config/tele/config.yml", "deploy/*.json", "policy.toml", "/etc/app.conf"}, "test")
+	plan, err := Build(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Edit(~/.config/tele/config.yml)", "Edit(/deploy/*.json)", "Edit(**/policy.toml)", "Edit(//etc/app.conf)"} {
+		if !slices.Contains(plan.Claude.Deny, want) {
+			t.Errorf("missing %s in %v", want, plan.Claude.Deny)
+		}
+	}
+	for _, rule := range plan.Claude.Deny {
+		if rule == "Read(~/.config/tele/config.yml)" || rule == "Read(/deploy/*.json)" {
+			t.Errorf("read-only files stay readable: %s", rule)
+		}
+	}
+	for _, want := range []string{"~/.config/tele/config.yml", "./policy.toml", "/etc/app.conf"} {
+		if !slices.Contains(plan.Claude.DenyWrite, want) {
+			t.Errorf("missing %s in denyWrite %v", want, plan.Claude.DenyWrite)
+		}
+	}
+	for _, want := range []Entry{{"deploy/*.json", "read"}, {"policy.toml", "read"}, {"**/policy.toml", "read"}} {
+		if !slices.Contains(plan.Codex, want) {
+			t.Errorf("missing %+v in %+v", want, plan.Codex)
+		}
+	}
+	for _, want := range []string{"~/.config/tele/config.yml", "/etc/app.conf"} {
+		if !slices.Contains(plan.SkippedForCodex, want) {
+			t.Errorf("%s stays out of the project profile: %+v", want, plan.SkippedForCodex)
+		}
+	}
+	if slices.Contains(plan.SkippedForCodex, "~/.claude/settings.json") {
+		t.Error("self-protection is not reported as left out")
+	}
+}
+
+func TestProtectWinsOverReadonlyInCodex(t *testing.T) {
+	root := project(t)
+	plan, err := Build(set(root, []string{"policy.toml"}, nil).WithReadonly([]string{"policy.toml"}, "test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range plan.Codex {
+		if e.Path == "policy.toml" && e.Access != "deny" {
+			t.Errorf("a protected path stays denied: %+v", plan.Codex)
 		}
 	}
 }

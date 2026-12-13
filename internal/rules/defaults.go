@@ -68,6 +68,8 @@ var guardReadonly = []string{
 	".claude/settings.local.json",
 	"~/.claude/settings.json",
 	".codex/**",
+	"~/.codex/config.toml",
+	"~/.codex/hooks.json",
 	".git/hooks/**",
 }
 

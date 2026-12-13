@@ -23,7 +23,7 @@ func TestInstallClaudeWritesProjectSettings(t *testing.T) {
 		t.Fatalf("got %+v", r)
 	}
 	s := read(t, filepath.Join(root, ".claude/settings.json"))
-	for _, want := range []string{`"Read(**/.env)"`, `"Edit(/.sorokin-skills.toml)"`} {
+	for _, want := range []string{`"Read(**/.env)"`, `"Edit(**/.sorokin-skills.toml)"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %s", want)
 		}
