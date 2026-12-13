@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 - 2026-12-13
+
+### Features
+
+- Add read-only files to the config
+
+### Fixes
+
+- Refuse shell writes to the protection itself
+
 ## 0.1.2 - 2026-12-10
 
 ### Fixes

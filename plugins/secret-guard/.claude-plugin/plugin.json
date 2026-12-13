@@ -1,6 +1,6 @@
 {
   "name": "secret-guard",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Tells the agent how to work when secret-guard keeps secret values out of its context.",
   "author": {
     "name": "Vladimir Sorokin",
