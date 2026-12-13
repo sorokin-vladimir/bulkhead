@@ -20,9 +20,11 @@ commands:
   check <path>...   tell whether each path is protected or read-only, and by
                     which rule
   keys <file>       list the key names in a secrets file, without values
-  install --host claude|codex [--strict] [--dry-run]
+  install --host claude|codex [--strict] [--dry-run] [--rules-update install|report]
                     write the host's read bans into this project's settings;
-                    --strict also turns the sandbox on
+                    --strict also turns the sandbox on; --rules-update says
+                    whether a session start writes missing rules or only
+                    reports them (asked once on a terminal)
   doctor            check that the protection is in place and works
   hook --host claude|codex
                     answer one hook event from stdin (called by the host)
@@ -40,6 +42,11 @@ type env struct {
 	home      string
 	codexHome string
 	environ   []string
+	// tty tells whether a person sits at the terminal: then install may ask
+	// on prompt and read the answer from in.
+	tty    bool
+	in     io.Reader
+	prompt io.Writer
 }
 
 func main() {
@@ -57,7 +64,8 @@ func main() {
 	if codexHome == "" {
 		codexHome = filepath.Join(home, ".codex")
 	}
-	e := env{cwd: cwd, home: home, codexHome: codexHome, environ: os.Environ()}
+	e := env{cwd: cwd, home: home, codexHome: codexHome, environ: os.Environ(),
+		tty: isTerminal(os.Stdin) && isTerminal(os.Stderr), in: os.Stdin, prompt: os.Stderr}
 	os.Exit(runWithInput(os.Args[1:], e, os.Stdin, os.Stdout, os.Stderr))
 }
 
@@ -150,12 +158,24 @@ func listKeys(args []string, e env) (string, error) {
 	return keys.Render(list), nil
 }
 
+func isTerminal(f *os.File) bool {
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
 // loadSet builds the rule set for the project that contains e.cwd.
 func loadSet(e env) (*rules.Set, error) {
+	set, _, err := load(e)
+	return set, err
+}
+
+// load reads the config for the project that contains e.cwd and builds its
+// rule set.
+func load(e env) (*rules.Set, config.Config, error) {
 	root := projectRoot(e.cwd)
 	cfg, err := config.Load(e.home, root)
 	if err != nil {
-		return nil, err
+		return nil, config.Config{}, err
 	}
 	var protect, allow []rules.Rule
 	if cfg.UseDefaults {
@@ -171,7 +191,7 @@ func loadSet(e env) (*rules.Set, error) {
 	for _, entry := range cfg.Readonly {
 		set = set.WithReadonly([]string{entry.Pattern}, entry.Source)
 	}
-	return set, nil
+	return set, cfg, nil
 }
 
 // projectRoot is the nearest directory up from dir holding .git or the project

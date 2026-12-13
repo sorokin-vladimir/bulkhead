@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"io"
@@ -29,6 +30,12 @@ func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
 	input, err := io.ReadAll(stdin)
 	if err != nil {
 		return "", err
+	}
+	var ev struct {
+		Name string `json:"hook_event_name"`
+	}
+	if json.Unmarshal(input, &ev) == nil && ev.Name == "SessionStart" {
+		return sessionStart(e, *host, input)
 	}
 	out, err := hook.Handle(h, input, func(cwd string) (hook.Context, error) {
 		ctx := e

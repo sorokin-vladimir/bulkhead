@@ -13,11 +13,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BurntSushi/toml"
-
 	"github.com/sorokin-vladimir/secret-guard/internal/install"
 	"github.com/sorokin-vladimir/secret-guard/internal/native"
-	"github.com/sorokin-vladimir/secret-guard/internal/ojson"
 	"github.com/sorokin-vladimir/secret-guard/internal/rules"
 )
 
@@ -103,34 +100,17 @@ func claude(e Env, plan native.Plan) Finding {
 	if err != nil {
 		return Finding{Fail, CheckClaude, err.Error()}
 	}
-	v, err := ojson.Parse(data)
+	missing, err := install.MissingClaude(data, plan)
 	if err != nil {
 		return Finding{Fail, CheckClaude, ".claude/settings.json is not valid JSON"}
-	}
-	obj := v.(*ojson.Object)
-	perms := obj.Child("permissions")
-	var missing []string
-	for _, want := range []struct {
-		key   string
-		rules []string
-	}{{"deny", plan.Claude.Deny}, {"ask", plan.Claude.Ask}} {
-		have := stringList(perms, want.key)
-		for _, rule := range want.rules {
-			if !slices.Contains(have, rule) {
-				missing = append(missing, rule)
-			}
-		}
 	}
 	if len(missing) > 0 {
 		return Finding{Fail, CheckClaude, fmt.Sprintf("%d rules missing in .claude/settings.json (%s): run secret-guard install --host claude",
 			len(missing), list(missing))}
 	}
 	level := "default (permission rules; the sandbox is your choice)"
-	sandbox := obj.Child("sandbox")
-	if enabled, _ := sandbox.Get("enabled"); enabled == true {
-		if unsandboxed, _ := sandbox.Get("allowUnsandboxedCommands"); unsandboxed == false {
-			level = "strict (permission rules and the sandbox)"
-		}
+	if install.LevelOf(data) == install.Strict {
+		level = "strict (permission rules and the sandbox)"
 	}
 	return Finding{OK, CheckClaude, fmt.Sprintf("%d rules in .claude/settings.json, level: %s", len(plan.Claude.Deny), level)}
 }
@@ -148,20 +128,9 @@ func codex(e Env, plan native.Plan, files []string) []Finding {
 		return []Finding{{Fail, CheckCodex, err.Error()}}
 	}
 
-	var cfg struct {
-		Permissions map[string]struct {
-			Filesystem map[string]any `toml:"filesystem"`
-		} `toml:"permissions"`
-	}
-	if _, err := toml.Decode(string(data), &cfg); err != nil {
+	missing, _, err := install.MissingCodex(data, plan)
+	if err != nil {
 		return []Finding{{Fail, CheckCodex, ".codex/config.toml is not valid TOML"}}
-	}
-	roots, _ := cfg.Permissions["secret-guard"].Filesystem[":workspace_roots"].(map[string]any)
-	var missing []string
-	for _, entry := range plan.Codex {
-		if roots[entry.Path] != entry.Access {
-			missing = append(missing, entry.Path)
-		}
 	}
 	var out []Finding
 	if len(missing) > 0 {
@@ -241,7 +210,7 @@ func hooks(e Env) (Finding, bool) {
 		return Finding{Fail, CheckHooks, "hooks missing for " + strings.Join(missing, ", ")}, true
 	}
 	if len(outdated) > 0 {
-		return Finding{Fail, CheckHooks, "hooks are outdated, so they may not fail closed when secret-guard is missing, for " +
+		return Finding{Fail, CheckHooks, "hooks are outdated: they may not fail closed or keep the rules current, for " +
 			strings.Join(outdated, ", ")}, true
 	}
 	if len(present) == 0 {
@@ -316,18 +285,6 @@ func environment(e Env) Finding {
 			strings.Join(names, ", ") + "; the README shows how to keep them in the Keychain instead"}
 	}
 	return Finding{OK, CheckEnvironment, "no secret-looking environment variables"}
-}
-
-func stringList(obj *ojson.Object, key string) []string {
-	v, _ := obj.Get(key)
-	arr, _ := v.([]any)
-	var out []string
-	for _, item := range arr {
-		if s, ok := item.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 func list(items []string) string {

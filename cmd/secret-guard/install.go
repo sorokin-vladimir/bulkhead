@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"flag"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/sorokin-vladimir/secret-guard/internal/config"
 	"github.com/sorokin-vladimir/secret-guard/internal/install"
 	"github.com/sorokin-vladimir/secret-guard/internal/native"
 )
@@ -26,18 +28,22 @@ func installCmd(args []string, e env) (string, error) {
 	host := fs.String("host", "", "claude or codex")
 	strict := fs.Bool("strict", false, "also turn the sandbox on, which changes how the agent works")
 	dryRun := fs.Bool("dry-run", false, "show what would be written, write nothing")
+	rulesUpdate := fs.String("rules-update", "", "install or report: what a session start does when rules are missing")
 	if err := fs.Parse(args); err != nil {
 		return "", err
 	}
 	if *host != "claude" && *host != "codex" {
 		return "", errors.New("install needs --host claude or --host codex")
 	}
+	if *rulesUpdate != "" && *rulesUpdate != config.RulesInstall && *rulesUpdate != config.RulesReport {
+		return "", fmt.Errorf("--rules-update is %q, want %s or %s", *rulesUpdate, config.RulesInstall, config.RulesReport)
+	}
 	level := install.Default
 	if *strict {
 		level = install.Strict
 	}
 
-	set, err := loadSet(e)
+	set, cfg, err := load(e)
 	if err != nil {
 		return "", err
 	}
@@ -47,6 +53,11 @@ func installCmd(args []string, e env) (string, error) {
 	}
 	root := set.Root()
 	var report strings.Builder
+	if !*dryRun {
+		if err := chooseRulesUpdate(e, cfg, *rulesUpdate, &report); err != nil {
+			return "", err
+		}
+	}
 	var targets []target
 	var userConfig []byte
 
@@ -105,6 +116,41 @@ func apply(root string, t target, dryRun bool, report *strings.Builder) error {
 		}
 		fmt.Fprintf(report, "wrote %s\n", shown)
 	}
+	return nil
+}
+
+const rulesUpdateQuestion = `When a secret-guard upgrade or a config change adds rules, should
+secret-guard write them into the project settings at session start?
+  [Y] yes, write them and tell me (install)
+  [n] no, only tell me what to run (report)
+> `
+
+// chooseRulesUpdate saves the rules_update mode in the global config: the one
+// the flag names, else the person's answer the first time install runs on a
+// terminal. Without either, nothing is saved and report applies.
+func chooseRulesUpdate(e env, cfg config.Config, flagValue string, report *strings.Builder) error {
+	mode := flagValue
+	if mode == "" {
+		if cfg.GlobalRulesUpdateSet || !e.tty || e.in == nil || e.prompt == nil {
+			return nil
+		}
+		if _, err := io.WriteString(e.prompt, rulesUpdateQuestion); err != nil {
+			return err
+		}
+		answer, err := bufio.NewReader(e.in).ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return err
+		}
+		mode = config.RulesInstall
+		if a := strings.ToLower(strings.TrimSpace(answer)); a == "n" || a == "no" {
+			mode = config.RulesReport
+		}
+	}
+	path, err := config.SaveRulesUpdate(e.home, mode)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(report, "saved rules_update = %q in %s\n", mode, path)
 	return nil
 }
 

@@ -24,12 +24,23 @@ type Entry struct {
 	Source  string
 }
 
+// What the SessionStart hook does when the host settings lack current rules.
+const (
+	RulesInstall = "install" // write them and tell the person
+	RulesReport  = "report"  // only tell the person what to run
+)
+
 // Config is the merged secret-guard configuration.
 type Config struct {
 	UseDefaults bool
 	Protect     []Entry
 	Allow       []Entry
 	Readonly    []Entry
+	// RulesUpdate is RulesInstall or RulesReport; the project's value wins.
+	RulesUpdate string
+	// GlobalRulesUpdateSet tells whether the global config chose a mode, so
+	// install asks only once per machine.
+	GlobalRulesUpdateSet bool
 }
 
 type file struct {
@@ -38,6 +49,7 @@ type file struct {
 		Allow       []string `toml:"allow"`
 		Readonly    []string `toml:"readonly"`
 		UseDefaults *bool    `toml:"use_defaults"`
+		RulesUpdate string   `toml:"rules_update"`
 	} `toml:"secret_guard"`
 }
 
@@ -54,7 +66,7 @@ func ProjectPath(root string) string {
 // Load merges the global and the project config. A missing file is fine; a
 // broken one is an error, so protection never falls back silently.
 func Load(home, root string) (Config, error) {
-	cfg := Config{UseDefaults: true}
+	cfg := Config{UseDefaults: true, RulesUpdate: RulesReport}
 	layers := []struct {
 		path   string
 		source string
@@ -83,6 +95,16 @@ func Load(home, root string) (Config, error) {
 		}
 		if sg.UseDefaults != nil {
 			cfg.UseDefaults = *sg.UseDefaults
+		}
+		switch sg.RulesUpdate {
+		case "":
+		case RulesInstall, RulesReport:
+			cfg.RulesUpdate = sg.RulesUpdate
+			if layer.source == GlobalSource {
+				cfg.GlobalRulesUpdateSet = true
+			}
+		default:
+			return Config{}, fmt.Errorf("read %s: rules_update is %q, want %q or %q", layer.path, sg.RulesUpdate, RulesInstall, RulesReport)
 		}
 	}
 	return cfg, nil

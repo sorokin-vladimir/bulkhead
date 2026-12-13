@@ -1,0 +1,95 @@
+package install
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/sorokin-vladimir/secret-guard/internal/native"
+	"github.com/sorokin-vladimir/secret-guard/internal/ojson"
+)
+
+// LevelOf tells the level a Claude Code settings file was installed at: strict
+// when the sandbox is on and commands may not leave it.
+func LevelOf(settings []byte) Level {
+	v, err := ojson.Parse(settings)
+	if err != nil {
+		return Default
+	}
+	obj, ok := v.(*ojson.Object)
+	if !ok {
+		return Default
+	}
+	sandbox := obj.Child("sandbox")
+	enabled, _ := sandbox.Get("enabled")
+	unsandboxed, _ := sandbox.Get("allowUnsandboxedCommands")
+	if enabled == true && unsandboxed == false {
+		return Strict
+	}
+	return Default
+}
+
+// MissingClaude lists the deny and ask rules of plan that a Claude Code
+// settings file lacks, in plan order.
+func MissingClaude(settings []byte, plan native.Plan) ([]string, error) {
+	v, err := ojson.Parse(settings)
+	if err != nil {
+		return nil, fmt.Errorf("settings are not valid JSON: %w", err)
+	}
+	obj, ok := v.(*ojson.Object)
+	if !ok {
+		return nil, fmt.Errorf("settings are not a JSON object")
+	}
+	perms := obj.Child("permissions")
+	var missing []string
+	for _, want := range []struct {
+		key   string
+		rules []string
+	}{{"deny", plan.Claude.Deny}, {"ask", plan.Claude.Ask}} {
+		have := stringList(perms, want.key)
+		for _, rule := range want.rules {
+			if !slices.Contains(have, rule) && !slices.Contains(missing, rule) {
+				missing = append(missing, rule)
+			}
+		}
+	}
+	return missing, nil
+}
+
+// MissingCodex lists the paths of plan that the secret-guard profile in a
+// project's Codex config.toml lacks or gives another access. ok is false when
+// the config holds no secret-guard profile.
+func MissingCodex(config []byte, plan native.Plan) (missing []string, ok bool, err error) {
+	var cfg struct {
+		DefaultPermissions string `toml:"default_permissions"`
+		Permissions        map[string]struct {
+			Filesystem map[string]any `toml:"filesystem"`
+		} `toml:"permissions"`
+	}
+	if _, err := toml.Decode(string(config), &cfg); err != nil {
+		return nil, false, fmt.Errorf("config is not valid TOML: %w", err)
+	}
+	if cfg.DefaultPermissions != profileName {
+		return nil, false, nil
+	}
+	roots, _ := cfg.Permissions[profileName].Filesystem[":workspace_roots"].(map[string]any)
+	for _, entry := range plan.Codex {
+		if roots[entry.Path] != entry.Access && !slices.Contains(missing, entry.Path) {
+			missing = append(missing, entry.Path)
+		}
+	}
+	return missing, true, nil
+}
+
+func stringList(obj *ojson.Object, key string) []string {
+	v, _ := obj.Get(key)
+	arr, _ := v.([]any)
+	var out []string
+	for _, item := range arr {
+		if s, ok := item.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}

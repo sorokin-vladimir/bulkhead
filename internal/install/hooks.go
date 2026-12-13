@@ -27,11 +27,20 @@ var (
 	codexCommand  = hookCommand("codex")
 )
 
-// addClaudeHooks puts the PreToolUse and PostToolUse hooks into settings.
+// SessionStart sources on which secret-guard brings the host rules up to
+// date; clear, compact and fork continue a session whose rules were checked.
+const (
+	claudeStartMatcher = "startup|resume"
+	codexStartMatcher  = "^(startup|resume)$"
+)
+
+// addClaudeHooks puts the PreToolUse, PostToolUse and SessionStart hooks into
+// settings. A failing SessionStart hook must not block the session.
 func addClaudeHooks(settings *ojson.Object) {
 	hooks := settings.Child("hooks")
 	setGroup(hooks, "PreToolUse", claudePreMatcher, claudeCommand, true)
 	setGroup(hooks, "PostToolUse", "*", claudeCommand, true)
+	setGroup(hooks, "SessionStart", claudeStartMatcher, claudeCommand, false)
 }
 
 // CodexHooks merges secret-guard's hooks into a Codex hooks.json. data may be empty.
@@ -47,6 +56,7 @@ func CodexHooks(data []byte) ([]byte, bool, error) {
 	hooks := obj.Child("hooks")
 	setGroup(hooks, "PreToolUse", "^(Bash|apply_patch)$", codexCommand, false)
 	setGroup(hooks, "PostToolUse", ".*", codexCommand, false)
+	setGroup(hooks, "SessionStart", codexStartMatcher, codexCommand, false)
 	out, err := ojson.Encode(obj)
 	if err != nil {
 		return nil, false, err
@@ -102,22 +112,43 @@ func HasHooks(data []byte) bool {
 		return false
 	}
 	for _, event := range []string{"PreToolUse", "PostToolUse"} {
-		groups, _ := obj.Get(event)
-		list, _ := groups.([]any)
-		found := false
-		for _, g := range list {
-			found = found || isOurs(g)
-		}
-		if !found {
+		if !ourGroupIn(obj, event) {
 			return false
 		}
 	}
 	return true
 }
 
-// HooksCurrent reports whether every secret-guard hook in a settings or hooks
-// file runs the command this version installs for host ("claude", "codex").
+// hasOurGroup reports whether a settings or hooks file has a secret-guard
+// group for event.
+func hasOurGroup(data []byte, event string) bool {
+	v, err := ojson.Parse(data)
+	if err != nil {
+		return false
+	}
+	hooks, _ := v.(*ojson.Object).Get("hooks")
+	obj, ok := hooks.(*ojson.Object)
+	return ok && ourGroupIn(obj, event)
+}
+
+func ourGroupIn(hooks *ojson.Object, event string) bool {
+	groups, _ := hooks.Get(event)
+	list, _ := groups.([]any)
+	for _, g := range list {
+		if isOurs(g) {
+			return true
+		}
+	}
+	return false
+}
+
+// HooksCurrent reports whether a settings or hooks file has the SessionStart
+// hook and every secret-guard hook in it runs the command this version
+// installs for host ("claude", "codex").
 func HooksCurrent(data []byte, host string) bool {
+	if !hasOurGroup(data, "SessionStart") {
+		return false
+	}
 	v, err := ojson.Parse(data)
 	if err != nil {
 		return false
@@ -128,7 +159,7 @@ func HooksCurrent(data []byte, host string) bool {
 		return false
 	}
 	want := hookCommand(host)
-	for _, event := range []string{"PreToolUse", "PostToolUse"} {
+	for _, event := range []string{"PreToolUse", "PostToolUse", "SessionStart"} {
 		groups, _ := obj.Get(event)
 		list, _ := groups.([]any)
 		for _, g := range list {

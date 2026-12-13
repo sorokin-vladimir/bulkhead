@@ -225,7 +225,7 @@ func TestClaudeKeepsUserHooksAndReplacesOurs(t *testing.T) {
 	if !strings.Contains(s, "my-linter") {
 		t.Error("the user's hook must stay")
 	}
-	if strings.Contains(s, "--old-flag") || strings.Count(s, "secret-guard hook --host claude") != 2 {
+	if strings.Contains(s, "--old-flag") || strings.Count(s, "secret-guard hook --host claude") != 3 {
 		t.Errorf("our hook entry is replaced, one per event:\n%s", s)
 	}
 }

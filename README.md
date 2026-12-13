@@ -105,7 +105,18 @@ Then check the result:
 secret-guard doctor
 ```
 
-After you upgrade secret-guard, run `install` again in each project: a new version may add rules, and `doctor` fails until they are written.
+### Keeping the rules current
+
+A new version or a change to your config can add rules. When a session starts, secret-guard compares the project's host settings with the current rules. The first `install` on a terminal asks once what to do then, and saves the answer as `rules_update` in `~/.config/sorokin-skills/config.toml`:
+
+- `install`: write the missing rules at the project's level and show one line, such as `secret-guard updated .claude/settings.json: 2 new rules; review and commit it`;
+- `report` (also when nothing was chosen): write nothing and show what to run, at every session start until it is done.
+
+`--rules-update install|report` sets it without the question. A project can choose for itself with `rules_update` in `.sorokin-skills.toml`. Only projects where you ran `install` are touched, and the line goes to you, not to the agent.
+
+In Codex only the profile in `.codex/config.toml` is updated, from the next session. A changed hook in `.codex/hooks.json` runs only after you trust it in `/hooks`, so for that the line tells you to run `install`.
+
+Projects set up before version 0.3.0 have no session-start hook yet: run `install` there once more.
 
 ## Levels
 
