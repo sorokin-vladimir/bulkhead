@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-13
+
+### Features
+
+- Keep host rules current at session start
+
 ## 0.2.0 - 2026-12-13
 
 ### Features
