@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 - 2026-12-14
+
+### Fixes
+
+- Keep personal rules out of committed settings
+
 ## 0.3.0 - 2026-12-13
 
 ### Features
