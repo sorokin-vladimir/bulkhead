@@ -99,6 +99,24 @@ func expect(t *testing.T, findings []Finding, check string, status Status, words
 	}
 }
 
+func TestClaudePersonalRulesBelongInTheLocalFile(t *testing.T) {
+	f := newFixture(t, ".env")
+	f.env.Set = f.env.Set.WithReadonly([]string{"~/.config/tele/config.yml"}, "global")
+	f.installClaude(install.Default)
+	expect(t, Run(f.env), CheckClaude, Fail, "settings.local.json", "install --host claude")
+
+	local, _, err := install.ClaudeLocal(nil, f.plan(), install.Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.write(".claude/settings.local.json", string(local))
+	expect(t, Run(f.env), CheckClaude, OK)
+
+	data, _ := os.ReadFile(filepath.Join(f.root, ".claude/settings.json"))
+	f.write(".claude/settings.json", strings.Replace(string(data), `"deny": [`, `"deny": ["Edit(~/.config/tele/config.yml)", `, 1))
+	expect(t, Run(f.env), CheckClaude, Fail, "committed", "install --host claude")
+}
+
 func TestClaudeNotInstalled(t *testing.T) {
 	f := newFixture(t, ".env")
 	expect(t, Run(f.env), CheckClaude, Warn, "install --host claude")

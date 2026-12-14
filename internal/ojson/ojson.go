@@ -80,6 +80,50 @@ func (o *Object) AddStrings(key string, items []string) int {
 	return added
 }
 
+// RemoveStrings drops from the array under key every string in items and
+// reports how many it dropped. A missing key stays missing.
+func (o *Object) RemoveStrings(key string, items []string) int {
+	v, ok := o.Get(key)
+	if !ok {
+		return 0
+	}
+	arr, ok := v.([]any)
+	if !ok {
+		return 0
+	}
+	drop := map[string]bool{}
+	for _, s := range items {
+		drop[s] = true
+	}
+	var kept []any
+	for _, item := range arr {
+		if s, ok := item.(string); ok && drop[s] {
+			continue
+		}
+		kept = append(kept, item)
+	}
+	if kept == nil {
+		kept = []any{}
+	}
+	o.Set(key, kept)
+	return len(arr) - len(kept)
+}
+
+// Path returns the object reached through keys, without creating any.
+func (o *Object) Path(keys ...string) (*Object, bool) {
+	cur := o
+	for _, k := range keys {
+		v, ok := cur.Get(k)
+		if !ok {
+			return nil, false
+		}
+		if cur, ok = v.(*Object); !ok {
+			return nil, false
+		}
+	}
+	return cur, true
+}
+
 // Parse reads a JSON document whose top level is an object.
 func Parse(data []byte) (any, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))

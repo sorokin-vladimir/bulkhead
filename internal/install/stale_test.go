@@ -57,7 +57,7 @@ func TestLevelOfReadsTheSandbox(t *testing.T) {
 
 func TestMissingClaudeRules(t *testing.T) {
 	src := `{"permissions": {"deny": ["Read(**/.env)", "my own rule"]}}`
-	missing, err := MissingClaude([]byte(src), plan())
+	missing, err := MissingClaude([]byte(src), plan().Claude)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,10 +66,10 @@ func TestMissingClaudeRules(t *testing.T) {
 		t.Errorf("got %v, want %v", missing, want)
 	}
 	full, _, _ := Claude([]byte(src), plan(), Default)
-	if missing, _ := MissingClaude(full, plan()); len(missing) != 0 {
+	if missing, _ := MissingClaude(full, plan().Claude); len(missing) != 0 {
 		t.Errorf("nothing is missing after install: %v", missing)
 	}
-	if _, err := MissingClaude([]byte("not json"), plan()); err == nil {
+	if _, err := MissingClaude([]byte("not json"), plan().Claude); err == nil {
 		t.Error("broken settings are an error")
 	}
 }

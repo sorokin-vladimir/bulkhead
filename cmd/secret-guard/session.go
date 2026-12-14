@@ -64,28 +64,79 @@ func syncClaude(root string, plan native.Plan, write bool) string {
 	if err != nil {
 		return "secret-guard: cannot read " + rel + ": " + err.Error()
 	}
-	missing, err := install.MissingClaude(data, plan)
+	missing, err := install.MissingClaude(data, plan.Claude)
 	if err != nil {
 		return "secret-guard: " + rel + " is not valid JSON; rules not checked"
 	}
 	if !install.HasHooks(data) {
 		return ""
 	}
-	what := changes(len(missing), "rule", !install.HooksCurrent(data, "claude"))
-	if what == "" {
+	level := install.LevelOf(data)
+	shared := changes(len(missing), "rule", len(install.Misplaced(data, plan)), !install.HooksCurrent(data, "claude"))
+	local, own, err := localMissing(root, plan)
+	if err != nil {
+		return "secret-guard: " + localRel + " is not valid JSON; rules not checked"
+	}
+	mine := changes(len(own), "rule", 0, false)
+	if shared == "" && mine == "" {
 		return ""
 	}
 	if !write {
-		return fmt.Sprintf("secret-guard: %s needs %s; run secret-guard install --host claude", rel, what)
+		var needs []string
+		if shared != "" {
+			needs = append(needs, rel+" needs "+shared)
+		}
+		if mine != "" {
+			needs = append(needs, localRel+" needs "+mine)
+		}
+		return "secret-guard: " + strings.Join(needs, ", ") + "; run secret-guard install --host claude"
 	}
-	out, _, err := install.Claude(data, plan, install.LevelOf(data))
-	if err == nil {
-		err = rewrite(filepath.Join(root, rel), out)
+	var done []string
+	if shared != "" {
+		out, _, err := install.Claude(data, plan, level)
+		if err == nil {
+			err = writeSettings(filepath.Join(root, rel), out)
+		}
+		if err != nil {
+			return fmt.Sprintf("secret-guard: could not update %s (%v); run secret-guard install --host claude", rel, err)
+		}
+		done = append(done, rel+" ("+shared+"; review and commit it)")
+	}
+	if mine != "" {
+		note, ok := keepLocalOut(root)
+		if !ok {
+			if len(done) > 0 {
+				return "secret-guard updated " + done[0] + "; " + note
+			}
+			return "secret-guard: " + note
+		}
+		out, _, err := install.ClaudeLocal(local, plan, level)
+		if err == nil {
+			err = writeSettings(filepath.Join(root, localRel), out)
+		}
+		if err != nil {
+			return fmt.Sprintf("secret-guard: could not update %s (%v); run secret-guard install --host claude", localRel, err)
+		}
+		done = append(done, localRel+" ("+mine+")")
+	}
+	return "secret-guard updated " + strings.Join(done, " and ")
+}
+
+// localMissing reads the local settings file and lists the personal rules it
+// lacks. A missing file lacks them all.
+func localMissing(root string, plan native.Plan) (data []byte, missing []string, err error) {
+	if len(plan.Local.Deny) == 0 {
+		return nil, nil, nil
+	}
+	data, err = os.ReadFile(filepath.Join(root, localRel))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, plan.Local.Deny, nil
 	}
 	if err != nil {
-		return fmt.Sprintf("secret-guard: could not update %s (%v); run secret-guard install --host claude", rel, err)
+		return nil, nil, err
 	}
-	return fmt.Sprintf("secret-guard updated %s: %s; review and commit it", rel, what)
+	missing, err = install.MissingClaude(data, plan.Local)
+	return data, missing, err
 }
 
 // syncCodex rewrites only the profile in .codex/config.toml. A changed hook
@@ -105,16 +156,16 @@ func syncCodex(root string, plan native.Plan, write bool) string {
 			lines = append(lines, "secret-guard: "+configRel+" is not valid TOML; rules not checked")
 		case !ok || len(missing) == 0:
 		case !write:
-			lines = append(lines, fmt.Sprintf("secret-guard: %s needs %s; run secret-guard install --host codex", configRel, changes(len(missing), "path", false)))
+			lines = append(lines, fmt.Sprintf("secret-guard: %s needs %s; run secret-guard install --host codex", configRel, changes(len(missing), "path", 0, false)))
 		default:
 			out, _, err := install.Codex(data, plan)
 			if err == nil {
-				err = rewrite(filepath.Join(root, configRel), out)
+				err = writeSettings(filepath.Join(root, configRel), out)
 			}
 			if err != nil {
 				lines = append(lines, fmt.Sprintf("secret-guard: could not update %s (%v); run secret-guard install --host codex", configRel, err))
 			} else {
-				lines = append(lines, fmt.Sprintf("secret-guard updated %s: %s, from the next session; review and commit it", configRel, changes(len(missing), "path", false)))
+				lines = append(lines, fmt.Sprintf("secret-guard updated %s: %s, from the next session; review and commit it", configRel, changes(len(missing), "path", 0, false)))
 			}
 		}
 	}
@@ -124,13 +175,15 @@ func syncCodex(root string, plan native.Plan, write bool) string {
 	return strings.Join(lines, " | ")
 }
 
-// changes names what a settings file lacks: "3 new rules", "updated hooks".
-func changes(n int, noun string, hooks bool) string {
+// changes names what a settings file lacks: "3 new rules", "1 rule moved
+// out", "updated hooks".
+func changes(n int, noun string, moved int, hooks bool) string {
 	var parts []string
-	if n == 1 {
-		parts = append(parts, "1 new "+noun)
-	} else if n > 1 {
-		parts = append(parts, fmt.Sprintf("%d new %ss", n, noun))
+	if n > 0 {
+		parts = append(parts, count(n, "new "+noun))
+	}
+	if moved > 0 {
+		parts = append(parts, count(moved, noun)+" moved out")
 	}
 	if hooks {
 		parts = append(parts, "updated hooks")
@@ -138,11 +191,22 @@ func changes(n int, noun string, hooks bool) string {
 	return strings.Join(parts, " and ")
 }
 
-// rewrite replaces a settings file and keeps its permissions.
-func rewrite(path string, data []byte) error {
-	info, err := os.Stat(path)
-	if err != nil {
+func count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// writeSettings replaces a settings file, keeping its permissions, or creates
+// it.
+func writeSettings(path string, data []byte) error {
+	perm := fs.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		perm = info.Mode().Perm()
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, info.Mode().Perm())
+	return os.WriteFile(path, data, perm)
 }

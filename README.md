@@ -164,7 +164,9 @@ allow = ["deploy/schema.json"]
 # use_defaults = false   # drop the built-in list
 ```
 
-Both files add up. `secret-guard check <path>` tells whether a path is protected and by which rule. After changing the config, run `install` again.
+Both files add up. `secret-guard check <path>` tells whether a path is protected and by which rule. After changing the config, run `install` again, or let the next session start [bring the rules up to date](#keeping-the-rules-current).
+
+Rules from your global config are yours, not the project's, so they stay out of the files you commit. In Claude Code they go into `.claude/settings.local.json`; when git does not ignore that file yet, `install` adds it to the repository's own `.git/info/exclude`, and it never writes your rules into a file git tracks. The committed Codex profile leaves them out; there the hook holds them. Rules that an earlier version put into `.claude/settings.json` move to the local file at the next `install` or session start.
 
 Neither host can ban a glob minus an exception. When your `protect` glob covers an allowed file, `install` writes the files it protects now one by one, and `doctor` tells you when new files need another `install`. Rules for your home folder never go into the committed Codex config, since they would carry your username.
 

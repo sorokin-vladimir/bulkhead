@@ -30,9 +30,34 @@ func LevelOf(settings []byte) Level {
 	return Default
 }
 
-// MissingClaude lists the deny and ask rules of plan that a Claude Code
-// settings file lacks, in plan order.
-func MissingClaude(settings []byte, plan native.Plan) ([]string, error) {
+// Misplaced lists the personal rules of plan that the committed settings
+// file still holds, so install moves them to the local file.
+func Misplaced(settings []byte, plan native.Plan) []string {
+	v, err := ojson.Parse(settings)
+	if err != nil {
+		return nil
+	}
+	obj, ok := v.(*ojson.Object)
+	if !ok {
+		return nil
+	}
+	perms, ok := obj.Path("permissions")
+	if !ok {
+		return nil
+	}
+	have := stringList(perms, "deny")
+	var out []string
+	for _, rule := range plan.Local.Deny {
+		if slices.Contains(have, rule) {
+			out = append(out, rule)
+		}
+	}
+	return out
+}
+
+// MissingClaude lists the deny and ask rules of want that a Claude Code
+// settings file lacks, in order.
+func MissingClaude(settings []byte, want native.Claude) ([]string, error) {
 	v, err := ojson.Parse(settings)
 	if err != nil {
 		return nil, fmt.Errorf("settings are not valid JSON: %w", err)
@@ -43,12 +68,12 @@ func MissingClaude(settings []byte, plan native.Plan) ([]string, error) {
 	}
 	perms := obj.Child("permissions")
 	var missing []string
-	for _, want := range []struct {
+	for _, list := range []struct {
 		key   string
 		rules []string
-	}{{"deny", plan.Claude.Deny}, {"ask", plan.Claude.Ask}} {
-		have := stringList(perms, want.key)
-		for _, rule := range want.rules {
+	}{{"deny", want.Deny}, {"ask", want.Ask}} {
+		have := stringList(perms, list.key)
+		for _, rule := range list.rules {
 			if !slices.Contains(have, rule) && !slices.Contains(missing, rule) {
 				missing = append(missing, rule)
 			}

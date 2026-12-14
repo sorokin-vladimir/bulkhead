@@ -29,18 +29,20 @@ const (
 	Strict
 )
 
-// Claude merges plan into a Claude Code settings.json. data may be empty.
+// Claude merges plan into a Claude Code settings.json, the committed file.
+// Personal rules that an earlier version wrote there move out: they belong
+// in the local file. data may be empty.
 func Claude(data []byte, plan native.Plan, level Level) ([]byte, bool, error) {
-	obj := ojson.NewObject()
-	if len(strings.TrimSpace(string(data))) > 0 {
-		v, err := ojson.Parse(data)
-		if err != nil {
-			return nil, false, fmt.Errorf("settings are not valid JSON: %w", err)
-		}
-		obj = v.(*ojson.Object)
+	obj, err := settingsObject(data)
+	if err != nil {
+		return nil, false, err
 	}
 	obj.Child("permissions").AddStrings("deny", plan.Claude.Deny)
 	obj.Child("permissions").AddStrings("ask", plan.Claude.Ask)
+	obj.Child("permissions").RemoveStrings("deny", plan.Local.Deny)
+	if fsys, ok := obj.Path("sandbox", "filesystem"); ok {
+		fsys.RemoveStrings("denyWrite", plan.Local.DenyWrite)
+	}
 	addClaudeHooks(obj)
 	if level == Strict {
 		sandbox := obj.Child("sandbox")
@@ -48,12 +50,45 @@ func Claude(data []byte, plan native.Plan, level Level) ([]byte, bool, error) {
 		sandbox.Set("allowUnsandboxedCommands", false)
 		sandbox.Child("filesystem").AddStrings("denyWrite", plan.Claude.DenyWrite)
 	}
+	return encode(obj, data)
+}
 
+// ClaudeLocal merges the personal rules of plan into a Claude Code
+// settings.local.json, which stays out of the repository. The sandbox itself
+// is switched on by the committed file. data may be empty.
+func ClaudeLocal(data []byte, plan native.Plan, level Level) ([]byte, bool, error) {
+	obj, err := settingsObject(data)
+	if err != nil {
+		return nil, false, err
+	}
+	obj.Child("permissions").AddStrings("deny", plan.Local.Deny)
+	if level == Strict && len(plan.Local.DenyWrite) > 0 {
+		obj.Child("sandbox").Child("filesystem").AddStrings("denyWrite", plan.Local.DenyWrite)
+	}
+	return encode(obj, data)
+}
+
+func settingsObject(data []byte) (*ojson.Object, error) {
+	if len(strings.TrimSpace(string(data))) == 0 {
+		return ojson.NewObject(), nil
+	}
+	v, err := ojson.Parse(data)
+	if err != nil {
+		return nil, fmt.Errorf("settings are not valid JSON: %w", err)
+	}
+	obj, ok := v.(*ojson.Object)
+	if !ok {
+		return nil, fmt.Errorf("settings are not a JSON object")
+	}
+	return obj, nil
+}
+
+func encode(obj *ojson.Object, before []byte) ([]byte, bool, error) {
 	out, err := ojson.Encode(obj)
 	if err != nil {
 		return nil, false, err
 	}
-	return out, string(out) != string(data), nil
+	return out, string(out) != string(before), nil
 }
 
 // The marked block secret-guard owns in a Codex config.toml.

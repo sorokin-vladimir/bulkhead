@@ -65,6 +65,19 @@ func installCmd(args []string, e env) (string, error) {
 	case "claude":
 		targets = append(targets, target{filepath.Join(".claude", "settings.json"),
 			func(data []byte) ([]byte, bool, error) { return install.Claude(data, plan, level) }})
+		if len(plan.Local.Deny) > 0 {
+			ok := true
+			if !*dryRun {
+				var note string
+				if note, ok = keepLocalOut(root); note != "" {
+					report.WriteString(note + "\n")
+				}
+			}
+			if ok {
+				targets = append(targets, target{filepath.FromSlash(localRel),
+					func(data []byte) ([]byte, bool, error) { return install.ClaudeLocal(data, plan, level) }})
+			}
+		}
 	case "codex":
 		userConfig, _ = os.ReadFile(filepath.Join(e.codexHome, "config.toml"))
 		if level == install.Default && !install.Sandboxed(userConfig) {
@@ -158,7 +171,7 @@ func chooseRulesUpdate(e env, cfg config.Config, flagValue string, report *strin
 // before it uses the project's settings.
 func reportCodex(report *strings.Builder, plan native.Plan, root string, userConfig []byte) {
 	if len(plan.SkippedForCodex) > 0 {
-		fmt.Fprintf(report, "left out of the project profile, which is committed and must not hold absolute paths: %s\n",
+		fmt.Fprintf(report, "left out of the project profile, which is committed and must hold neither absolute paths nor your own rules; the hook holds them: %s\n",
 			strings.Join(plan.SkippedForCodex, ", "))
 	}
 	roots := []string{root}

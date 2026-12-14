@@ -100,7 +100,7 @@ func claude(e Env, plan native.Plan) Finding {
 	if err != nil {
 		return Finding{Fail, CheckClaude, err.Error()}
 	}
-	missing, err := install.MissingClaude(data, plan)
+	missing, err := install.MissingClaude(data, plan.Claude)
 	if err != nil {
 		return Finding{Fail, CheckClaude, ".claude/settings.json is not valid JSON"}
 	}
@@ -108,11 +108,36 @@ func claude(e Env, plan native.Plan) Finding {
 		return Finding{Fail, CheckClaude, fmt.Sprintf("%d rules missing in .claude/settings.json (%s): run secret-guard install --host claude",
 			len(missing), list(missing))}
 	}
+	if moved := install.Misplaced(data, plan); len(moved) > 0 {
+		return Finding{Fail, CheckClaude, fmt.Sprintf("%d rules from your global config sit in .claude/settings.json, which is committed (%s): run secret-guard install --host claude to move them to .claude/settings.local.json",
+			len(moved), list(moved))}
+	}
+	if len(plan.Local.Deny) > 0 {
+		local, err := os.ReadFile(filepath.Join(e.Root, ".claude", "settings.local.json"))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return Finding{Fail, CheckClaude, err.Error()}
+		}
+		missing, err := install.MissingClaude(local, plan.Local)
+		if len(local) == 0 {
+			missing, err = plan.Local.Deny, nil
+		}
+		if err != nil {
+			return Finding{Fail, CheckClaude, ".claude/settings.local.json is not valid JSON"}
+		}
+		if len(missing) > 0 {
+			return Finding{Fail, CheckClaude, fmt.Sprintf("%d rules from your global config missing in .claude/settings.local.json (%s): run secret-guard install --host claude",
+				len(missing), list(missing))}
+		}
+	}
 	level := "default (permission rules; the sandbox is your choice)"
 	if install.LevelOf(data) == install.Strict {
 		level = "strict (permission rules and the sandbox)"
 	}
-	return Finding{OK, CheckClaude, fmt.Sprintf("%d rules in .claude/settings.json, level: %s", len(plan.Claude.Deny), level)}
+	detail := fmt.Sprintf("%d rules in .claude/settings.json, level: %s", len(plan.Claude.Deny), level)
+	if n := len(plan.Local.Deny); n > 0 {
+		detail += fmt.Sprintf("; %d of your own in .claude/settings.local.json", n)
+	}
+	return Finding{OK, CheckClaude, detail}
 }
 
 func codex(e Env, plan native.Plan, files []string) []Finding {
