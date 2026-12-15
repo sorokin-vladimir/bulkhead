@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 - 2026-12-15
+
+### Features
+
+- Mask tokens by their known formats
+
+### Tests
+
+- Allow the token placeholder in secret scan
+
+### Build and CI
+
+- Release without waiting for macOS runners
+
 ## 0.3.2 - 2026-12-15
 
 ### Fixes
