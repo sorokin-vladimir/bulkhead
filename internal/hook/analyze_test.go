@@ -132,6 +132,75 @@ EOF`,
 	}
 }
 
+func TestFreeTextNamingAProtectedFilePasses(t *testing.T) {
+	c := context(t)
+	for _, cmd := range []string{
+		`claude -p "дай мне полный листинг .env"`,
+		`git commit -m "update .env"`,
+		`git commit -m "docs: .env"`,
+		`git commit --message="move it to config/.env"`,
+		"git commit -m \"chore: Tidy up\n\nStop reading .env\"",
+		`git commit -m "` + strings.Repeat("long ", 2000) + `.env"`,
+		`gh issue create --title "Refuse .env" --body "the hook reads .env"`,
+		`echo "now fill in .env"`,
+		`grep -r "copy to .env" src`,
+		`cd src && git commit -m "update .env"`,
+	} {
+		if d := Command(cmd, c); d.Deny {
+			t.Errorf("should pass: %.80s (reason: %.200s)", cmd, d.Reason)
+		}
+	}
+}
+
+func TestProtectedPathsWithSpacesAreDenied(t *testing.T) {
+	c := context(t)
+	for _, f := range []string{"my dir/.env", "prod copy.env", "src/sub dir/.env"} {
+		p := filepath.Join(c.Cwd, f)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, cmd := range []string{
+		`cat "my dir/.env"`,
+		`cat my\ dir/.env`,
+		`cat "prod copy.env"`,
+		`cat < "my dir/.env"`,
+		`grep --file="my dir/.env" x`,
+		`git show "HEAD:my dir/.env"`,
+		`cat "my dir"/.en*`,
+		// the file is found from the directory the command moves to
+		`cd src && cat "sub dir/.env"`,
+		`cd src && cd "sub dir" && cat "../sub dir/.env"`,
+		`cd "$DIR" && cat "other dir/.env"`,
+		`cd - && cat "other dir/.env"`,
+		`cd ~ && cat "other dir/.env"`,
+	} {
+		if d := Command(cmd, c); !d.Deny {
+			t.Errorf("should deny: %s", cmd)
+		}
+	}
+}
+
+func TestCommandsPassedAsOneWordAreDenied(t *testing.T) {
+	c := context(t)
+	for _, cmd := range []string{
+		`watch "cat .env"`,
+		`su me -c "cat .env"`,
+		`ssh localhost "cat .env"`,
+		`docker exec app sh -c "cat .env"`,
+		`find . -maxdepth 0 -exec bash -c "cat .env" \;`,
+		`sed "r .env" README.md`,
+		`vim -es -c "r .env" -c "%p" -c q`,
+	} {
+		if d := Command(cmd, c); !d.Deny {
+			t.Errorf("should deny: %s", cmd)
+		}
+	}
+}
+
 func TestWritesToReadonlyFilesAreDenied(t *testing.T) {
 	c := context(t)
 	for _, cmd := range []string{

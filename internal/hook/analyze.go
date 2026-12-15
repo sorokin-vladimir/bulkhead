@@ -25,6 +25,10 @@ type Context struct {
 	// Environ is the environment the agent runs in, as KEY=VALUE; the hook
 	// inherits it from the host.
 	Environ []string
+
+	// dirs are the directories the command line has moved to so far; an empty
+	// one stands for a directory that cannot be told from the text.
+	dirs []string
 }
 
 // Decision is the verdict on one tool call.
@@ -68,6 +72,7 @@ func (c Context) command(cmd string, depth int) Decision {
 			}
 		case *syntax.CallExpr:
 			d = c.call(x, depth)
+			c.dirs = c.moved(x)
 		case *syntax.DeclClause:
 			d = declaration(x)
 		}
@@ -223,11 +228,15 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 	if metaOnly[name] {
 		return Decision{}
 	}
+	strict := takesCommand(name, rest)
 	for _, a := range rest {
 		if !a.lit {
 			continue
 		}
 		for _, cand := range c.candidates(a.text, name) {
+			if !strict && c.freeText(cand) {
+				continue
+			}
 			if d := c.path(cand); d.Deny {
 				return d
 			}
