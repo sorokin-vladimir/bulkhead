@@ -37,10 +37,11 @@ func keepLocalOut(root string) (note string, ok bool) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)
 	}
+	shown := filepath.ToSlash(path)
 	if err := appendLine(path, excludeLine); err != nil {
-		return "could not add " + localRel + " to " + path + ": " + err.Error(), false
+		return "could not add " + localRel + " to " + shown + ": " + err.Error(), false
 	}
-	return "added " + localRel + " to " + path + ", so git leaves it out", true
+	return "added " + localRel + " to " + shown + ", so git leaves it out", true
 }
 
 func gitIn(root string, args ...string) (string, error) {
