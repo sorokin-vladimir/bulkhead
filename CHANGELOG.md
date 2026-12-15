@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 - 2026-12-15
+
+### Fixes
+
+- Stop doctor flagging docs and source code
+
 ## 0.4.0 - 2026-12-15
 
 ### Features
