@@ -1,0 +1,113 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/.env)",
+      "Edit(**/.env)",
+      "Read(**/.env.local)",
+      "Edit(**/.env.local)",
+      "Read(**/.env.*.local)",
+      "Edit(**/.env.*.local)",
+      "Read(**/.env.dev)",
+      "Edit(**/.env.dev)",
+      "Read(**/.env.development)",
+      "Edit(**/.env.development)",
+      "Read(**/.env.prod)",
+      "Edit(**/.env.prod)",
+      "Read(**/.env.production)",
+      "Edit(**/.env.production)",
+      "Read(**/.env.staging)",
+      "Edit(**/.env.staging)",
+      "Read(**/.env.test)",
+      "Edit(**/.env.test)",
+      "Read(**/*.env)",
+      "Edit(**/*.env)",
+      "Read(**/*.pem)",
+      "Edit(**/*.pem)",
+      "Read(**/*.key)",
+      "Edit(**/*.key)",
+      "Read(**/*.p12)",
+      "Edit(**/*.p12)",
+      "Read(**/*.pfx)",
+      "Edit(**/*.pfx)",
+      "Read(**/id_rsa)",
+      "Edit(**/id_rsa)",
+      "Read(**/id_dsa)",
+      "Edit(**/id_dsa)",
+      "Read(**/id_ecdsa)",
+      "Edit(**/id_ecdsa)",
+      "Read(**/id_ed25519)",
+      "Edit(**/id_ed25519)",
+      "Read(**/.netrc)",
+      "Edit(**/.netrc)",
+      "Read(**/.pgpass)",
+      "Edit(**/.pgpass)",
+      "Read(**/.git-credentials)",
+      "Edit(**/.git-credentials)",
+      "Read(/secrets/**)",
+      "Edit(/secrets/**)",
+      "Read(~/.gnupg/**)",
+      "Edit(~/.gnupg/**)",
+      "Read(~/.aws/credentials)",
+      "Edit(~/.aws/credentials)",
+      "Read(~/.docker/config.json)",
+      "Edit(~/.docker/config.json)",
+      "Read(~/.kube/config)",
+      "Edit(~/.kube/config)",
+      "Read(~/.config/gh/hosts.yml)",
+      "Edit(~/.config/gh/hosts.yml)",
+      "Read(~/.npmrc)",
+      "Edit(~/.npmrc)",
+      "Read(~/.pypirc)",
+      "Edit(~/.pypirc)",
+      "Edit(**/.sorokin-skills.toml)",
+      "Edit(~/.config/sorokin-skills/**)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/settings.local.json)",
+      "Edit(~/.claude/settings.json)",
+      "Edit(/.codex/**)",
+      "Edit(~/.codex/config.toml)",
+      "Edit(~/.codex/hooks.json)",
+      "Edit(/.git/hooks/**)"
+    ],
+    "ask": [
+      "mcp__claude-vscode__getTerminalCommands"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Read|Grep|Glob|Edit|MultiEdit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'command -v secret-guard >/dev/null 2>&1 || { echo \"secret-guard is not installed: https://github.com/sorokin-vladimir/secret-guard\" >&2; exit 2; }; exec secret-guard hook --host claude'",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'command -v secret-guard >/dev/null 2>&1 || { echo \"secret-guard is not installed: https://github.com/sorokin-vladimir/secret-guard\" >&2; exit 2; }; exec secret-guard hook --host claude'",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'command -v secret-guard >/dev/null 2>&1 || { echo \"secret-guard is not installed: https://github.com/sorokin-vladimir/secret-guard\" >&2; exit 2; }; exec secret-guard hook --host claude'"
+          }
+        ]
+      }
+    ]
+  }
+}
