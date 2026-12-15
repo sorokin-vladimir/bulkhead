@@ -39,6 +39,10 @@ git rev-parse -q --verify "refs/tags/$tag" >/dev/null && die "tag $tag already e
 newest=$(printf '%s\n%s\n' "${latest#v}" "$version" | sort -V | tail -1)
 [[ $newest == "$version" && $tag != "$latest" ]] || die "$tag is not newer than $latest"
 
+# The release workflow does not wait for a macOS runner, so macOS is tested here.
+[[ $(uname -s) == Darwin ]] || die "releases are cut on macOS: the release workflow does not test it"
+go test -race -count=1 -timeout 5m ./... || die "the tests fail on macOS"
+
 git cliff --unreleased --tag "$tag" --strip header 2>/dev/null
 printf 'current version: %s\nnew tag:         %s\nproceed? [y/N] ' "$latest" "$tag"
 read -r reply

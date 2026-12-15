@@ -40,7 +40,7 @@ git push origin main --follow-tags
 
 `feat` требует minor, только `fix` — patch, breaking change — major (minor, пока версия 0.x). Задача запускает `scripts/release.sh`, который:
 
-1. Проверяет, что ты на `main`, дерево чистое и совпадает с `origin`.
+1. Проверяет, что ты на `main`, дерево чистое и совпадает с `origin`, и запускает тесты. Работает только на macOS: workflow релиза там не тестирует.
 2. Считает версию от последнего стабильного тега и типа повышения, показывает заметки к релизу и спрашивает подтверждение.
 3. Пишет версию в оба манифеста плагина и генерирует `CHANGELOG.md`.
 4. Делает подписанный коммит `chore: Release vX.Y.Z` и подписанный аннотированный тег `vX.Y.Z`.
@@ -49,7 +49,7 @@ git push origin main --follow-tags
 
 Тег запускает workflow `release`:
 
-1. Весь CI.
+1. CI без macOS: её раннеры могут держать задачу в очереди много минут. На macOS тесты идут в workflow `ci` при пуше в `main`, и релиз их не ждёт.
 2. `scripts/check-version.sh`: в манифестах плагина версия тега. Claude Code предлагает обновить плагин, только когда эта версия меняется.
 3. GoReleaser собирает darwin, linux и windows на amd64 и arm64 и публикует GitHub-релиз с заметками от git-cliff, подписанным через cosign `checksums.txt` и SBOM для каждого архива.
 4. Build provenance attestation для каждого файла из `checksums.txt`.

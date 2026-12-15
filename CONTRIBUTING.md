@@ -40,7 +40,7 @@ git push origin main --follow-tags
 
 `feat` calls for minor, only `fix` for patch, a breaking change for major (minor while the version is 0.x). The task runs `scripts/release.sh`, which:
 
-1. Checks that you are on `main`, the tree is clean and in sync with `origin`.
+1. Checks that you are on `main`, the tree is clean and in sync with `origin`, and runs the tests. It runs on macOS only: the release workflow does not test there.
 2. Takes the version from the latest stable tag and the bump, shows the release notes and asks to proceed.
 3. Writes the version into both plugin manifests and generates `CHANGELOG.md`.
 4. Makes a signed commit `chore: Release vX.Y.Z` and a signed annotated tag `vX.Y.Z`.
@@ -49,7 +49,7 @@ It does not push: review the commit and the tag, then push them with the command
 
 The tag starts the `release` workflow:
 
-1. The full CI.
+1. The CI without macOS, whose runners can keep a job queued for many minutes. The push to `main` tests macOS in the `ci` workflow, and the release does not wait for it.
 2. `scripts/check-version.sh`: the plugin manifests carry the tag's version. Claude Code offers a plugin update only when this version changes.
 3. GoReleaser builds darwin, linux and windows on amd64 and arm64 and publishes a GitHub release with notes from git-cliff, `checksums.txt` signed with cosign and an SBOM per archive.
 4. A build provenance attestation for every file in `checksums.txt`.
