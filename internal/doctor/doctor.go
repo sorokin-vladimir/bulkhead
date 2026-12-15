@@ -276,12 +276,28 @@ func committed(e Env) (Finding, bool) {
 	return Finding{OK, CheckCommitted, "settings are committed"}, true
 }
 
-var secretLooking = regexp.MustCompile(`(?i)(^\.env(\..+)?$|secret|credential|token|password|\.(pem|key|p12|pfx)$)`)
+var (
+	secretFile = regexp.MustCompile(`(?i)(^\.env(\..+)?$|\.(pem|key|p12|pfx)$)`)
+	secretWord = regexp.MustCompile(`(?i)(secret|credential|token|password)`)
+	// Docs and source code are about secrets more often than they hold one.
+	// Scripts stay out of the list: secrets.py and secrets.sh hold values.
+	aboutSecrets = regexp.MustCompile(`(?i)\.(md|mdx|rst|adoc|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|[cm]?[jt]s|[jt]sx|vue|svelte|s?css)$`)
+	ownName      = regexp.MustCompile(`(?i)secret-guard`)
+)
+
+// looksSecret judges a file by its name. Files git ignores count too: that is
+// where real secrets usually are.
+func looksSecret(name string) bool {
+	if secretFile.MatchString(name) {
+		return true
+	}
+	return !aboutSecrets.MatchString(name) && secretWord.MatchString(ownName.ReplaceAllString(name, ""))
+}
 
 func uncovered(e Env, files []string) Finding {
 	var found []string
 	for _, rel := range files {
-		if !secretLooking.MatchString(filepath.Base(rel)) {
+		if !looksSecret(filepath.Base(rel)) {
 			continue
 		}
 		abs := filepath.Join(e.Root, rel)

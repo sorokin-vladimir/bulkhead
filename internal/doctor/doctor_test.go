@@ -265,6 +265,30 @@ func TestUncoveredSecretLookingFiles(t *testing.T) {
 	}
 }
 
+func TestDocsAndSourceAboutSecretsAreNotSecrets(t *testing.T) {
+	f := newFixture(t,
+		"specs/secret-guard.md", "docs/adr/0001-token-as-identity.md", "docs/Passwords.MD", "docs/credentials.rst",
+		"internal/hook/tokens.go", "internal/hook/tokens_test.go", "web/PasswordInput.tsx", "web/design-tokens.css",
+		"bin/secret-guard", "bin/secret-guard.exe", "notes/secret-guard.txt",
+	)
+	if got, ok := find(Run(f.env), CheckUncovered); !ok || got.Status != OK {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestFilesThatMayHoldSecretsAreStillReported(t *testing.T) {
+	// One project per file: the report lists only the first few.
+	for _, name := range []string{
+		"token.txt", "passwords.csv", "client_secret.json", "secrets.yaml", "credentials",
+		"secrets.py", "secrets.sh", "secret-guard-token.txt", ".env.md",
+	} {
+		f := newFixture(t, name)
+		if got, ok := find(Run(f.env), CheckUncovered); !ok || got.Status != Warn || !strings.Contains(got.Detail, name) {
+			t.Errorf("%s must be reported: %+v", name, got)
+		}
+	}
+}
+
 func TestSecretEnvironmentNamesOnly(t *testing.T) {
 	f := newFixture(t)
 	f.env.Environ = []string{"GITHUB_TOKEN=hunter2", "PATH=/bin", "DB_PASSWORD=x", "OPENAI_API_KEY=y", "HOME=/h"}
