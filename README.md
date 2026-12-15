@@ -10,7 +10,7 @@ One config lists the protected files (`.env`, keys, credentials). From it, secre
 
 1. **The host's own read ban.** In Claude Code: `permissions.deny` rules for `Read` and `Edit`. In Codex: a permission profile with `deny` paths. These stop the agent's file tools and plain read commands (`cat`, `head`, `grep`, `cp`).
 2. **Hooks** check every command before it runs. They parse it as a shell script and refuse what would show a secret: a protected path anywhere in it, including nested `bash -c`, `eval`, `xargs` and `python -c`; environment dumps (`env`, `printenv`); secret managers (`op read`, `security find-generic-password -w`).
-3. **Output masking.** When any tool output holds a value from a protected file, or the value of an environment variable whose name looks like a secret (`GITHUB_TOKEN`, `DB_PASSWORD`), the agent sees `[REDACTED:KEY_NAME]` instead.
+3. **Output masking.** When any tool output holds a value from a protected file, or the value of an environment variable whose name looks like a secret (`GITHUB_TOKEN`, `DB_PASSWORD`), the agent sees `[REDACTED:KEY_NAME]` instead. Tokens with a well-known format are masked wherever they come from, as `[REDACTED:github-token]` and the like: GitHub, Anthropic, OpenAI, AWS key ids, Slack, Stripe live keys, private key blocks.
 
 The agent can still learn which keys exist: `secret-guard keys .env` prints names without values. Programs that read secrets themselves keep working: `npm test` may load `.env`, and the agent does not see the values.
 
@@ -198,7 +198,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 
 - **No defense against a hostile agent.** At the default level, an agent set on it can transform a value before printing it (base64, one character at a time) and get past masking. Against that, use `--strict`, or run the agent as another user or in a container.
 - **Writes are caught by the command, not by the file.** At the default level the hook knows the usual ways to write a file. A program that writes on its own, such as a script the agent saved first or `git clean`, gets past it.
-- **Exported variables are not files.** An agent started from your shell inherits them. Masking hides the values of secret-looking names wherever they show up, `~/.zshenv` included, but a secret under another name, or a program that uses the variable on the agent's behalf, gets past it. See below.
+- **Exported variables are not files.** An agent started from your shell inherits them. Masking hides the values of secret-looking names wherever they show up, `~/.zshenv` included, but a secret under another name without a well-known format, or a program that uses the variable on the agent's behalf, gets past it. See below.
 - **Windows** is not checked live yet. Claude Code has no sandbox there, so hooks and masking do the work.
 
 ## Keep secrets out of the agent's environment

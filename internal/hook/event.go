@@ -146,9 +146,6 @@ func (c Context) post(host Host, ev Event) ([]byte, error) {
 		return nil, err
 	}
 	secrets := allSecrets(fromFiles, EnvSecrets(c.Environ))
-	if len(secrets) == 0 {
-		return nil, nil
-	}
 	masked, changed := MaskValue(ev.ToolResponse, secrets)
 	if !changed {
 		return nil, nil

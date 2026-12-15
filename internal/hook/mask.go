@@ -104,7 +104,9 @@ func allSecrets(lists ...[]Secret) []Secret {
 	return out
 }
 
-// Mask replaces every secret value in s with [REDACTED:NAME].
+// Mask replaces every secret value in s with [REDACTED:NAME], then every
+// other token of a known format with [REDACTED:KIND]. Known values go first:
+// the key name tells the agent more than the kind.
 func Mask(s string, secrets []Secret) (string, bool) {
 	changed := false
 	for _, sec := range secrets {
@@ -113,7 +115,8 @@ func Mask(s string, secrets []Secret) (string, bool) {
 			changed = true
 		}
 	}
-	return s, changed
+	s, tokens := maskTokens(s)
+	return s, changed || tokens
 }
 
 // MaskValue masks every string inside a decoded JSON value.

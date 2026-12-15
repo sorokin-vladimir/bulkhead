@@ -9,7 +9,7 @@ secret-guard keeps secret values (`.env`, keys, credentials) out of your context
 - **Whether a path is protected:** `secret-guard check <path>`. Exit code 1 means protected, and the output names the rule. A path reported read-only you may read but not change.
 - **Whether a variable is set:** `test -n "$NAME" && echo set`.
 - **A program needs the secret:** run the program itself (`npm test`, `go run .`, `docker compose up`). It reads the file inside its own process, and that is allowed.
-- **`[REDACTED:KEY_NAME]` in output:** the value is there and it is the one stored under KEY_NAME. Reason about it by name: present, loaded, passed where it belongs.
+- **`[REDACTED:KEY_NAME]` in output:** the value is there and it is the one stored under KEY_NAME. Reason about it by name: present, loaded, passed where it belongs. A lowercase kind such as `[REDACTED:github-token]` means a token recognized by its format, stored under no known key: when it sits in a file that is not protected, tell the person where.
 - **A key is missing or needs a new value:** tell the person which key, in which file, and what it is for. They edit the file. Templates such as `.env.example` you edit yourself.
 
 ## When a command is refused
