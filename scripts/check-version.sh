@@ -12,7 +12,7 @@ tag=${1:?usage: scripts/check-version.sh vX.Y.Z}
 want=${tag#v}
 want=${want%%-*}
 status=0
-for f in plugins/secret-guard/.claude-plugin/plugin.json plugins/secret-guard/.codex-plugin/plugin.json; do
+for f in plugins/bulkhead/.claude-plugin/plugin.json plugins/bulkhead/.codex-plugin/plugin.json; do
   got=$(jq -r .version "$f")
   if [[ $got != "$want" ]]; then
     echo "$f: version $got does not match tag $tag" >&2

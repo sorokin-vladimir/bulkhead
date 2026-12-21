@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sorokin-vladimir/secret-guard/internal/rules"
+	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
 func project(t *testing.T, files ...string) string {
@@ -52,15 +52,15 @@ func TestClaudeProtectsTheGuardConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"Edit(**/.sorokin-skills.toml)", "Edit(/.claude/settings.json)", "Edit(/.claude/settings.local.json)",
-		"Edit(~/.claude/settings.json)", "Edit(~/.config/sorokin-skills/**)", "Edit(/.codex/**)", "Edit(/.git/hooks/**)",
+		"Edit(**/.bulkhead.toml)", "Edit(/.claude/settings.json)", "Edit(/.claude/settings.local.json)",
+		"Edit(~/.claude/settings.json)", "Edit(~/.config/bulkhead/**)", "Edit(/.codex/**)", "Edit(/.git/hooks/**)",
 		"Edit(~/.codex/config.toml)", "Edit(~/.codex/hooks.json)",
 	} {
 		if !slices.Contains(plan.Claude.Deny, want) {
 			t.Errorf("missing %s", want)
 		}
 	}
-	if !slices.Contains(plan.Claude.DenyWrite, "./.sorokin-skills.toml") {
+	if !slices.Contains(plan.Claude.DenyWrite, "./.bulkhead.toml") {
 		t.Errorf("sandbox must deny writes to the guard config: %v", plan.Claude.DenyWrite)
 	}
 }
@@ -98,7 +98,7 @@ func TestCodexKeepsItsConfigReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []Entry{{".codex", "read"}, {".git/hooks", "read"}, {".sorokin-skills.toml", "read"}} {
+	for _, want := range []Entry{{".codex", "read"}, {".git/hooks", "read"}, {".bulkhead.toml", "read"}} {
 		if !slices.Contains(plan.Codex, want) {
 			t.Errorf("missing %+v", want)
 		}

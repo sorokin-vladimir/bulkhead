@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-manifests=(plugins/secret-guard/.claude-plugin/plugin.json plugins/secret-guard/.codex-plugin/plugin.json)
+manifests=(plugins/bulkhead/.claude-plugin/plugin.json plugins/bulkhead/.codex-plugin/plugin.json)
 
 die() {
   echo "release: $*" >&2

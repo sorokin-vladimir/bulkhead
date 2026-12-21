@@ -1,0 +1,461 @@
+// Package secrets decides what an agent's tool call may do and masks secret
+// values in what it returns. The decisions are heuristics on top of the
+// hosts' own read bans: they catch the reads those bans miss without a
+// sandbox (nested shells, interpreters, environment dumps).
+package secrets
+
+import (
+	"fmt"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"mvdan.cc/sh/v3/syntax"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+)
+
+// Context is where a command runs and which rules apply.
+type Context struct {
+	Cwd  string
+	Home string
+	Set  *rules.Set
+	// Environ is the environment the agent runs in, as KEY=VALUE; the hook
+	// inherits it from the host.
+	Environ []string
+
+	// dirs are the directories the command line has moved to so far; an empty
+	// one stands for a directory that cannot be told from the text.
+	dirs []string
+}
+
+// Decision is the module's own verdict on one tool call; Module turns it
+// into a core.Decision. Rule is the config pattern behind a denial, if any.
+type Decision struct {
+	Deny   bool
+	Rule   string
+	Reason string
+}
+
+const maxDepth = 8
+
+// Command decides whether a shell command may run.
+func Command(cmd string, c Context) Decision {
+	return c.command(cmd, 0)
+}
+
+func (c Context) command(cmd string, depth int) Decision {
+	if depth > maxDepth {
+		return deny("the command nests shells too deeply to check")
+	}
+	parser := syntax.NewParser(syntax.Variant(syntax.LangBash))
+	file, err := parser.Parse(strings.NewReader(cmd), "")
+	if err != nil {
+		return c.words(strings.Fields(cmd))
+	}
+	var d Decision
+	syntax.Walk(file, func(n syntax.Node) bool {
+		if d.Deny {
+			return false
+		}
+		switch x := n.(type) {
+		case *syntax.Redirect:
+			s, ok := literal(x.Word)
+			if !ok {
+				break
+			}
+			if x.Op == syntax.RdrIn || x.Op == syntax.RdrInOut {
+				d = c.path(s)
+			}
+			if !d.Deny && writeRedirects[x.Op] {
+				d = c.writePath(s, false)
+			}
+		case *syntax.CallExpr:
+			d = c.call(x, depth)
+			c.dirs = c.moved(x)
+		case *syntax.DeclClause:
+			d = declaration(x)
+		}
+		return true
+	})
+	return d
+}
+
+// declaration denies export, declare and typeset when they only print:
+// no assignments, at most -p or -x.
+func declaration(x *syntax.DeclClause) Decision {
+	if x.Variant == nil || (x.Variant.Value != "export" && x.Variant.Value != "declare" && x.Variant.Value != "typeset") {
+		return Decision{}
+	}
+	for _, a := range x.Args {
+		if !a.Naked {
+			return Decision{}
+		}
+		text := ""
+		if a.Value != nil {
+			text, _ = literal(a.Value)
+		} else if a.Name != nil {
+			text = a.Name.Value
+		}
+		if text != "-p" && text != "-x" {
+			return Decision{}
+		}
+	}
+	return deny(x.Variant.Value + " prints every exported variable, secrets included")
+}
+
+type arg struct {
+	text string
+	lit  bool
+}
+
+func (c Context) call(x *syntax.CallExpr, depth int) Decision {
+	var args []arg
+	var vars []string
+	for _, w := range x.Args {
+		s, ok := literal(w)
+		args = append(args, arg{s, ok})
+		vars = append(vars, params(w)...)
+	}
+	return c.args(args, vars, depth)
+}
+
+// Commands that only look at a file's name or metadata, never its content.
+var metaOnly = map[string]bool{
+	"ls": true, "stat": true, "test": true, "[": true, "[[": true, "du": true,
+	"realpath": true, "readlink": true, "basename": true, "dirname": true,
+	"rm": true, "touch": true, "chmod": true, "bulkhead": true,
+}
+
+var (
+	wrappers     = map[string]bool{"sudo": true, "nohup": true, "nice": true, "time": true, "command": true, "exec": true, "stdbuf": true}
+	shells       = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "fish": true}
+	interpreter  = regexp.MustCompile(`^(python[0-9.]*|node|nodejs|ruby|perl|php|deno|bun)$`)
+	codeFlags    = map[string]bool{"-c": true, "-e": true, "-E": true, "-r": true, "--eval": true, "-p": true}
+	globMeta     = regexp.MustCompile(`[*?\[]`)
+	quotedInCode = regexp.MustCompile("[\"'`]([^\"'`\\s]+)[\"'`]")
+	envInCode    = regexp.MustCompile(`(?:environ|getenv|process\.env|ENV)\W{0,3}["']?([A-Za-z_][A-Za-z0-9_]*)`)
+)
+
+// secretManagers are commands that print a stored secret; each entry is the
+// command name and the first words that select the printing subcommand.
+var secretManagers = [][]string{
+	{"op", "read"}, {"op", "item", "get"},
+	{"gh", "auth", "token"},
+	{"kubectl", "get", "secret"}, {"kubectl", "get", "secrets"},
+	{"aws", "secretsmanager", "get-secret-value"},
+	{"gcloud", "secrets", "versions", "access"},
+	{"vault", "kv", "get"}, {"vault", "read"},
+	{"doppler", "secrets"}, {"pass", "show"}, {"heroku", "config"},
+	{"bw", "get"}, {"lpass", "show"},
+}
+
+func (c Context) args(args []arg, vars []string, depth int) Decision {
+	if len(args) == 0 || !args[0].lit {
+		return Decision{}
+	}
+	name := commandName(args[0].text)
+	for wrappers[name] || name == "timeout" {
+		args = args[1:]
+		if name == "timeout" && len(args) > 0 {
+			args = args[1:]
+		}
+		if len(args) == 0 || !args[0].lit {
+			return Decision{}
+		}
+		name = commandName(args[0].text)
+	}
+	rest := args[1:]
+
+	switch {
+	case name == "env":
+		cmd := skipOptions(rest, true)
+		if len(cmd) == 0 {
+			return deny("env prints every environment variable, secrets included")
+		}
+		return c.args(cmd, vars, depth)
+	case name == "printenv":
+		names := skipOptions(rest, false)
+		if len(names) == 0 {
+			return deny("printenv prints every environment variable, secrets included")
+		}
+		for _, a := range names {
+			if rules.SecretName.MatchString(a.text) {
+				return deny(fmt.Sprintf("printenv %s prints a secret", a.text))
+			}
+		}
+	case name == "set" && len(rest) == 0:
+		return deny("set prints every shell variable, secrets included")
+	case shells[name]:
+		for i, a := range rest {
+			if a.text == "-c" && i+1 < len(rest) && rest[i+1].lit {
+				return c.command(rest[i+1].text, depth+1)
+			}
+		}
+	case name == "eval":
+		var parts []string
+		for _, a := range rest {
+			if !a.lit {
+				return Decision{}
+			}
+			parts = append(parts, a.text)
+		}
+		return c.command(strings.Join(parts, " "), depth+1)
+	case name == "xargs":
+		return c.args(skipOptions(rest, false), vars, depth)
+	case name == "echo" || name == "printf" || name == "print":
+		for _, v := range vars {
+			if rules.SecretName.MatchString(v) {
+				return deny(fmt.Sprintf("%s $%s prints a secret", name, v))
+			}
+		}
+	case interpreter.MatchString(name):
+		for i, a := range rest {
+			if codeFlags[a.text] && i+1 < len(rest) && rest[i+1].lit {
+				if d := c.code(rest[i+1].text); d.Deny {
+					return d
+				}
+			}
+		}
+	}
+
+	if d := secretManager(args); d.Deny {
+		return d
+	}
+	if d := c.writes(name, rest); d.Deny {
+		return d
+	}
+	if metaOnly[name] {
+		return Decision{}
+	}
+	strict := takesCommand(name, rest)
+	for _, a := range rest {
+		if !a.lit {
+			continue
+		}
+		for _, cand := range c.candidates(a.text, name) {
+			if !strict && c.freeText(cand) {
+				continue
+			}
+			if d := c.path(cand); d.Deny {
+				return d
+			}
+		}
+	}
+	return Decision{}
+}
+
+// code checks a program passed to an interpreter for protected paths in its
+// string literals and for reads of secret-looking environment variables.
+func (c Context) code(src string) Decision {
+	for _, m := range quotedInCode.FindAllStringSubmatch(src, -1) {
+		if d := c.path(m[1]); d.Deny {
+			return d
+		}
+		// Reads and writes look alike in a program: any mention counts.
+		if d := c.writePath(m[1], false); d.Deny {
+			return d
+		}
+	}
+	for _, m := range envInCode.FindAllStringSubmatch(src, -1) {
+		if rules.SecretName.MatchString(m[1]) {
+			return deny(fmt.Sprintf("the program reads the secret variable %s", m[1]))
+		}
+	}
+	return Decision{}
+}
+
+func secretManager(args []arg) Decision {
+	var words []string
+	for _, a := range args {
+		if a.lit && !strings.HasPrefix(a.text, "-") {
+			words = append(words, a.text)
+		}
+	}
+	for _, entry := range secretManagers {
+		if len(words) >= len(entry) && slices.Equal(words[:len(entry)], entry) {
+			return deny(strings.Join(entry, " ") + " prints a stored secret")
+		}
+	}
+	if len(words) >= 2 && words[0] == "security" && strings.HasPrefix(words[1], "find-") && strings.HasSuffix(words[1], "-password") {
+		for _, a := range args {
+			if a.text == "-w" || a.text == "-g" {
+				return deny("security " + words[1] + " " + a.text + " prints a Keychain password")
+			}
+		}
+	}
+	return Decision{}
+}
+
+// candidates are the paths an argument may name: itself, the value of a
+// --flag=value, the path of a git rev:path, and what a glob expands to.
+func (c Context) candidates(a, cmd string) []string {
+	out := []string{a}
+	if strings.HasPrefix(a, "-") {
+		if _, v, ok := strings.Cut(a, "="); ok {
+			out = append(out, v)
+		}
+	}
+	if cmd == "git" {
+		if i := strings.LastIndex(a, ":"); i > 0 {
+			out = append(out, a[i+1:])
+		}
+	}
+	if globMeta.MatchString(a) {
+		if matches, err := filepath.Glob(c.abs(a)); err == nil {
+			out = append(out, matches...)
+		}
+	}
+	return out
+}
+
+func (c Context) path(p string) Decision {
+	if p == "" {
+		return Decision{}
+	}
+	if rule, ok := c.Set.Match(c.abs(p)); ok {
+		return denyBy(rule.Pattern, fmt.Sprintf("%s is protected by %q (%s); key names without values: bulkhead keys %s",
+			p, rule.Pattern, rule.Source, p))
+	}
+	return Decision{}
+}
+
+// writePath denies changing p when a read-only rule covers it; tree also
+// covers directories that hold a read-only file.
+func (c Context) writePath(p string, tree bool) Decision {
+	if p == "" {
+		return Decision{}
+	}
+	rule, ok := c.Set.MatchReadonly(c.abs(p), tree)
+	if !ok {
+		return Decision{}
+	}
+	if rule.Source == rules.GuardSource {
+		return denyBy(rule.Pattern, fmt.Sprintf("%s holds bulkhead's protection (%q): read it, but do not change it; ask the person to edit it",
+			p, rule.Pattern))
+	}
+	return denyBy(rule.Pattern, fmt.Sprintf("%s is read-only by %q (%s): read it, but do not change it; ask the person to edit it",
+		p, rule.Pattern, rule.Source))
+}
+
+// editPath checks a file an edit tool would change: it must be neither
+// read-only nor protected.
+func (c Context) editPath(p string) Decision {
+	if d := c.writePath(p, false); d.Deny {
+		return d
+	}
+	return c.path(p)
+}
+
+func (c Context) abs(p string) string {
+	if strings.HasPrefix(p, "~/") {
+		return filepath.Join(c.Home, p[2:])
+	}
+	if filepath.IsAbs(p) {
+		return p
+	}
+	return filepath.Join(c.Cwd, p)
+}
+
+// words is the fallback for a command the parser rejects: each word is
+// checked as a path, so a plain read still fails closed.
+func (c Context) words(fields []string) Decision {
+	for _, f := range fields {
+		f = strings.TrimLeft(strings.Trim(f, `"'`), "<>&|")
+		if d := c.editPath(f); d.Deny {
+			return d
+		}
+	}
+	return Decision{}
+}
+
+// skipOptions drops leading options, and assignments when env-style.
+func skipOptions(args []arg, assignments bool) []arg {
+	for i, a := range args {
+		switch {
+		case a.lit && strings.HasPrefix(a.text, "-"):
+			continue
+		case assignments && a.lit && strings.Contains(a.text, "="):
+			continue
+		default:
+			return args[i:]
+		}
+	}
+	return nil
+}
+
+// literal returns the text of a word that has no expansions in it.
+func literal(w *syntax.Word) (string, bool) {
+	if w == nil {
+		return "", false
+	}
+	var b strings.Builder
+	for _, part := range w.Parts {
+		switch p := part.(type) {
+		case *syntax.Lit:
+			b.WriteString(unescape(p.Value, ""))
+		case *syntax.SglQuoted:
+			b.WriteString(p.Value)
+		case *syntax.DblQuoted:
+			for _, inner := range p.Parts {
+				lit, ok := inner.(*syntax.Lit)
+				if !ok {
+					return "", false
+				}
+				b.WriteString(unescape(lit.Value, "\"\\$`\n"))
+			}
+		default:
+			return "", false
+		}
+	}
+	return b.String(), true
+}
+
+// commandName is the bare name of a command word: its last path element,
+// with either separator, and without a Windows .exe suffix.
+func commandName(word string) string {
+	base := path.Base(strings.ReplaceAll(word, `\`, "/"))
+	return strings.TrimSuffix(strings.TrimSuffix(base, ".exe"), ".EXE")
+}
+
+// unescape removes the backslashes bash removes: before any character outside
+// quotes (escapable empty), and only before the given characters inside
+// double quotes.
+func unescape(s, escapable string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) && (escapable == "" || strings.IndexByte(escapable, s[i+1]) >= 0) {
+			i++
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+// params lists the variables a word expands.
+func params(w *syntax.Word) []string {
+	var out []string
+	syntax.Walk(w, func(n syntax.Node) bool {
+		if p, ok := n.(*syntax.ParamExp); ok && p.Param != nil {
+			out = append(out, p.Param.Value)
+		}
+		return true
+	})
+	return out
+}
+
+func deny(reason string) Decision {
+	return Decision{Deny: true, Reason: "bulkhead: " + reason}
+}
+
+// denyBy is deny with the config pattern that caused it.
+func denyBy(pattern, reason string) Decision {
+	d := deny(reason)
+	d.Rule = pattern
+	return d
+}

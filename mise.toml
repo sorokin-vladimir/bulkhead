@@ -11,7 +11,7 @@ git-cliff = "2.14.2"
 
 [tasks.build]
 description = "Build the binary"
-run = "go build -o ./bin/secret-guard ./cmd/secret-guard/"
+run = "go build -o ./bin/bulkhead ./cmd/bulkhead/"
 
 [tasks.test]
 description = "Run all tests"

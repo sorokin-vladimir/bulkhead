@@ -1,4 +1,4 @@
-module github.com/sorokin-vladimir/secret-guard
+module github.com/sorokin-vladimir/bulkhead
 
 go 1.27.5
 

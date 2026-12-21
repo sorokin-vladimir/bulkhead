@@ -1,4 +1,4 @@
-# Secret scan for secret-guard. The default rules stay on. Not loaded on its
+# Secret scan for bulkhead. The default rules stay on. Not loaded on its
 # own: pass `-c .betterleaks.toml` (mise run secrets does).
 [extend]
 useDefault = true

@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sorokin-vladimir/secret-guard/internal/config"
-	"github.com/sorokin-vladimir/secret-guard/internal/rules"
+	"github.com/sorokin-vladimir/bulkhead/internal/config"
+	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
 func TestGlobalRulesGoToTheLocalFile(t *testing.T) {

@@ -12,8 +12,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/sorokin-vladimir/secret-guard/internal/native"
-	"github.com/sorokin-vladimir/secret-guard/internal/ojson"
+	"github.com/sorokin-vladimir/bulkhead/internal/native"
+	"github.com/sorokin-vladimir/bulkhead/internal/ojson"
 )
 
 // Level is how far install goes.
@@ -91,15 +91,15 @@ func encode(obj *ojson.Object, before []byte) ([]byte, bool, error) {
 	return out, string(out) != string(before), nil
 }
 
-// The marked block secret-guard owns in a Codex config.toml.
+// The marked block bulkhead owns in a Codex config.toml.
 const (
-	blockBegin  = "# >>> secret-guard: managed block, edits are overwritten >>>"
-	blockEnd    = "# <<< secret-guard <<<"
-	profileName = "secret-guard"
+	blockBegin  = "# >>> bulkhead: managed block, edits are overwritten >>>"
+	blockEnd    = "# <<< bulkhead <<<"
+	profileName = "bulkhead"
 )
 
 // Codex writes plan as a permission profile at the top of a Codex config.toml,
-// replacing an earlier secret-guard block. data may be empty.
+// replacing an earlier bulkhead block. data may be empty.
 func Codex(data []byte, plan native.Plan) ([]byte, bool, error) {
 	rest, err := withoutBlock(string(data))
 	if err != nil {
@@ -145,7 +145,7 @@ func withoutBlock(s string) (string, error) {
 	}
 	end := strings.Index(s[start:], blockEnd)
 	if end < 0 {
-		return "", errors.New("the secret-guard block has no end marker; fix the file by hand")
+		return "", errors.New("the bulkhead block has no end marker; fix the file by hand")
 	}
 	end += start + len(blockEnd)
 	if end < len(s) && s[end] == '\n' {
@@ -163,7 +163,7 @@ func checkConflicts(rest string) error {
 	}
 	for _, key := range []string{"default_permissions", "sandbox_mode", "sandbox_workspace_write"} {
 		if _, ok := cfg[key]; ok {
-			return fmt.Errorf("config already sets %s; secret-guard needs its own permission profile, remove it or merge by hand", key)
+			return fmt.Errorf("config already sets %s; bulkhead needs its own permission profile, remove it or merge by hand", key)
 		}
 	}
 	if perms, ok := cfg["permissions"].(map[string]any); ok {

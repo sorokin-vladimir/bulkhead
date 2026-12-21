@@ -1,0 +1,130 @@
+package secrets
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"mvdan.cc/sh/v3/syntax"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/core"
+	"github.com/sorokin-vladimir/bulkhead/internal/keys"
+	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+)
+
+// Name is the module's name in decisions, config and the log.
+const Name = "secrets"
+
+// Rule names for decisions that no config pattern explains.
+const (
+	ruleCommand = "command"
+	ruleKeys    = "keys"
+)
+
+// Module keeps secret values out of the agent's context: it denies reads of
+// protected files and changes to read-only ones, and masks secret values in
+// tool output.
+type Module struct {
+	set  *rules.Set
+	home string
+}
+
+// New returns the module for one project's rule set.
+func New(set *rules.Set, home string) *Module {
+	return &Module{set: set, home: home}
+}
+
+// Name implements core.Module.
+func (m *Module) Name() string { return Name }
+
+func (m *Module) context(a core.Action) Context {
+	return Context{Cwd: a.Cwd, Home: m.home, Set: m.set, Environ: a.Env}
+}
+
+// Decide implements core.Module.
+func (m *Module) Decide(a core.Action) core.Decision {
+	c := m.context(a)
+	var d Decision
+	switch a.Kind {
+	case core.Command:
+		if file, ok := keysCall(a.Command); ok {
+			d = c.keys(file)
+			break
+		}
+		d = Command(a.Command, c)
+	case core.Read:
+		for _, p := range a.Paths {
+			if d = c.path(p); d.Deny {
+				break
+			}
+		}
+	case core.Write:
+		for _, p := range a.Paths {
+			if d = c.editPath(p); d.Deny {
+				break
+			}
+		}
+	}
+	if !d.Deny {
+		return core.Decision{}
+	}
+	rule := d.Rule
+	if rule == "" {
+		rule = ruleCommand
+	}
+	return core.Decision{Verdict: core.Deny, Module: Name, Rule: rule, Reason: d.Reason}
+}
+
+// Filter implements core.OutputFilter: it masks the values of protected
+// files, of secret-looking environment variables and of well-known token
+// formats.
+func (m *Module) Filter(a core.Action, out any) (any, bool, error) {
+	if out == nil {
+		return out, false, nil
+	}
+	fromFiles, err := Secrets(m.set)
+	if err != nil {
+		return nil, false, err
+	}
+	masked, changed := MaskValue(out, allSecrets(fromFiles, EnvSecrets(a.Env)))
+	return masked, changed, nil
+}
+
+// keysCall recognises `bulkhead keys FILE`: inside a sandbox the command
+// itself cannot read FILE, so the hook, which runs outside it, answers.
+func keysCall(cmd string) (string, bool) {
+	file, err := syntax.NewParser().Parse(strings.NewReader(cmd), "")
+	if err != nil || len(file.Stmts) != 1 {
+		return "", false
+	}
+	call, ok := file.Stmts[0].Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Args) != 3 {
+		return "", false
+	}
+	var words []string
+	for _, w := range call.Args {
+		s, ok := literal(w)
+		if !ok {
+			return "", false
+		}
+		words = append(words, s)
+	}
+	if commandName(words[0]) != "bulkhead" || words[1] != "keys" {
+		return "", false
+	}
+	return words[2], true
+}
+
+// keys denies the call and hands back the key list as the reason.
+func (c Context) keys(file string) Decision {
+	data, err := os.ReadFile(c.abs(file))
+	if err != nil {
+		return Decision{Deny: true, Rule: ruleKeys, Reason: "bulkhead keys: " + err.Error()}
+	}
+	list, err := keys.Parse(file, data)
+	if err != nil {
+		return Decision{Deny: true, Rule: ruleKeys, Reason: fmt.Sprintf("bulkhead keys %s: %v", file, err)}
+	}
+	return Decision{Deny: true, Rule: ruleKeys, Reason: fmt.Sprintf("bulkhead answered this from outside the sandbox; keys in %s, values withheld:\n%s",
+		file, keys.Render(list))}
+}

@@ -1,18 +1,20 @@
-# secret-guard
+# bulkhead
 
 [Русская версия](README.ru.md)
+
+> **Not publicly released yet.** Until 1.0, commands, config and behavior may change without notice. For now bulkhead does what [secret-guard](https://github.com/sorokin-vladimir/secret-guard) did; more modules come with 1.0.
 
 Keeps secret values out of AI coding agents' context. Claude Code and Codex first.
 
 ## How it works
 
-One config lists the protected files (`.env`, keys, credentials). From it, secret-guard sets up three layers:
+One config lists the protected files (`.env`, keys, credentials). From it, bulkhead sets up three layers:
 
 1. **The host's own read ban.** In Claude Code: `permissions.deny` rules for `Read` and `Edit`. In Codex: a permission profile with `deny` paths. These stop the agent's file tools and plain read commands (`cat`, `head`, `grep`, `cp`).
 2. **Hooks** check every command before it runs. They parse it as a shell script and refuse what would show a secret: a protected path anywhere in it, including nested `bash -c`, `eval`, `xargs` and `python -c`; environment dumps (`env`, `printenv`); secret managers (`op read`, `security find-generic-password -w`).
 3. **Output masking.** When any tool output holds a value from a protected file, or the value of an environment variable whose name looks like a secret (`GITHUB_TOKEN`, `DB_PASSWORD`), the agent sees `[REDACTED:KEY_NAME]` instead. Tokens with a well-known format are masked wherever they come from, as `[REDACTED:github-token]` and the like: GitHub, Anthropic, OpenAI, AWS key ids, Slack, Stripe live keys, private key blocks.
 
-The agent can still learn which keys exist: `secret-guard keys .env` prints names without values. Programs that read secrets themselves keep working: `npm test` may load `.env`, and the agent does not see the values.
+The agent can still learn which keys exist: `bulkhead keys .env` prints names without values. Programs that read secrets themselves keep working: `npm test` may load `.env`, and the agent does not see the values.
 
 ## Install
 
@@ -23,16 +25,16 @@ Three steps: install the binary (below), [set up each project](#set-up-a-project
 ```sh
 brew tap sorokin-vladimir/tap
 brew trust sorokin-vladimir/tap
-brew install sorokin-vladimir/tap/secret-guard
+brew install sorokin-vladimir/tap/bulkhead
 ```
 
-**Prebuilt binaries** for macOS, Linux and Windows are on the [releases page](https://github.com/sorokin-vladimir/secret-guard/releases). **From source** (Go 1.27):
+**Prebuilt binaries** for macOS, Linux and Windows are on the [releases page](https://github.com/sorokin-vladimir/bulkhead/releases). **From source** (Go 1.27):
 
 ```sh
-go install github.com/sorokin-vladimir/secret-guard/cmd/secret-guard@latest
+go install github.com/sorokin-vladimir/bulkhead/cmd/bulkhead@latest
 ```
 
-The hooks call `secret-guard` from `PATH`. If the binary is missing, they refuse every command instead of letting it through.
+The hooks call `bulkhead` from `PATH`. If the binary is missing, they refuse every command instead of letting it through.
 
 ### The agent skill
 
@@ -42,7 +44,7 @@ The skill tells the agent why reads are refused and how to work without the valu
 
 ```
 /plugin marketplace add sorokin-vladimir/skills
-/plugin install secret-guard@sorokin-skills
+/plugin install bulkhead@sorokin-skills
 ```
 
 Then turn on auto-update: in `/plugin`, open the **Marketplaces** tab, select `sorokin-skills` and turn it on there. Claude Code leaves it off for third-party marketplaces.
@@ -51,7 +53,7 @@ Then turn on auto-update: in `/plugin`, open the **Marketplaces** tab, select `s
 
 ```sh
 codex plugin marketplace add sorokin-vladimir/skills
-codex plugin add secret-guard@sorokin-skills
+codex plugin add bulkhead@sorokin-skills
 ```
 
 Codex picks up the plugin in a new session.
@@ -59,7 +61,7 @@ Codex picks up the plugin in a new session.
 **Other agents**
 
 ```sh
-npx skills add sorokin-vladimir/secret-guard
+npx skills add sorokin-vladimir/bulkhead
 ```
 
 ### Verify a download
@@ -68,7 +70,7 @@ Each release signs `checksums.txt` with [cosign](https://docs.sigstore.dev/) thr
 
 ```sh
 cosign verify-blob --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp '^https://github.com/sorokin-vladimir/secret-guard/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github.com/sorokin-vladimir/bulkhead/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   checksums.txt
 sha256sum --ignore-missing -c checksums.txt   # macOS: shasum -a 256 --ignore-missing -c checksums.txt
@@ -77,8 +79,8 @@ sha256sum --ignore-missing -c checksums.txt   # macOS: shasum -a 256 --ignore-mi
 The first command shows that `checksums.txt` came from the release workflow of this repository, the second that your file matches it. Each archive also carries a build provenance attestation, which the [GitHub CLI](https://cli.github.com/) checks on its own:
 
 ```sh
-gh attestation verify <file> --repo sorokin-vladimir/secret-guard \
-  --signer-workflow sorokin-vladimir/secret-guard/.github/workflows/release.yml
+gh attestation verify <file> --repo sorokin-vladimir/bulkhead \
+  --signer-workflow sorokin-vladimir/bulkhead/.github/workflows/release.yml
 ```
 
 ## Set up a project
@@ -86,8 +88,8 @@ gh attestation verify <file> --repo sorokin-vladimir/secret-guard \
 Run in the project root, once per host:
 
 ```sh
-secret-guard install --host claude
-secret-guard install --host codex
+bulkhead install --host claude
+bulkhead install --host codex
 ```
 
 It writes `.claude/settings.json`, or `.codex/config.toml` and `.codex/hooks.json`, and keeps your own entries in them. Commit these files: the whole team gets the protection, and so does every worktree. `--dry-run` shows what would be written.
@@ -95,24 +97,24 @@ It writes `.claude/settings.json`, or `.codex/config.toml` and `.codex/hooks.jso
 Codex needs two steps from you:
 
 - **Trust the project.** Until it is trusted, Codex ignores the project's `.codex/config.toml` and hooks.
-- **Approve the hooks.** Open `/hooks` in Codex and trust the secret-guard hooks. Codex asks again whenever a hook changes.
+- **Approve the hooks.** Open `/hooks` in Codex and trust the bulkhead hooks. Codex asks again whenever a hook changes.
 
 If you run Codex with full access (no sandbox), `install` leaves your mode alone and writes only the hooks.
 
 Then check the result:
 
 ```sh
-secret-guard doctor
+bulkhead doctor
 ```
 
 ### Keeping the rules current
 
-A new version or a change to your config can add rules. When a session starts, secret-guard compares the project's host settings with the current rules. The first `install` on a terminal asks once what to do then, and saves the answer as `rules_update` in `~/.config/sorokin-skills/config.toml`:
+A new version or a change to your config can add rules. When a session starts, bulkhead compares the project's host settings with the current rules. The first `install` on a terminal asks once what to do then, and saves the answer as `rules_update` in `~/.config/bulkhead/config.toml`:
 
-- `install`: write the missing rules at the project's level and show one line, such as `secret-guard updated .claude/settings.json: 2 new rules; review and commit it`;
+- `install`: write the missing rules at the project's level and show one line, such as `bulkhead updated .claude/settings.json: 2 new rules; review and commit it`;
 - `report` (also when nothing was chosen): write nothing and show what to run, at every session start until it is done.
 
-`--rules-update install|report` sets it without the question. A project can choose for itself with `rules_update` in `.sorokin-skills.toml`. Only projects where you ran `install` are touched, and the line goes to you, not to the agent.
+`--rules-update install|report` sets it without the question. A project can choose for itself with `rules_update` in `.bulkhead.toml`. Only projects where you ran `install` are touched, and the line goes to you, not to the agent.
 
 In Codex only the profile in `.codex/config.toml` is updated, from the next session. A changed hook in `.codex/hooks.json` runs only after you trust it in `/hooks`, so for that the line tells you to run `install`.
 
@@ -134,14 +136,14 @@ The default level adds protection without changing how the agent works. `--stric
 - copying it elsewhere: `cp .env /tmp/x`, redirects;
 - printing the environment: `env`, `printenv`, `export -p`, `set`, `echo $GITHUB_TOKEN`;
 - secret managers: `op read`, `vault read`, `kubectl get secret`, `security find-generic-password -w`;
-- changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`): `.sorokin-skills.toml`, `~/.config/sorokin-skills/`, `.claude/settings.json`, `.claude/settings.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. The agent may still read these files. No config can take them off the list;
+- changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`): `.bulkhead.toml`, `~/.config/bulkhead/`, `.claude/settings.json`, `.claude/settings.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. The agent may still read these files. No config can take them off the list;
 - changing a [read-only file](#read-only-files) of your own, in the same ways.
 
-The refusal tells the agent which rule matched and points it to `secret-guard keys`.
+The refusal tells the agent which rule matched and points it to `bulkhead keys`.
 
 ## doctor
 
-`secret-guard doctor` checks that the protection is in place and exits 1 if it is not:
+`bulkhead doctor` checks that the protection is in place and exits 1 if it is not:
 
 - the host settings hold the current rules and the hooks;
 - the level, Codex trust and full access, and what each of them means;
@@ -155,16 +157,16 @@ In Codex it also tries to read every protected file through `codex sandbox`. It 
 
 The built-in list covers dotenv files (`.env`, `.env.local`, `.env.production` and the like), keys (`*.pem`, `*.key`, `id_rsa`, `id_ed25519`), `.netrc`, `.git-credentials`, `secrets/**`, and credentials in your home folder (`~/.aws/credentials`, `~/.kube/config`, `~/.npmrc`, `~/.config/gh/hosts.yml`). Templates stay readable: `.env.example`, `.env.sample`, `*.pub`.
 
-Add your own in `.sorokin-skills.toml` in the project, or in `~/.config/sorokin-skills/config.toml` for every project:
+Add your own in `.bulkhead.toml` in the project, or in `~/.config/bulkhead/config.toml` for every project:
 
 ```toml
-[secret_guard]
+[secrets]
 protect = ["config/master.key", "deploy/*.json"]
 allow = ["deploy/schema.json"]
 # use_defaults = false   # drop the built-in list
 ```
 
-Both files add up. `secret-guard check <path>` tells whether a path is protected and by which rule. After changing the config, run `install` again, or let the next session start [bring the rules up to date](#keeping-the-rules-current).
+Both files add up. `bulkhead check <path>` tells whether a path is protected and by which rule. After changing the config, run `install` again, or let the next session start [bring the rules up to date](#keeping-the-rules-current).
 
 Rules from your global config are yours, not the project's, so they stay out of the files you commit. In Claude Code they go into `.claude/settings.local.json`; when git does not ignore that file yet, `install` adds it to the repository's own `.git/info/exclude`, and it never writes your rules into a file git tracks. The committed Codex profile leaves them out; there the hook holds them. Rules that an earlier version put into `.claude/settings.json` move to the local file at the next `install` or session start.
 
@@ -175,13 +177,13 @@ Neither host can ban a glob minus an exception. When your `protect` glob covers 
 Some files the agent should read but never change, such as a tool's config that sets what an agent may do through it. List them under `readonly`:
 
 ```toml
-[secret_guard]
+[secrets]
 readonly = ["~/.config/tele/config.yml"]
 ```
 
 Patterns work as in `protect`; a whole folder takes `/**`. Global and project lists add up, and they add to the built-in self-protection, never replace it. `allow` does not apply to them. A path in both `protect` and `readonly` stays protected.
 
-In Claude Code a read-only file gets an `Edit` deny rule, which the sandbox also applies to commands; in Codex, read access in the profile. Read-only paths in your home folder stay out of the Codex profile, as above: there the hook alone holds them, and `doctor` says so. `secret-guard check` reports a read-only path and exits 0, since reading it is allowed.
+In Claude Code a read-only file gets an `Edit` deny rule, which the sandbox also applies to commands; in Codex, read access in the profile. Read-only paths in your home folder stay out of the Codex profile, as above: there the hook alone holds them, and `doctor` says so. `bulkhead check` reports a read-only path and exits 0, since reading it is allowed.
 
 ## In VS Code
 
@@ -190,9 +192,9 @@ The Claude Code extension reads the same `.claude/settings.json` as the CLI, so 
 - **The integrated terminal.** The extension can read what you ran there, and neither read rules nor hooks filter that text. `install` therefore sets the extension's terminal tool to ask: you see the text before Claude gets it. Run `cat .env` in an outside terminal, not in the one VS Code shows to Claude.
 - **Selected text.** The extension sends Claude the text you select in the editor. Keep secrets files closed, or turn off the extension's Attach Selection setting.
 
-The extension bundles its own Claude Code, often older than your CLI. The hooks fail closed in every version, so a missing `secret-guard` blocks commands instead of letting them through.
+The extension bundles its own Claude Code, often older than your CLI. The hooks fail closed in every version, so a missing `bulkhead` blocks commands instead of letting them through.
 
-Agents that do not read Claude Code or Codex settings, such as Copilot agent mode or Cline, get no protection from secret-guard.
+Agents that do not read Claude Code or Codex settings, such as Copilot agent mode or Cline, get no protection from bulkhead.
 
 ## Limits
 
@@ -203,7 +205,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 
 ## Keep secrets out of the agent's environment
 
-secret-guard protects files. An exported variable is a different matter: every process started from your shell inherits it, the agent included, and `env` prints it. An `export GITHUB_TOKEN=...` in `~/.zshenv` or `~/.zshrc` is readable by any agent you start from that shell.
+bulkhead protects files. An exported variable is a different matter: every process started from your shell inherits it, the agent included, and `env` prints it. An `export GITHUB_TOKEN=...` in `~/.zshenv` or `~/.zshrc` is readable by any agent you start from that shell.
 
 Keep such secrets in the macOS Keychain and hand them only to the program that needs them.
 

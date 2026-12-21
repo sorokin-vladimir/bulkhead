@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const section = "[secret_guard]"
+const section = "[secrets]"
 
 // SaveRulesUpdate sets rules_update in the global config and returns the
 // file's path. It edits the text in place: other sections, comments and order
@@ -32,7 +32,7 @@ func SaveRulesUpdate(home, mode string) (string, error) {
 	return path, os.WriteFile(path, []byte(out), perm)
 }
 
-// withKey puts line into the [secret_guard] section of text: in place of an
+// withKey puts line into the [secrets] section of text: in place of an
 // earlier rules_update, else right under the header, else in a new section at
 // the end.
 func withKey(text, line string) string {

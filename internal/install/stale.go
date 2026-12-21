@@ -6,8 +6,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/sorokin-vladimir/secret-guard/internal/native"
-	"github.com/sorokin-vladimir/secret-guard/internal/ojson"
+	"github.com/sorokin-vladimir/bulkhead/internal/native"
+	"github.com/sorokin-vladimir/bulkhead/internal/ojson"
 )
 
 // LevelOf tells the level a Claude Code settings file was installed at: strict
@@ -82,9 +82,9 @@ func MissingClaude(settings []byte, want native.Claude) ([]string, error) {
 	return missing, nil
 }
 
-// MissingCodex lists the paths of plan that the secret-guard profile in a
+// MissingCodex lists the paths of plan that the bulkhead profile in a
 // project's Codex config.toml lacks or gives another access. ok is false when
-// the config holds no secret-guard profile.
+// the config holds no bulkhead profile.
 func MissingCodex(config []byte, plan native.Plan) (missing []string, ok bool, err error) {
 	var cfg struct {
 		DefaultPermissions string `toml:"default_permissions"`

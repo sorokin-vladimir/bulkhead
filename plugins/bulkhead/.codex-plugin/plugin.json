@@ -1,0 +1,25 @@
+{
+  "name": "bulkhead",
+  "version": "0.0.0",
+  "description": "Tells the agent how to work when bulkhead keeps secret values out of its context.",
+  "author": {
+    "name": "Vladimir Sorokin",
+    "url": "https://github.com/sorokin-vladimir"
+  },
+  "homepage": "https://github.com/sorokin-vladimir/bulkhead",
+  "repository": "https://github.com/sorokin-vladimir/bulkhead",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "bulkhead",
+    "shortDescription": "Work without seeing secret values",
+    "developerName": "Vladimir Sorokin",
+    "category": "Coding",
+    "capabilities": [
+      "Read"
+    ],
+    "defaultPrompt": [
+      "Which keys does .env hold?"
+    ]
+  }
+}

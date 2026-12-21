@@ -6,15 +6,15 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/sorokin-vladimir/secret-guard/internal/native"
+	"github.com/sorokin-vladimir/bulkhead/internal/native"
 )
 
 func plan() native.Plan {
 	return native.Plan{
 		Claude: native.Claude{
-			Deny:      []string{"Read(**/.env)", "Edit(**/.env)", "Edit(/.sorokin-skills.toml)"},
+			Deny:      []string{"Read(**/.env)", "Edit(**/.env)", "Edit(/.bulkhead.toml)"},
 			Ask:       []string{"mcp__claude-vscode__getTerminalCommands"},
-			DenyWrite: []string{"./.sorokin-skills.toml"},
+			DenyWrite: []string{"./.bulkhead.toml"},
 		},
 		Codex: []native.Entry{
 			{Path: ".env", Access: "deny"},
@@ -135,7 +135,7 @@ func TestCodexIntoEmptyFile(t *testing.T) {
 	if _, err := toml.Decode(string(out), &cfg); err != nil {
 		t.Fatalf("not valid TOML: %v\n%s", err, out)
 	}
-	if cfg["default_permissions"] != "secret-guard" {
+	if cfg["default_permissions"] != "bulkhead" {
 		t.Errorf("got %v", cfg["default_permissions"])
 	}
 	s := string(out)
@@ -189,7 +189,7 @@ func TestCodexRefusesAConflictingPolicy(t *testing.T) {
 	for _, src := range []string{
 		"default_permissions = \"mine\"\n",
 		"sandbox_mode = \"workspace-write\"\n",
-		"[permissions.secret-guard]\nextends = \":read-only\"\n",
+		"[permissions.bulkhead]\nextends = \":read-only\"\n",
 	} {
 		if _, _, err := Codex([]byte(src), plan()); err == nil {
 			t.Errorf("want a conflict error for %q", src)
@@ -205,7 +205,7 @@ func TestClaudeAddsFailClosedHooks(t *testing.T) {
 	s := string(out)
 	// onFailure blocks in current Claude Code; the wrapper's exit 2 also
 	// blocks in older builds, such as the one a VS Code extension bundles.
-	for _, want := range []string{`"PreToolUse"`, `"PostToolUse"`, "exec secret-guard hook --host claude", "exit 2", `"onFailure": "block"`} {
+	for _, want := range []string{`"PreToolUse"`, `"PostToolUse"`, "exec bulkhead hook --host claude", "exit 2", `"onFailure": "block"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %s in\n%s", want, s)
 		}
@@ -215,7 +215,7 @@ func TestClaudeAddsFailClosedHooks(t *testing.T) {
 func TestClaudeKeepsUserHooksAndReplacesOurs(t *testing.T) {
 	src := `{"hooks": {"PreToolUse": [
   {"matcher": "Bash", "hooks": [{"type": "command", "command": "my-linter"}]},
-  {"matcher": "Bash", "hooks": [{"type": "command", "command": "secret-guard hook --host claude --old-flag"}]}
+  {"matcher": "Bash", "hooks": [{"type": "command", "command": "bulkhead hook --host claude --old-flag"}]}
 ]}}`
 	out, _, err := Claude([]byte(src), plan(), Default)
 	if err != nil {
@@ -225,7 +225,7 @@ func TestClaudeKeepsUserHooksAndReplacesOurs(t *testing.T) {
 	if !strings.Contains(s, "my-linter") {
 		t.Error("the user's hook must stay")
 	}
-	if strings.Contains(s, "--old-flag") || strings.Count(s, "secret-guard hook --host claude") != 3 {
+	if strings.Contains(s, "--old-flag") || strings.Count(s, "bulkhead hook --host claude") != 3 {
 		t.Errorf("our hook entry is replaced, one per event:\n%s", s)
 	}
 }
@@ -236,7 +236,7 @@ func TestCodexHooksFile(t *testing.T) {
 		t.Fatalf("changed=%v err=%v", changed, err)
 	}
 	s := string(out)
-	for _, want := range []string{`"PreToolUse"`, `"PostToolUse"`, `^(Bash|apply_patch)$`, "secret-guard hook --host codex", "exit 2"} {
+	for _, want := range []string{`"PreToolUse"`, `"PostToolUse"`, `^(Bash|apply_patch)$`, "bulkhead hook --host codex", "exit 2"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %s in\n%s", want, s)
 		}

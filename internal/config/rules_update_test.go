@@ -9,7 +9,7 @@ import (
 
 func TestRulesUpdateProjectWins(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	write(t, GlobalPath(home), "[secret_guard]\nrules_update = \"install\"\n")
+	write(t, GlobalPath(home), "[secrets]\nrules_update = \"install\"\n")
 	cfg, err := Load(home, root)
 	if err != nil {
 		t.Fatal(err)
@@ -17,7 +17,7 @@ func TestRulesUpdateProjectWins(t *testing.T) {
 	if cfg.RulesUpdate != RulesInstall || !cfg.GlobalRulesUpdateSet {
 		t.Errorf("global value: %+v", cfg)
 	}
-	write(t, ProjectPath(root), "[secret_guard]\nrules_update = \"report\"\n")
+	write(t, ProjectPath(root), "[secrets]\nrules_update = \"report\"\n")
 	if cfg, _ = Load(home, root); cfg.RulesUpdate != RulesReport {
 		t.Errorf("the project overrides the global value: %+v", cfg)
 	}
@@ -35,7 +35,7 @@ func TestRulesUpdateDefaultsToReport(t *testing.T) {
 
 func TestRulesUpdateRejectsUnknownValue(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	write(t, GlobalPath(home), "[secret_guard]\nrules_update = \"always\"\n")
+	write(t, GlobalPath(home), "[secrets]\nrules_update = \"always\"\n")
 	if _, err := Load(home, root); err == nil || !strings.Contains(err.Error(), "rules_update") {
 		t.Errorf("an unknown value is an error naming the key: %v", err)
 	}
@@ -43,22 +43,22 @@ func TestRulesUpdateRejectsUnknownValue(t *testing.T) {
 
 func TestSaveRulesUpdateKeepsTheRestOfTheFile(t *testing.T) {
 	for name, tc := range map[string]struct{ before, want string }{
-		"no file": {"", "[secret_guard]\nrules_update = \"install\"\n"},
+		"no file": {"", "[secrets]\nrules_update = \"install\"\n"},
 		"no section": {
 			"# mine\n[commit_message]\noutput = \"command\"\n",
-			"# mine\n[commit_message]\noutput = \"command\"\n\n[secret_guard]\nrules_update = \"install\"\n",
+			"# mine\n[commit_message]\noutput = \"command\"\n\n[secrets]\nrules_update = \"install\"\n",
 		},
 		"no trailing newline": {
 			"[commit_message]\noutput = \"command\"",
-			"[commit_message]\noutput = \"command\"\n\n[secret_guard]\nrules_update = \"install\"\n",
+			"[commit_message]\noutput = \"command\"\n\n[secrets]\nrules_update = \"install\"\n",
 		},
 		"section without the key": {
-			"[secret_guard]\nreadonly = [\"~/x\"]\n\n[commit_message]\noutput = \"text\"\n",
-			"[secret_guard]\nrules_update = \"install\"\nreadonly = [\"~/x\"]\n\n[commit_message]\noutput = \"text\"\n",
+			"[secrets]\nreadonly = [\"~/x\"]\n\n[commit_message]\noutput = \"text\"\n",
+			"[secrets]\nrules_update = \"install\"\nreadonly = [\"~/x\"]\n\n[commit_message]\noutput = \"text\"\n",
 		},
 		"key already there": {
-			"[commit_message]\nrules_update = \"keep\"\n[secret_guard]\n# note\nrules_update = \"report\" # old\nreadonly = []\n",
-			"[commit_message]\nrules_update = \"keep\"\n[secret_guard]\n# note\nrules_update = \"install\"\nreadonly = []\n",
+			"[commit_message]\nrules_update = \"keep\"\n[secrets]\n# note\nrules_update = \"report\" # old\nreadonly = []\n",
+			"[commit_message]\nrules_update = \"keep\"\n[secrets]\n# note\nrules_update = \"install\"\nreadonly = []\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -87,7 +87,7 @@ func TestSaveRulesUpdateCreatesTheFolder(t *testing.T) {
 	if _, err := SaveRulesUpdate(home, RulesReport); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".config", "sorokin-skills", "config.toml")); err != nil {
+	if _, err := os.Stat(filepath.Join(home, ".config", "bulkhead", "config.toml")); err != nil {
 		t.Error(err)
 	}
 }

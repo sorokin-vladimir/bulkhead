@@ -1,8 +1,8 @@
 version: 2
 
 builds:
-  - main: ./cmd/secret-guard/
-    binary: secret-guard
+  - main: ./cmd/bulkhead/
+    binary: bulkhead
     env:
       - CGO_ENABLED=0
     goos: [darwin, linux, windows]
@@ -13,13 +13,13 @@ builds:
 
 archives:
   - formats: [tar.gz]
-    # Windows users get a .zip with secret-guard.exe.
+    # Windows users get a .zip with bulkhead.exe.
     format_overrides:
       - goos: windows
         formats: [zip]
     # No version in the name: scripts/update-formula.sh looks the files up by
     # these names in checksums.txt.
-    name_template: "secret-guard_{{ .Os }}_{{ .Arch }}"
+    name_template: "bulkhead_{{ .Os }}_{{ .Arch }}"
     files:
       - LICENSE
       - README.md

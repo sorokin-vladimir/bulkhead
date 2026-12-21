@@ -18,15 +18,15 @@ func write(t *testing.T, path, text string) {
 
 func TestLoadMergesGlobalAndProject(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	write(t, filepath.Join(home, ".config/sorokin-skills/config.toml"), `
+	write(t, filepath.Join(home, ".config/bulkhead/config.toml"), `
 [commit_message]
 output = "text"
 
-[secret_guard]
+[secrets]
 protect = ["~/work/*.key"]
 `)
-	write(t, filepath.Join(root, ".sorokin-skills.toml"), `
-[secret_guard]
+	write(t, filepath.Join(root, ".bulkhead.toml"), `
+[secrets]
 protect = ["deploy/*.json"]
 allow = [".env.ci"]
 `)
@@ -44,8 +44,8 @@ allow = [".env.ci"]
 
 func TestReadonlyListsAddUp(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	write(t, filepath.Join(home, ".config/sorokin-skills/config.toml"), "[secret_guard]\nreadonly = [\"~/.config/tele/config.yml\"]\n")
-	write(t, filepath.Join(root, ".sorokin-skills.toml"), "[secret_guard]\nreadonly = [\"deploy/policy.json\"]\nuse_defaults = false\n")
+	write(t, filepath.Join(home, ".config/bulkhead/config.toml"), "[secrets]\nreadonly = [\"~/.config/tele/config.yml\"]\n")
+	write(t, filepath.Join(root, ".bulkhead.toml"), "[secrets]\nreadonly = [\"deploy/policy.json\"]\nuse_defaults = false\n")
 	cfg, err := Load(home, root)
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestMissingFilesGiveDefaultsOnly(t *testing.T) {
 
 func TestProjectCanTurnDefaultsOff(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	write(t, filepath.Join(root, ".sorokin-skills.toml"), "[secret_guard]\nuse_defaults = false\n")
+	write(t, filepath.Join(root, ".bulkhead.toml"), "[secrets]\nuse_defaults = false\n")
 	cfg, err := Load(home, root)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestProjectCanTurnDefaultsOff(t *testing.T) {
 
 func TestBrokenTOMLIsAnError(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	write(t, filepath.Join(root, ".sorokin-skills.toml"), "[secret_guard\n")
+	write(t, filepath.Join(root, ".bulkhead.toml"), "[secrets\n")
 	if _, err := Load(home, root); err == nil {
 		t.Error("a broken config must not silently fall back to defaults")
 	}

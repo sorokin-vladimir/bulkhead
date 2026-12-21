@@ -1,6 +1,6 @@
-// Package config reads the [secret_guard] section of the sorokin-skills config:
-// the global ~/.config/sorokin-skills/config.toml and the project's
-// .sorokin-skills.toml. Lists from both files add up.
+// Package config reads the [secrets] section of the bulkhead config:
+// the global ~/.config/bulkhead/config.toml and the project's
+// .bulkhead.toml. Lists from both files add up.
 package config
 
 import (
@@ -30,7 +30,7 @@ const (
 	RulesReport  = "report"  // only tell the person what to run
 )
 
-// Config is the merged secret-guard configuration.
+// Config is the merged bulkhead configuration.
 type Config struct {
 	UseDefaults bool
 	Protect     []Entry
@@ -44,23 +44,23 @@ type Config struct {
 }
 
 type file struct {
-	SecretGuard struct {
+	Secrets struct {
 		Protect     []string `toml:"protect"`
 		Allow       []string `toml:"allow"`
 		Readonly    []string `toml:"readonly"`
 		UseDefaults *bool    `toml:"use_defaults"`
 		RulesUpdate string   `toml:"rules_update"`
-	} `toml:"secret_guard"`
+	} `toml:"secrets"`
 }
 
 // GlobalPath is the global config file for the given home directory.
 func GlobalPath(home string) string {
-	return filepath.Join(home, ".config", "sorokin-skills", "config.toml")
+	return filepath.Join(home, ".config", "bulkhead", "config.toml")
 }
 
 // ProjectPath is the project config file for the given project root.
 func ProjectPath(root string) string {
-	return filepath.Join(root, ".sorokin-skills.toml")
+	return filepath.Join(root, ".bulkhead.toml")
 }
 
 // Load merges the global and the project config. A missing file is fine; a
@@ -83,7 +83,7 @@ func Load(home, root string) (Config, error) {
 		if err != nil {
 			return Config{}, fmt.Errorf("read %s: %w", layer.path, err)
 		}
-		sg := f.SecretGuard
+		sg := f.Secrets
 		for _, p := range sg.Protect {
 			cfg.Protect = append(cfg.Protect, Entry{p, layer.source})
 		}

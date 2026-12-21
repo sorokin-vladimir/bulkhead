@@ -5,7 +5,7 @@ import "regexp"
 // SecretName matches environment variable names that usually hold a secret.
 var SecretName = regexp.MustCompile(`(?i)(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL)`)
 
-// DefaultSource marks rules that ship with secret-guard.
+// DefaultSource marks rules that ship with bulkhead.
 const DefaultSource = "default"
 
 // The lists never overlap: hosts cannot carve an exception out of a deny
@@ -54,7 +54,7 @@ var defaultAllow = []string{
 	"*.pub",
 }
 
-// GuardSource marks the read-only rules that keep secret-guard itself in place.
+// GuardSource marks the read-only rules that keep bulkhead itself in place.
 const GuardSource = "self-protection"
 
 // guardReadonly are the files that hold the protection: the config, the
@@ -62,8 +62,8 @@ const GuardSource = "self-protection"
 // it could switch the protection off. Every Set carries them, whatever the
 // config says.
 var guardReadonly = []string{
-	".sorokin-skills.toml",
-	"~/.config/sorokin-skills/**",
+	".bulkhead.toml",
+	"~/.config/bulkhead/**",
 	".claude/settings.json",
 	".claude/settings.local.json",
 	"~/.claude/settings.json",

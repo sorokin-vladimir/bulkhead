@@ -4,22 +4,22 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sorokin-vladimir/secret-guard/internal/ojson"
+	"github.com/sorokin-vladimir/bulkhead/internal/ojson"
 )
 
-// ourHook marks a hook command as secret-guard's, so a later install
+// ourHook marks a hook command as bulkhead's, so a later install
 // replaces it instead of adding a second one.
-const ourHook = "secret-guard hook"
+const ourHook = "bulkhead hook"
 
 // Claude Code tools that read or write files or run commands.
 const claudePreMatcher = "Bash|PowerShell|Read|Grep|Glob|Edit|MultiEdit|Write|NotebookEdit"
 
-// hookCommand fails closed when secret-guard is not on PATH. A missing command
+// hookCommand fails closed when bulkhead is not on PATH. A missing command
 // exits 127, which a host treats as a hook error and lets the call through:
 // Codex always, and Claude Code builds without onFailure, such as the one a
 // VS Code extension bundles. The wrapper answers exit 2, a refusal, instead.
 func hookCommand(host string) string {
-	return `sh -c 'command -v secret-guard >/dev/null 2>&1 || { echo "secret-guard is not installed: https://github.com/sorokin-vladimir/secret-guard" >&2; exit 2; }; exec secret-guard hook --host ` + host + `'`
+	return `sh -c 'command -v bulkhead >/dev/null 2>&1 || { echo "bulkhead is not installed: https://github.com/sorokin-vladimir/bulkhead" >&2; exit 2; }; exec bulkhead hook --host ` + host + `'`
 }
 
 var (
@@ -27,7 +27,7 @@ var (
 	codexCommand  = hookCommand("codex")
 )
 
-// SessionStart sources on which secret-guard brings the host rules up to
+// SessionStart sources on which bulkhead brings the host rules up to
 // date; clear, compact and fork continue a session whose rules were checked.
 const (
 	claudeStartMatcher = "startup|resume"
@@ -43,7 +43,7 @@ func addClaudeHooks(settings *ojson.Object) {
 	setGroup(hooks, "SessionStart", claudeStartMatcher, claudeCommand, false)
 }
 
-// CodexHooks merges secret-guard's hooks into a Codex hooks.json. data may be empty.
+// CodexHooks merges bulkhead's hooks into a Codex hooks.json. data may be empty.
 func CodexHooks(data []byte) ([]byte, bool, error) {
 	obj := ojson.NewObject()
 	if len(strings.TrimSpace(string(data))) > 0 {
@@ -64,7 +64,7 @@ func CodexHooks(data []byte) ([]byte, bool, error) {
 	return out, string(out) != string(data), nil
 }
 
-// setGroup replaces secret-guard's matcher group for an event, or appends it,
+// setGroup replaces bulkhead's matcher group for an event, or appends it,
 // and leaves every other group as it is.
 func setGroup(hooks *ojson.Object, event, matcher, command string, failClosed bool) {
 	handler := ojson.NewObject()
@@ -99,7 +99,7 @@ func setGroup(hooks *ojson.Object, event, matcher, command string, failClosed bo
 	hooks.Set(event, out)
 }
 
-// HasHooks reports whether a settings or hooks file carries secret-guard's
+// HasHooks reports whether a settings or hooks file carries bulkhead's
 // PreToolUse and PostToolUse hooks.
 func HasHooks(data []byte) bool {
 	v, err := ojson.Parse(data)
@@ -119,7 +119,7 @@ func HasHooks(data []byte) bool {
 	return true
 }
 
-// hasOurGroup reports whether a settings or hooks file has a secret-guard
+// hasOurGroup reports whether a settings or hooks file has a bulkhead
 // group for event.
 func hasOurGroup(data []byte, event string) bool {
 	v, err := ojson.Parse(data)
@@ -143,7 +143,7 @@ func ourGroupIn(hooks *ojson.Object, event string) bool {
 }
 
 // HooksCurrent reports whether a settings or hooks file has the SessionStart
-// hook and every secret-guard hook in it runs the command this version
+// hook and every bulkhead hook in it runs the command this version
 // installs for host ("claude", "codex").
 func HooksCurrent(data []byte, host string) bool {
 	if !hasOurGroup(data, "SessionStart") {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/secret-guard/internal/native"
+	"github.com/sorokin-vladimir/bulkhead/internal/native"
 )
 
 func TestHooksIncludeSessionStart(t *testing.T) {
@@ -61,7 +61,7 @@ func TestMissingClaudeRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Edit(**/.env)", "Edit(/.sorokin-skills.toml)", "mcp__claude-vscode__getTerminalCommands"}
+	want := []string{"Edit(**/.env)", "Edit(/.bulkhead.toml)", "mcp__claude-vscode__getTerminalCommands"}
 	if !slices.Equal(missing, want) {
 		t.Errorf("got %v, want %v", missing, want)
 	}
@@ -77,7 +77,7 @@ func TestMissingClaudeRules(t *testing.T) {
 func TestMissingCodexPaths(t *testing.T) {
 	missing, ok, err := MissingCodex([]byte("model = \"x\"\n"), plan())
 	if err != nil || ok || missing != nil {
-		t.Errorf("no secret-guard profile: got %v %v %v", missing, ok, err)
+		t.Errorf("no bulkhead profile: got %v %v %v", missing, ok, err)
 	}
 	full, _, err := Codex(nil, plan())
 	if err != nil {

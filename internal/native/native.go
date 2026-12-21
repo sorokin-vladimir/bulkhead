@@ -1,4 +1,4 @@
-// Package native turns secret-guard rules into the hosts' own read bans:
+// Package native turns bulkhead rules into the hosts' own read bans:
 // Claude Code permission rules and sandbox settings, and a Codex permission
 // profile. Neither host can carve an exception out of a deny glob, so a glob
 // that covers an allowed file in the project is expanded into the protected
@@ -6,13 +6,12 @@
 package native
 
 import (
-	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/secret-guard/internal/config"
-	"github.com/sorokin-vladimir/secret-guard/internal/rules"
+	"github.com/sorokin-vladimir/bulkhead/internal/config"
+	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
 // Entry is one path of a Codex permission profile, relative to the workspace root.
@@ -78,13 +77,10 @@ func (p *Plan) skipCodex(pattern string) {
 // there would reach the agent; with ask, the person sees the text first.
 var claudeAsk = []string{"mcp__claude-vscode__getTerminalCommands"}
 
-// skipDirs are not walked when a glob is expanded.
-var skipDirs = map[string]bool{".git": true, "node_modules": true}
-
 // Build translates the protect and read-only rules of set for the project at
 // set.Root().
 func Build(set *rules.Set) (Plan, error) {
-	files, err := Files(set.Root())
+	files, err := rules.Files(set.Root())
 	if err != nil {
 		return Plan{}, err
 	}
@@ -217,27 +213,4 @@ func coverage(set *rules.Set, rule rules.Rule, files []string) ([]string, bool) 
 		covered = append(covered, rel)
 	}
 	return covered, overlaps
-}
-
-// Files lists the files under root, slash-separated and relative.
-func Files(root string) ([]string, error) {
-	var out []string
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if p != root && skipDirs[d.Name()] {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		rel, err := filepath.Rel(root, p)
-		if err != nil {
-			return err
-		}
-		out = append(out, filepath.ToSlash(rel))
-		return nil
-	})
-	return out, err
 }

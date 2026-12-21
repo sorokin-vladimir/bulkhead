@@ -13,9 +13,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/secret-guard/internal/install"
-	"github.com/sorokin-vladimir/secret-guard/internal/native"
-	"github.com/sorokin-vladimir/secret-guard/internal/rules"
+	"github.com/sorokin-vladimir/bulkhead/internal/install"
+	"github.com/sorokin-vladimir/bulkhead/internal/native"
+	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
 // Status of one check.
@@ -74,7 +74,7 @@ func Run(e Env) []Finding {
 	if err != nil {
 		return []Finding{{Fail, CheckRules, err.Error()}}
 	}
-	files, err := native.Files(e.Root)
+	files, err := rules.Files(e.Root)
 	if err != nil {
 		return []Finding{{Fail, CheckRules, err.Error()}}
 	}
@@ -95,7 +95,7 @@ func claude(e Env, plan native.Plan) Finding {
 	rel := filepath.Join(".claude", "settings.json")
 	data, err := os.ReadFile(filepath.Join(e.Root, rel))
 	if errors.Is(err, os.ErrNotExist) {
-		return Finding{Warn, CheckClaude, "not set up: run secret-guard install --host claude"}
+		return Finding{Warn, CheckClaude, "not set up: run bulkhead install --host claude"}
 	}
 	if err != nil {
 		return Finding{Fail, CheckClaude, err.Error()}
@@ -105,11 +105,11 @@ func claude(e Env, plan native.Plan) Finding {
 		return Finding{Fail, CheckClaude, ".claude/settings.json is not valid JSON"}
 	}
 	if len(missing) > 0 {
-		return Finding{Fail, CheckClaude, fmt.Sprintf("%d rules missing in .claude/settings.json (%s): run secret-guard install --host claude",
+		return Finding{Fail, CheckClaude, fmt.Sprintf("%d rules missing in .claude/settings.json (%s): run bulkhead install --host claude",
 			len(missing), list(missing))}
 	}
 	if moved := install.Misplaced(data, plan); len(moved) > 0 {
-		return Finding{Fail, CheckClaude, fmt.Sprintf("%d rules from your global config sit in .claude/settings.json, which is committed (%s): run secret-guard install --host claude to move them to .claude/settings.local.json",
+		return Finding{Fail, CheckClaude, fmt.Sprintf("%d rules from your global config sit in .claude/settings.json, which is committed (%s): run bulkhead install --host claude to move them to .claude/settings.local.json",
 			len(moved), list(moved))}
 	}
 	if len(plan.Local.Deny) > 0 {
@@ -125,7 +125,7 @@ func claude(e Env, plan native.Plan) Finding {
 			return Finding{Fail, CheckClaude, ".claude/settings.local.json is not valid JSON"}
 		}
 		if len(missing) > 0 {
-			return Finding{Fail, CheckClaude, fmt.Sprintf("%d rules from your global config missing in .claude/settings.local.json (%s): run secret-guard install --host claude",
+			return Finding{Fail, CheckClaude, fmt.Sprintf("%d rules from your global config missing in .claude/settings.local.json (%s): run bulkhead install --host claude",
 				len(missing), list(missing))}
 		}
 	}
@@ -143,11 +143,11 @@ func claude(e Env, plan native.Plan) Finding {
 func codex(e Env, plan native.Plan, files []string) []Finding {
 	userConfig, _ := os.ReadFile(filepath.Join(e.CodexHome, "config.toml"))
 	data, err := os.ReadFile(filepath.Join(e.Root, ".codex", "config.toml"))
-	if errors.Is(err, os.ErrNotExist) || (err == nil && !strings.Contains(string(data), "default_permissions = \"secret-guard\"")) {
+	if errors.Is(err, os.ErrNotExist) || (err == nil && !strings.Contains(string(data), "default_permissions = \"bulkhead\"")) {
 		if !install.Sandboxed(userConfig) {
-			return []Finding{{Warn, CheckCodex, "Codex runs without a sandbox for you, so read bans cannot apply; secret-guard install --host codex --strict switches this project to the sandbox"}}
+			return []Finding{{Warn, CheckCodex, "Codex runs without a sandbox for you, so read bans cannot apply; bulkhead install --host codex --strict switches this project to the sandbox"}}
 		}
-		return []Finding{{Warn, CheckCodex, "not set up: run secret-guard install --host codex"}}
+		return []Finding{{Warn, CheckCodex, "not set up: run bulkhead install --host codex"}}
 	}
 	if err != nil {
 		return []Finding{{Fail, CheckCodex, err.Error()}}
@@ -159,10 +159,10 @@ func codex(e Env, plan native.Plan, files []string) []Finding {
 	}
 	var out []Finding
 	if len(missing) > 0 {
-		out = append(out, Finding{Fail, CheckCodex, fmt.Sprintf("%d paths missing in .codex/config.toml (%s): run secret-guard install --host codex",
+		out = append(out, Finding{Fail, CheckCodex, fmt.Sprintf("%d paths missing in .codex/config.toml (%s): run bulkhead install --host codex",
 			len(missing), list(missing))})
 	} else {
-		msg := fmt.Sprintf("%d paths in the secret-guard profile of .codex/config.toml", len(plan.Codex))
+		msg := fmt.Sprintf("%d paths in the bulkhead profile of .codex/config.toml", len(plan.Codex))
 		if len(plan.SkippedForCodex) > 0 {
 			msg += "; outside the project, only the hook holds " + list(plan.SkippedForCodex)
 		}
@@ -207,7 +207,7 @@ func probe(e Env, files []string) Finding {
 	return Finding{OK, CheckCodexProbe, fmt.Sprintf("the Codex sandbox refused to read every protected file in the project (%d)", len(targets))}
 }
 
-// hooks checks that each set-up host carries secret-guard's PreToolUse and
+// hooks checks that each set-up host carries bulkhead's PreToolUse and
 // PostToolUse hooks: at the default level they are the main protection.
 func hooks(e Env) (Finding, bool) {
 	files := []struct{ host, rel, flag string }{
@@ -219,16 +219,16 @@ func hooks(e Env) (Finding, bool) {
 		data, err := os.ReadFile(filepath.Join(e.Root, f.rel))
 		if err != nil {
 			if f.flag == "codex" && fileExists(filepath.Join(e.Root, ".codex", "config.toml")) {
-				missing = append(missing, f.host+" (run secret-guard install --host codex)")
+				missing = append(missing, f.host+" (run bulkhead install --host codex)")
 			}
 			continue
 		}
 		present = append(present, f.host)
 		switch {
 		case !install.HasHooks(data):
-			missing = append(missing, f.host+" (run secret-guard install --host "+f.flag+")")
+			missing = append(missing, f.host+" (run bulkhead install --host "+f.flag+")")
 		case !install.HooksCurrent(data, f.flag):
-			outdated = append(outdated, f.host+" (run secret-guard install --host "+f.flag+")")
+			outdated = append(outdated, f.host+" (run bulkhead install --host "+f.flag+")")
 		}
 	}
 	if len(missing) > 0 {
@@ -258,7 +258,7 @@ func committed(e Env) (Finding, bool) {
 		return Finding{}, false
 	}
 	var present, untracked []string
-	for _, rel := range []string{".claude/settings.json", ".codex/config.toml", ".sorokin-skills.toml"} {
+	for _, rel := range []string{".claude/settings.json", ".codex/config.toml", ".bulkhead.toml"} {
 		if _, err := os.Stat(filepath.Join(e.Root, rel)); err != nil {
 			continue
 		}
@@ -282,7 +282,7 @@ var (
 	// Docs and source code are about secrets more often than they hold one.
 	// Scripts stay out of the list: secrets.py and secrets.sh hold values.
 	aboutSecrets = regexp.MustCompile(`(?i)\.(md|mdx|rst|adoc|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|[cm]?[jt]s|[jt]sx|vue|svelte|s?css)$`)
-	ownName      = regexp.MustCompile(`(?i)secret-guard`)
+	ownName      = regexp.MustCompile(`(?i)bulkhead`)
 )
 
 // looksSecret judges a file by its name. Files git ignores count too: that is
@@ -307,7 +307,7 @@ func uncovered(e Env, files []string) Finding {
 		found = append(found, rel)
 	}
 	if len(found) > 0 {
-		return Finding{Warn, CheckUncovered, "look like secrets, but no rule protects them: " + list(found) + "; add them to protect in .sorokin-skills.toml"}
+		return Finding{Warn, CheckUncovered, "look like secrets, but no rule protects them: " + list(found) + "; add them to protect in .bulkhead.toml"}
 	}
 	return Finding{OK, CheckUncovered, "no unprotected files that look like secrets"}
 }
