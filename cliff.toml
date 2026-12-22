@@ -2,7 +2,7 @@
 # https://git-cliff.org/docs/configuration
 
 [changelog]
-header = "# Changelog\n\n"
+header = "# Changelog\n\nbulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).\n\n"
 body = """
 {% if version %}\
 ## {{ version | trim_start_matches(pat="v") }} - {{ timestamp | date(format="%Y-%m-%d") }}
