@@ -19,6 +19,7 @@ const Name = "secrets"
 const (
 	ruleCommand = "command"
 	ruleKeys    = "keys"
+	ruleWeakens = "weakens"
 )
 
 // Module keeps secret values out of the agent's context: it denies reads of

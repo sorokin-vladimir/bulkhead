@@ -10,28 +10,11 @@ import (
 	"strings"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
+	"github.com/sorokin-vladimir/bulkhead/internal/core"
 	"github.com/sorokin-vladimir/bulkhead/internal/keys"
+	"github.com/sorokin-vladimir/bulkhead/internal/modules"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
-
-const usage = `usage: bulkhead <command> [args]
-
-commands:
-  check <path>...   tell whether each path is protected or read-only, and by
-                    which rule
-  keys <file>       list the key names in a secrets file, without values
-  install --host claude|codex [--strict] [--dry-run] [--rules-update install|report]
-                    write the host's read bans into this project's settings;
-                    --strict also turns the sandbox on; --rules-update says
-                    whether a session start writes missing rules or only
-                    reports them (asked once on a terminal)
-  doctor            check that the protection is in place and works
-  hook --host claude|codex
-                    answer one hook event from stdin (called by the host)
-  version           print the version
-
-exit codes: 0 ok, 1 check found a protected path or doctor found a failure, 2 error
-`
 
 // version is set at release build time through -ldflags "-X main.version=...".
 var version = "dev"
@@ -75,7 +58,7 @@ func run(args []string, e env, stdout, stderr io.Writer) int {
 
 func runWithInput(args []string, e env, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = io.WriteString(stderr, usage)
+		_, _ = io.WriteString(stderr, overview())
 		return 2
 	}
 	var (
@@ -83,25 +66,45 @@ func runWithInput(args []string, e env, stdin io.Reader, stdout, stderr io.Write
 		code int
 		err  error
 	)
+	switch {
+	case args[0] == "help" && len(args) > 1:
+		out, err = commandHelp(args[1])
+	case args[0] == "help" || args[0] == "-h" || args[0] == "--help":
+		out = overview()
+	case wantsHelp(args[1:]):
+		out, err = commandHelp(args[0])
+	}
+	if out != "" || err != nil {
+		return finish(out, code, err, stdout, stderr)
+	}
 	switch args[0] {
 	case "check":
 		out, code, err = check(args[1:], e)
 	case "keys":
 		out, err = listKeys(args[1:], e)
+	case "protect":
+		out, code, err = protectCmd(args[1:], e)
+	case "unprotect":
+		out, code, err = unprotectCmd(args[1:], e)
 	case "install":
 		out, err = installCmd(args[1:], e)
 	case "doctor":
 		out, code, err = doctorCmd(e)
 	case "hook":
 		out, err = hookCmd(args[1:], e, stdin)
-	case "version", "--version":
+	case "version", "--version", "-v":
 		out = "bulkhead " + version + "\n"
-	case "help", "-h", "--help":
-		out = usage
+	case "docs":
+		out = docs()
 	default:
-		_, _ = fmt.Fprintf(stderr, "bulkhead: unknown command %q\n\n%s", args[0], usage)
+		_, _ = fmt.Fprintf(stderr, "bulkhead: unknown command %q\n\n%s", args[0], overview())
 		return 2
 	}
+	return finish(out, code, err, stdout, stderr)
+}
+
+// finish prints a command's output, or its error with exit code 2.
+func finish(out string, code int, err error, stdout, stderr io.Writer) int {
 	if err == nil {
 		_, err = io.WriteString(stdout, out)
 	}
@@ -113,8 +116,11 @@ func runWithInput(args []string, e env, stdin io.Reader, stdout, stderr io.Write
 }
 
 func check(paths []string, e env) (string, int, error) {
+	if len(paths) > 0 && paths[0] == "--" {
+		return checkCommand(strings.Join(paths[1:], " "), e)
+	}
 	if len(paths) == 0 {
-		return "", 0, errors.New("check needs at least one path")
+		return "", 0, errors.New("check needs at least one path, or -- and a command")
 	}
 	set, err := loadSet(e)
 	if err != nil {
@@ -123,20 +129,60 @@ func check(paths []string, e env) (string, int, error) {
 	var b strings.Builder
 	code := 0
 	for _, p := range paths {
-		abs := p
-		if !filepath.IsAbs(abs) {
-			abs = filepath.Join(e.cwd, p)
-		}
-		if rule, ok := set.Match(abs); ok {
-			fmt.Fprintf(&b, "%s: protected by %q (%s)\n", p, rule.Pattern, rule.Source)
+		line, protected := describe(set, p, absPath(e, p))
+		b.WriteString(line + "\n")
+		if protected {
 			code = 1
-		} else if rule, ok := set.MatchReadonly(abs, false); ok {
-			fmt.Fprintf(&b, "%s: read-only by %q (%s)\n", p, rule.Pattern, rule.Source)
-		} else {
-			fmt.Fprintf(&b, "%s: not protected\n", p)
 		}
 	}
 	return b.String(), code, nil
+}
+
+// checkCommand shows what each enabled module decides about running cmd in
+// the working directory, as the hook would. It exits 1 unless all allow.
+func checkCommand(cmd string, e env) (string, int, error) {
+	if strings.TrimSpace(cmd) == "" {
+		return "", 0, errors.New("check -- needs a command")
+	}
+	set, cfg, err := load(e)
+	if err != nil {
+		return "", 0, err
+	}
+	a := core.Action{Kind: core.Command, Tool: "Bash", Command: cmd, Cwd: e.cwd, Env: e.environ}
+	var b strings.Builder
+	code := 0
+	for _, d := range modules.Engine(set, e.home, enabled(cfg)).DecideEach(a) {
+		if d.Verdict == core.Allow {
+			fmt.Fprintf(&b, "%s: allow\n", d.Module)
+			continue
+		}
+		code = 1
+		fmt.Fprintf(&b, "%s: %s by rule %q: %s\n", d.Module, d.Verdict, d.Rule, d.Reason)
+	}
+	return b.String(), code, nil
+}
+
+// describe says which rule covers the path p, at abs: protected tells a ban
+// from a read-only rule or none.
+func describe(set *rules.Set, p, abs string) (line string, protected bool) {
+	if rule, ok := set.Match(abs); ok {
+		return fmt.Sprintf("%s: protected by %q (%s)", p, rule.Pattern, rule.Source), true
+	}
+	if rule, ok := set.MatchReadonly(abs, false); ok {
+		return fmt.Sprintf("%s: read-only by %q (%s)", p, rule.Pattern, rule.Source), false
+	}
+	return p + ": not protected", false
+}
+
+// absPath resolves p against the working directory, and ~/ against home.
+func absPath(e env, p string) string {
+	switch {
+	case strings.HasPrefix(p, "~/"):
+		return filepath.Join(e.home, p[2:])
+	case filepath.IsAbs(p):
+		return p
+	}
+	return filepath.Join(e.cwd, p)
 }
 
 func listKeys(args []string, e env) (string, error) {

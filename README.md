@@ -107,6 +107,8 @@ Then check the result:
 bulkhead doctor
 ```
 
+`bulkhead help` lists every command, `bulkhead help <command>` (or `<command> --help`) shows its flags and examples, and `bulkhead docs` prints links to this guide.
+
 ### Keeping the rules current
 
 A new version or a change to your config can add rules. When a session starts, bulkhead compares the project's host settings with the current rules. The first `install` on a terminal asks once what to do then, and saves the answer as `rules_update` in `~/.config/bulkhead/config.toml`:
@@ -163,6 +165,8 @@ Add your own in `.bulkhead.toml` in the project, or in `~/.config/bulkhead/confi
 [secrets]
 protect = ["config/master.key", "deploy/*.json"]
 ```
+
+Or let bulkhead edit the file: `bulkhead protect config/vault.dat` adds the line (`--readonly` for a file the agent may read but not change, `--user` for your user config), shows the rule that covers the path now and updates the hosts already set up in the project. `bulkhead unprotect <path>` takes a line out; a file protected by the built-in list or by a wider glob can only be opened by an `allow` in your user config, which it offers to add. The agent may run `protect`; the hook refuses it `unprotect`.
 
 Both files add up. `bulkhead check <path>` tells whether a path is protected and by which rule. After changing the config, run `install` again, or let the next session start [bring the rules up to date](#keeping-the-rules-current).
 

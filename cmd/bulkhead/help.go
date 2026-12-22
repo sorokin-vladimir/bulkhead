@@ -1,0 +1,198 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// command is one entry of the help.
+type command struct {
+	name     string
+	group    string
+	synopsis string
+	summary  string
+	details  string
+}
+
+// Help groups, in the order the overview lists them.
+const (
+	groupProject = "Set up a project"
+	groupFiles   = "Choose what is protected"
+	groupCheck   = "Check"
+	groupOther   = "Other"
+)
+
+var commands = []command{
+	{
+		name: "install", group: groupProject,
+		synopsis: "install --host claude|codex [--strict] [--dry-run] [--rules-update install|report]",
+		summary:  "write the host's own rules and hooks into this project",
+		details: `Writes the host's own rules and bulkhead's hooks into the project:
+.claude/settings.json (and .claude/settings.local.json for rules from your
+user config), or .codex/config.toml and .codex/hooks.json. Your own entries
+stay. Next to the Claude Code settings it keeps .claude/bulkhead.json, the
+entries it added, so a rule the config no longer yields is removed.
+
+  --strict        also turn the host's sandbox on; changes how the agent works
+  --dry-run       show what would be written, write nothing
+  --rules-update  install: a session start writes missing rules and removes
+                  old ones; report: it only says what to run. Asked once on a
+                  terminal and saved in your user config
+
+Examples:
+  bulkhead install --host claude
+  bulkhead install --host codex --strict`,
+	},
+	{
+		name: "protect", group: groupFiles,
+		synopsis: "protect [--readonly] [--user] <path>",
+		summary:  "add a path or glob to the config and update the hosts",
+		details: `Adds the path to the project config, .bulkhead.toml, shows the rule that
+covers it now and updates the hosts already set up in the project. A path
+inside the project is stored relative to its root; a file at the root, with
+no slash, is protected by that name at any depth. A glob is stored as given.
+
+  --readonly  the agent may read the file but not change it
+  --user      write to your user config, for every project; the path then
+              names this one file
+
+Examples:
+  bulkhead protect config/vault.dat
+  bulkhead protect --readonly deploy/policy.yml
+  bulkhead protect 'secrets/**'`,
+	},
+	{
+		name: "unprotect", group: groupFiles,
+		synopsis: "unprotect [--user] <path>",
+		summary:  "take a path out of the config; refused to the agent",
+		details: `Removes the line for the path from the project config (--user: from your
+user config) and updates the hosts. A file protected by the built-in list or
+by a wider glob has no line of its own: only an allow in your user config
+opens it, which unprotect offers to add on a terminal, or prints without one.
+The agent cannot run it: the hook refuses, since it weakens the protection.
+
+Examples:
+  bulkhead unprotect config/vault.dat
+  bulkhead unprotect .env.ci`,
+	},
+	{
+		name: "check", group: groupCheck,
+		synopsis: "check <path>... | check -- <command>",
+		summary:  "tell what the protection would do with a path or a command",
+		details: `With paths: tells for each whether it is protected or read-only, and by
+which rule. With -- and a command: shows what each enabled module decides
+about running it, as the hook would.
+
+Exit code 1 when a path is protected or a module refuses the command.
+
+Examples:
+  bulkhead check .env config/vault.dat
+  bulkhead check -- cat .env`,
+	},
+	{
+		name: "keys", group: groupCheck,
+		synopsis: "keys <file>",
+		summary:  "list the key names in a secrets file, without values",
+		details: `Prints the key names of a dotenv, JSON, TOML or INI file and whether each
+has a value. Values are never shown. Inside a sandbox the agent's own call is
+answered by the hook from outside it.
+
+Example:
+  bulkhead keys .env`,
+	},
+	{
+		name: "doctor", group: groupCheck,
+		synopsis: "doctor",
+		summary:  "check that the protection is in place and works",
+		details: `Checks the hosts' rules and hooks against the config, entries of the project
+config that had no effect, files committed or not, files that look like
+secrets but no rule covers, and secret-looking environment variables.
+
+Exit code 1 when a check fails, so it can gate CI.`,
+	},
+	{
+		name: "hook", group: groupOther,
+		synopsis: "hook --host claude|codex",
+		summary:  "answer one hook event from stdin (the host calls it)",
+		details: `Reads one hook event as JSON from stdin and prints the answer for the host.
+Hosts call it through the hooks install writes; any error exits 2, which both
+hosts treat as a refusal.`,
+	},
+	{
+		name: "help", group: groupOther,
+		synopsis: "help [command]",
+		summary:  "show this overview, or the details of one command",
+		details:  `Also: bulkhead <command> --help.`,
+	},
+	{
+		name: "docs", group: groupOther,
+		synopsis: "docs",
+		summary:  "print links to the documentation",
+		details:  `Prints links to the README and its main sections.`,
+	},
+	{
+		name: "version", group: groupOther,
+		synopsis: "version",
+		summary:  "print the version (also -v, --version)",
+		details:  `Also: bulkhead -v, bulkhead --version.`,
+	},
+}
+
+// overview is the help without a command: commands by group, one line each.
+func overview() string {
+	var b strings.Builder
+	b.WriteString("usage: bulkhead <command> [args]\n")
+	for _, group := range []string{groupProject, groupFiles, groupCheck, groupOther} {
+		fmt.Fprintf(&b, "\n%s:\n", group)
+		for _, c := range commands {
+			if c.group == group {
+				fmt.Fprintf(&b, "  %-10s %s\n", c.name, c.summary)
+			}
+		}
+	}
+	b.WriteString("\nbulkhead help <command> shows its flags and examples; bulkhead docs links the full guide.\n")
+	b.WriteString("exit codes: 0 ok, 1 a check found something (see the command), 2 error\n")
+	return b.String()
+}
+
+// commandHelp is the details of one command.
+func commandHelp(name string) (string, error) {
+	i := slices.IndexFunc(commands, func(c command) bool { return c.name == name })
+	if i < 0 {
+		return "", fmt.Errorf("no command %q; bulkhead help lists them", name)
+	}
+	c := commands[i]
+	return "usage: bulkhead " + c.synopsis + "\n\n" + c.details + "\n", nil
+}
+
+// wantsHelp reports a -h or --help among args, before a "--".
+func wantsHelp(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "-h" || a == "--help" {
+			return true
+		}
+	}
+	return false
+}
+
+const repo = "https://github.com/sorokin-vladimir/bulkhead"
+
+// docs lists the documentation links.
+func docs() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "guide:      %s#readme\n", repo)
+	fmt.Fprintf(&b, "in Russian: %s/blob/main/README.ru.md\n\n", repo)
+	for _, s := range []struct{ name, anchor string }{
+		{"set up a project", "set-up-a-project"},
+		{"config", "config"},
+		{"what is refused", "what-is-refused"},
+		{"limits", "limits"},
+	} {
+		fmt.Fprintf(&b, "%-17s %s#%s\n", s.name+":", repo, s.anchor)
+	}
+	return b.String()
+}

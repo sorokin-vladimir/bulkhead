@@ -97,9 +97,14 @@ type Engine struct {
 	Modules []Module
 }
 
-// Decide asks every module and returns the strictest decision. A module
-// that leaves Module empty gets its name filled in.
+// Decide asks every module and returns the strictest decision.
 func (e Engine) Decide(a Action) Decision {
+	return Strictest(e.DecideEach(a)...)
+}
+
+// DecideEach returns every module's decision, in module order. A module
+// that leaves Module empty gets its name filled in.
+func (e Engine) DecideEach(a Action) []Decision {
 	ds := make([]Decision, 0, len(e.Modules))
 	for _, m := range e.Modules {
 		d := m.Decide(a)
@@ -108,7 +113,7 @@ func (e Engine) Decide(a Action) Decision {
 		}
 		ds = append(ds, d)
 	}
-	return Strictest(ds...)
+	return ds
 }
 
 // Filter passes a tool's output through every module that filters output,
