@@ -50,7 +50,7 @@ func handleIn(t *testing.T, host Host, set *rules.Set, environ []string, event m
 	}
 	out, err := Handle(host, ev, environ, func(string) (core.Engine, error) {
 		return core.Engine{Modules: []core.Module{secrets.New(set, t.TempDir())}}, nil
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

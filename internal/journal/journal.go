@@ -1,0 +1,280 @@
+// Package journal keeps the record of what the protection decided: the asks
+// and denials of each agent session, what came of each ask, and how many
+// calls went through. One JSONL file per session, so parallel sessions never
+// share a file, and every write is one append: a hook is a short process
+// that must not read the whole record to add a line.
+package journal
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/core"
+)
+
+// Record is one line of a session file.
+type Record struct {
+	Time    time.Time `json:"ts"`
+	Host    string    `json:"host"`
+	Session string    `json:"session"`
+	// Event is "deny", "ask", "ask-outcome" or "ignored".
+	Event  string `json:"event"`
+	Module string `json:"module,omitempty"`
+	Rule   string `json:"rule,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	Tool   string `json:"tool,omitempty"`
+	// Target is the command or the paths, with secret values masked.
+	Target string `json:"target,omitempty"`
+	// Call ties an ask to its outcome.
+	Call string `json:"call,omitempty"`
+	// Sent is what the host got when it differs from the decision: an ask
+	// a host cannot show becomes a deny or an allow.
+	Sent string `json:"sent,omitempty"`
+	// Outcome of an ask: "ran".
+	Outcome string `json:"outcome,omitempty"`
+	// Keys of project config entries that had no effect.
+	Keys []string `json:"keys,omitempty"`
+}
+
+// Journal writes the records of one session.
+type Journal struct {
+	dir     string
+	host    string
+	session string
+	now     func() time.Time
+}
+
+// Dir is the journal folder under the person's state directory.
+func Dir(stateDir string) string { return filepath.Join(stateDir, "bulkhead", "log") }
+
+var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9_-]`)
+
+// Open returns the journal of a session. A call without a session id goes
+// to one file per host and day.
+func Open(dir, host, session string, now func() time.Time) Journal {
+	if now == nil {
+		now = time.Now
+	}
+	session = unsafeChars.ReplaceAllString(session, "_")
+	if session == "" {
+		session = "nosession-" + now().UTC().Format("20060102")
+	}
+	return Journal{dir: dir, host: host, session: session, now: now}
+}
+
+// path is the session file, found by host and session, or named now.
+func (j Journal) path(ext string) string {
+	suffix := "-" + j.host + "-" + j.session + ext
+	if matches, _ := filepath.Glob(filepath.Join(j.dir, "*"+suffix)); len(matches) > 0 {
+		sort.Strings(matches)
+		return matches[0]
+	}
+	return filepath.Join(j.dir, j.now().UTC().Format("2006-01-02T1504")+suffix)
+}
+
+func (j Journal) append(r Record) error {
+	r.Time, r.Host, r.Session = j.now().UTC(), j.host, j.session
+	line, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	return appendTo(j.path(".jsonl"), append(line, '\n'))
+}
+
+func appendTo(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// CallID names a tool call so its ask and its outcome meet: the host's id
+// when it gives one, else a hash of the tool and its input.
+func CallID(hostID, tool string, input any) string {
+	if hostID != "" {
+		return unsafeChars.ReplaceAllString(hostID, "_")
+	}
+	data, _ := json.Marshal(input)
+	sum := sha256.Sum256(append([]byte(tool+"\x00"), data...))
+	return hex.EncodeToString(sum[:8])
+}
+
+// Decision records an ask or a denial. sent is what the host got; target is
+// already masked. An ask leaves a marker its outcome looks for.
+func (j Journal) Decision(a core.Action, d core.Decision, sent core.Verdict, target, call string) error {
+	r := Record{Event: d.Verdict.String(), Module: d.Module, Rule: d.Rule, Reason: d.Reason, Tool: a.Tool, Target: target, Call: call}
+	if sent != d.Verdict {
+		r.Sent = sent.String()
+	}
+	if err := j.append(r); err != nil {
+		return err
+	}
+	if d.Verdict == core.Ask && sent == core.Ask {
+		return appendTo(j.pending(call), nil)
+	}
+	return nil
+}
+
+func (j Journal) pending(call string) string {
+	return filepath.Join(j.dir, "pending", j.host+"-"+j.session+"-"+call)
+}
+
+// Ran records that a call went ahead. Only a call that was asked about gets
+// a line: the person said yes.
+func (j Journal) Ran(call string) error {
+	marker := j.pending(call)
+	if _, err := os.Stat(marker); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if err := os.Remove(marker); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return j.append(Record{Event: "ask-outcome", Call: call, Outcome: "ran"})
+}
+
+// Allowed counts one call that went through: one byte, never what it was.
+func (j Journal) Allowed() error {
+	return appendTo(j.path(".allow"), []byte{'.'})
+}
+
+// Ignored records project config entries that had no effect.
+func (j Journal) Ignored(keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	return j.append(Record{Event: "ignored", Keys: keys})
+}
+
+// Session is one session file.
+type Session struct {
+	Path    string
+	Host    string
+	ID      string
+	Started time.Time
+	Changed time.Time
+	Allowed int
+}
+
+var sessionName = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}T\d{4})-([a-z]+)-(.+)\.jsonl$`)
+
+// Sessions lists the session files, newest change first.
+func Sessions(dir string) ([]Session, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []Session
+	for _, e := range entries {
+		m := sessionName.FindStringSubmatch(e.Name())
+		if m == nil {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		started, _ := time.Parse("2006-01-02T1504", m[1])
+		s := Session{Path: filepath.Join(dir, e.Name()), Host: m[2], ID: m[3], Started: started, Changed: info.ModTime()}
+		if a, err := os.Stat(strings.TrimSuffix(s.Path, ".jsonl") + ".allow"); err == nil {
+			s.Allowed = int(a.Size())
+			if a.ModTime().After(s.Changed) {
+				s.Changed = a.ModTime()
+			}
+		}
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, k int) bool { return out[i].Changed.After(out[k].Changed) })
+	return out, nil
+}
+
+// Read parses a session file. A broken line, such as one cut short by a
+// crash, is skipped.
+func Read(path string) ([]Record, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var out []Record
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var r Record
+		if json.Unmarshal([]byte(line), &r) == nil {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// Clean removes files older than maxAge, then the oldest ones until the
+// folder holds at most maxBytes.
+func Clean(dir string, maxAge time.Duration, maxBytes int64, now time.Time) error {
+	type file struct {
+		path string
+		size int64
+		mod  time.Time
+	}
+	var files []file
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		info, err := d.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			// A parallel hook removed it in between.
+			return nil
+		} else if err != nil {
+			return err
+		}
+		files = append(files, file{p, info.Size(), info.ModTime()})
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	sort.Slice(files, func(i, k int) bool { return files[i].mod.Before(files[k].mod) })
+	var total int64
+	for _, f := range files {
+		total += f.size
+	}
+	for _, f := range files {
+		if now.Sub(f.mod) <= maxAge && total <= maxBytes {
+			break
+		}
+		if err := os.Remove(f.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("clean the journal: %w", err)
+		}
+		total -= f.size
+	}
+	return nil
+}

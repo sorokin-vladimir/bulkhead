@@ -159,6 +159,10 @@ The refusal tells the agent which rule matched and points it to `bulkhead keys`.
 
 In Codex it also tries to read every protected file through `codex sandbox`. It cannot see whether you approved the hooks in Codex: check that in `/hooks`.
 
+## Journal
+
+`bulkhead log` shows what the protection asked and denied in the latest session: module, rule, reason and the command, with secret values masked, whether you allowed an ask, and how many calls went through. Allowed calls are only counted, never recorded. `bulkhead log --list` lists the sessions, `bulkhead log <id>` picks one. The journal keeps one file per session in `~/.local/state/bulkhead/log` (`$XDG_STATE_HOME` when set) for 30 days or up to 50 MB in all, whichever comes first; `[log]` in your user config changes both.
+
 ## Config
 
 The built-in list covers dotenv files (`.env`, `.env.local`, `.env.production` and the like), keys (`*.pem`, `*.key`, `id_rsa`, `id_ed25519`), `.netrc`, `.git-credentials`, `secrets/**`, and credentials in your home folder (`~/.aws/credentials`, `~/.kube/config`, `~/.npmrc`, `~/.config/gh/hosts.yml`). Templates stay readable: `.env.example`, `.env.sample`, `*.pub`.

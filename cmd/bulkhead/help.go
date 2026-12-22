@@ -112,6 +112,24 @@ secrets but no rule covers, and secret-looking environment variables.
 Exit code 1 when a check fails, so it can gate CI.`,
 	},
 	{
+		name: "log", group: groupCheck,
+		synopsis: "log [--list] [session]",
+		summary:  "show what the protection asked and denied in a session",
+		details: `Shows the journal of the latest session: each ask and denial with its
+module, rule and reason, whether you allowed an ask, and how many calls went
+through. Commands in it have secret values masked. A session id, or the start
+of one, picks another session; --list lists them.
+
+The journal keeps one file per session in ~/.local/state/bulkhead/log
+($XDG_STATE_HOME when set) for 30 days or up to 50 MB in all; [log] in your
+user config changes both.
+
+Examples:
+  bulkhead log
+  bulkhead log --list
+  bulkhead log 3f2a`,
+	},
+	{
 		name: "hook", group: groupOther,
 		synopsis: "hook --host claude|codex",
 		summary:  "answer one hook event from stdin (the host calls it)",

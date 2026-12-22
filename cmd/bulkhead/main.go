@@ -24,7 +24,10 @@ type env struct {
 	cwd       string
 	home      string
 	codexHome string
-	environ   []string
+	// stateDir holds what bulkhead keeps for itself, the journal: by default
+	// ~/.local/state.
+	stateDir string
+	environ  []string
 	// tty tells whether a person sits at the terminal: then install may ask
 	// on prompt and read the answer from in.
 	tty    bool
@@ -47,7 +50,7 @@ func main() {
 	if codexHome == "" {
 		codexHome = filepath.Join(home, ".codex")
 	}
-	e := env{cwd: cwd, home: home, codexHome: codexHome, environ: os.Environ(),
+	e := env{cwd: cwd, home: home, codexHome: codexHome, stateDir: os.Getenv("XDG_STATE_HOME"), environ: os.Environ(),
 		tty: isTerminal(os.Stdin) && isTerminal(os.Stderr), in: os.Stdin, prompt: os.Stderr}
 	os.Exit(runWithInput(os.Args[1:], e, os.Stdin, os.Stdout, os.Stderr))
 }
@@ -96,6 +99,8 @@ func runWithInput(args []string, e env, stdin io.Reader, stdout, stderr io.Write
 		out = "bulkhead " + version + "\n"
 	case "docs":
 		out = docs()
+	case "log":
+		out, err = logCmd(args[1:], e)
 	default:
 		_, _ = fmt.Fprintf(stderr, "bulkhead: unknown command %q\n\n%s", args[0], overview())
 		return 2

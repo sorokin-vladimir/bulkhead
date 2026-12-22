@@ -51,6 +51,7 @@ type Event struct {
 	ToolName      string         `json:"tool_name"`
 	ToolInput     map[string]any `json:"tool_input"`
 	ToolResponse  any            `json:"tool_response"`
+	ToolUseID     string         `json:"tool_use_id"`
 	Cwd           string         `json:"cwd"`
 }
 
@@ -108,11 +109,19 @@ func (h Host) Action(ev Event, env []string) core.Action {
 
 var patchFile = regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$`)
 
+// Sent is the verdict the host gets for v: an ask turns into the fallback on
+// a host that cannot ask.
+func (h Host) Sent(v core.Verdict) core.Verdict {
+	if v == core.Ask && !h.canAsk {
+		return h.askFallback
+	}
+	return v
+}
+
 // Pre renders a PreToolUse decision: nothing when the call may go ahead.
 func (h Host) Pre(d core.Decision) ([]byte, error) {
-	v, reason := d.Verdict, d.Reason
-	if v == core.Ask && !h.canAsk {
-		v = h.askFallback
+	v, reason := h.Sent(d.Verdict), d.Reason
+	if v != d.Verdict {
 		reason = "this needs your confirmation, which " + h.name + " hooks cannot ask for, so it is refused: " + reason
 	}
 	if v == core.Allow {
@@ -153,9 +162,19 @@ func (h Host) Post(out any, changed bool) ([]byte, error) {
 	})
 }
 
+// Observer hears what Handle decided, for the journal.
+type Observer interface {
+	// Decided is called on every PreToolUse: d is the engine's decision,
+	// sent what the host got.
+	Decided(a core.Action, d core.Decision, sent core.Verdict)
+	// Ran is called on every PostToolUse: the call went ahead.
+	Ran(a core.Action)
+}
+
 // Handle answers one PreToolUse or PostToolUse event with the engine that
-// engineFor builds for the event's directory. Other events print nothing.
-func Handle(h Protocol, ev Event, env []string, engineFor func(cwd string) (core.Engine, error)) ([]byte, error) {
+// engineFor builds for the event's directory, and tells obs, when not nil.
+// Other events print nothing.
+func Handle(h Protocol, ev Event, env []string, engineFor func(cwd string) (core.Engine, error), obs Observer) ([]byte, error) {
 	if ev.HookEventName != "PreToolUse" && ev.HookEventName != "PostToolUse" {
 		return nil, nil
 	}
@@ -165,7 +184,14 @@ func Handle(h Protocol, ev Event, env []string, engineFor func(cwd string) (core
 	}
 	a := h.Action(ev, env)
 	if ev.HookEventName == "PreToolUse" {
-		return h.Pre(e.Decide(a))
+		d := e.Decide(a)
+		if obs != nil {
+			obs.Decided(a, d, h.Sent(d.Verdict))
+		}
+		return h.Pre(d)
+	}
+	if obs != nil {
+		obs.Ran(a)
 	}
 	if ev.ToolResponse == nil {
 		return nil, nil

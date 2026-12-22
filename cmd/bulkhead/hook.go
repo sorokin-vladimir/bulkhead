@@ -39,9 +39,10 @@ func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
 	if ev.HookEventName == "SessionStart" {
 		return sessionStart(e, a, ev, set, cfg)
 	}
+	engine := modules.Engine(set, e.home, enabled(cfg))
 	out, err := host.Handle(a, ev, e.environ, func(string) (core.Engine, error) {
-		return modules.Engine(set, e.home, enabled(cfg)), nil
-	})
+		return engine, nil
+	}, newRecorder(e, a, ev, engine))
 	if err != nil {
 		return "", err
 	}

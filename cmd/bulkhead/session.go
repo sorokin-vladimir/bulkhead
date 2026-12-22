@@ -3,9 +3,11 @@ package main
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
+	"github.com/sorokin-vladimir/bulkhead/internal/journal"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
@@ -18,6 +20,10 @@ func sessionStart(e env, a host.Adapter, ev host.Event, set *rules.Set, cfg conf
 	if ev.Source != "startup" && ev.Source != "resume" {
 		return "", nil
 	}
+	// The journal is a record, not the protection: its errors are dropped.
+	dir := journalDir(e)
+	_ = journal.Clean(dir, time.Duration(cfg.LogMaxAgeDays)*24*time.Hour, int64(cfg.LogMaxSizeMB)<<20, time.Now())
+	_ = journal.Open(dir, a.Name(), ev.SessionID, nil).Ignored(cfg.IgnoredKeys())
 	p, err := project(e, set, cfg)
 	if err != nil {
 		return "", err
