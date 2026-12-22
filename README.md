@@ -109,6 +109,10 @@ bulkhead doctor
 
 `bulkhead help` lists every command, `bulkhead help <command>` (or `<command> --help`) shows its flags and examples, and `bulkhead docs` prints links to this guide.
 
+### Coming from secret-guard
+
+Run `install` in the project as above. It replaces secret-guard's hooks and its Codex profile with bulkhead's, and takes over the rules secret-guard wrote, so a later config change can remove them. While `~/.config/bulkhead/config.toml` and `.bulkhead.toml` do not exist yet, it moves the `[secret_guard]` sections of `~/.config/sorokin-skills/config.toml` and `.sorokin-skills.toml` into them; the old files stay as they are. An `allow` or `use_defaults = false` from the old project file is not moved, since a project config may not weaken the protection: `install` prints the line to put into your user config instead. `doctor` names whatever of secret-guard is left.
+
 ### Keeping the rules current
 
 A new version or a change to your config can add rules. When a session starts, bulkhead compares the project's host settings with the current rules. The first `install` on a terminal asks once what to do then, and saves the answer as `rules_update` in `~/.config/bulkhead/config.toml`:

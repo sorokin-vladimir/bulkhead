@@ -157,6 +157,17 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 
 // Check implements host.Adapter.
 func (a Adapter) Check(p host.Project) []host.Finding {
+	out := a.check(p)
+	hooks, _ := host.ReadFile(p.Root, HooksRel)
+	config, _ := host.ReadFile(p.Root, ConfigRel)
+	if install.HasLegacyHooks(hooks) || install.HasLegacyBlock(config) {
+		out = append(out, host.Finding{Status: host.Warn, Check: host.CheckLegacy,
+			Detail: "secret-guard is still set up in .codex/: run bulkhead install --host codex to replace it, then trust the new hooks in /hooks"})
+	}
+	return out
+}
+
+func (a Adapter) check(p host.Project) []host.Finding {
 	plan := native.Build(p.Projection)
 	user := a.userConfig()
 	data, err := host.ReadFile(p.Root, ConfigRel)

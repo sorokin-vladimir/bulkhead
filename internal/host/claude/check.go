@@ -10,7 +10,12 @@ import (
 
 // Check implements host.Adapter.
 func (Adapter) Check(p host.Project) []host.Finding {
-	return []host.Finding{check(p)}
+	out := []host.Finding{check(p)}
+	if data, err := host.ReadFile(p.Root, SettingsRel); err == nil && install.HasLegacyHooks(data) {
+		out = append(out, host.Finding{Status: host.Warn, Check: host.CheckLegacy,
+			Detail: "secret-guard hooks are still in " + SettingsRel + ": run bulkhead install --host claude to replace them"})
+	}
+	return out
 }
 
 func fail(format string, args ...any) host.Finding {

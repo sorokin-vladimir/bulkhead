@@ -4,7 +4,6 @@
 package install
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -138,20 +137,36 @@ func block(plan native.Plan) string {
 	return b.String()
 }
 
+// The block secret-guard, which bulkhead grew out of, wrote. Install replaces
+// it: two profiles cannot both be the default.
+const (
+	legacyBlockBegin = "# >>> secret-guard: managed block, edits are overwritten >>>"
+	legacyBlockEnd   = "# <<< secret-guard <<<"
+)
+
+// withoutBlock drops bulkhead's block and secret-guard's from a Codex config.
 func withoutBlock(s string) (string, error) {
-	start := strings.Index(s, blockBegin)
-	if start < 0 {
-		return s, nil
+	for _, m := range [][2]string{{blockBegin, blockEnd}, {legacyBlockBegin, legacyBlockEnd}} {
+		start := strings.Index(s, m[0])
+		if start < 0 {
+			continue
+		}
+		end := strings.Index(s[start:], m[1])
+		if end < 0 {
+			return "", fmt.Errorf("the block %q has no end marker; fix the file by hand", m[0])
+		}
+		end += start + len(m[1])
+		if end < len(s) && s[end] == '\n' {
+			end++
+		}
+		s = s[:start] + s[end:]
 	}
-	end := strings.Index(s[start:], blockEnd)
-	if end < 0 {
-		return "", errors.New("the bulkhead block has no end marker; fix the file by hand")
-	}
-	end += start + len(blockEnd)
-	if end < len(s) && s[end] == '\n' {
-		end++
-	}
-	return s[:start] + s[end:], nil
+	return s, nil
+}
+
+// HasLegacyBlock reports secret-guard's block in a Codex config.
+func HasLegacyBlock(config []byte) bool {
+	return strings.Contains(string(config), legacyBlockBegin)
 }
 
 // checkConflicts refuses a config that already picks its own sandbox policy:

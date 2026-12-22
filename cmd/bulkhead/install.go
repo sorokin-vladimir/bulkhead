@@ -32,6 +32,21 @@ func installCmd(args []string, e env) (string, error) {
 		o.Level = install.Strict
 	}
 
+	var report strings.Builder
+	if !*dryRun {
+		for _, migrate := range []func() ([]string, error){
+			func() ([]string, error) { return config.MigrateUser(e.home) },
+			func() ([]string, error) { return config.MigrateProject(e.home, projectRoot(e.cwd)) },
+		} {
+			lines, err := migrate()
+			if err != nil {
+				return "", err
+			}
+			for _, l := range lines {
+				report.WriteString(l + "\n")
+			}
+		}
+	}
 	set, cfg, err := load(e)
 	if err != nil {
 		return "", err
@@ -44,7 +59,6 @@ func installCmd(args []string, e env) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var report strings.Builder
 	if l := ignoredLine(cfg); l != "" {
 		report.WriteString(l + "\n")
 	}

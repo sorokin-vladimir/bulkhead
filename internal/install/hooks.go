@@ -84,7 +84,7 @@ func setGroup(hooks *ojson.Object, event, matcher, command string, failClosed bo
 	var out []any
 	placed := false
 	for _, g := range groups {
-		if isOurs(g) {
+		if isOurs(g) || runs(g, legacyHook) {
 			if !placed {
 				out = append(out, group)
 				placed = true
@@ -137,6 +137,32 @@ func ourGroupIn(hooks *ojson.Object, event string) bool {
 	for _, g := range list {
 		if isOurs(g) {
 			return true
+		}
+	}
+	return false
+}
+
+// HasLegacyHooks reports a secret-guard hook in a settings or hooks file.
+func HasLegacyHooks(data []byte) bool {
+	v, err := ojson.Parse(data)
+	if err != nil {
+		return false
+	}
+	obj, ok := v.(*ojson.Object)
+	if !ok {
+		return false
+	}
+	hooks, ok := obj.Path("hooks")
+	if !ok {
+		return false
+	}
+	for _, event := range []string{"PreToolUse", "PostToolUse", "SessionStart"} {
+		groups, _ := hooks.Get(event)
+		list, _ := groups.([]any)
+		for _, g := range list {
+			if runs(g, legacyHook) {
+				return true
+			}
 		}
 	}
 	return false

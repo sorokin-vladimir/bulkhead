@@ -88,6 +88,10 @@ func (s Status) String() string {
 	return [...]string{"ok", "warn", "fail"}[s]
 }
 
+// CheckLegacy is the doctor check for secret-guard, which bulkhead replaces,
+// still set up in a project.
+const CheckLegacy = "secret-guard"
+
 // Finding is the result of one doctor check.
 type Finding struct {
 	Status Status

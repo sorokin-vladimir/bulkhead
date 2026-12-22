@@ -73,6 +73,9 @@ func Run(e Env) []Finding {
 	if f, ok := ignored(e); ok {
 		out = append(out, f)
 	}
+	if f, ok := legacyConfig(e); ok {
+		out = append(out, f)
+	}
 	for _, h := range e.Hosts {
 		out = append(out, h.Check(p)...)
 	}
@@ -97,6 +100,19 @@ func ignored(e Env) (Finding, bool) {
 		parts = append(parts, i.Key+" ("+i.Reason+")")
 	}
 	return Finding{Status: Warn, Check: CheckConfig, Detail: "ignored in " + filepath.Base(config.ProjectPath(e.Root)) + ": " + strings.Join(parts, ", ")}, true
+}
+
+// legacyConfig reports secret-guard's project config, which bulkhead does
+// not read: install moves it while .bulkhead.toml does not exist.
+func legacyConfig(e Env) (Finding, bool) {
+	old := filepath.Base(config.LegacyProjectPath(e.Root))
+	if _, err := os.Stat(config.LegacyProjectPath(e.Root)); err != nil {
+		return Finding{}, false
+	}
+	if _, err := os.Stat(config.ProjectPath(e.Root)); err != nil {
+		return Finding{Status: Warn, Check: host.CheckLegacy, Detail: old + " is secret-guard's and bulkhead does not read it: run bulkhead install to move its settings"}, true
+	}
+	return Finding{Status: Warn, Check: host.CheckLegacy, Detail: old + " is no longer read, .bulkhead.toml is: remove the old file once secret-guard is gone from this project"}, true
 }
 
 // hooks checks that each set-up host carries bulkhead's hooks: at the
