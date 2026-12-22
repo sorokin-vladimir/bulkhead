@@ -42,17 +42,6 @@ func (h Host) WithAskFallback(v core.Verdict) Host {
 // Name is the host's name in flags, config and log file names.
 func (h Host) Name() string { return h.name }
 
-// ByName returns the host called name.
-func ByName(name string) (Host, bool) {
-	switch name {
-	case Claude.name:
-		return Claude, true
-	case Codex.name:
-		return Codex, true
-	}
-	return Host{}, false
-}
-
 // Event is the part of a hook's stdin JSON that bulkhead reads. Claude Code
 // and Codex share these field names.
 type Event struct {
@@ -166,7 +155,7 @@ func (h Host) Post(out any, changed bool) ([]byte, error) {
 
 // Handle answers one PreToolUse or PostToolUse event with the engine that
 // engineFor builds for the event's directory. Other events print nothing.
-func Handle(h Host, ev Event, env []string, engineFor func(cwd string) (core.Engine, error)) ([]byte, error) {
+func Handle(h Protocol, ev Event, env []string, engineFor func(cwd string) (core.Engine, error)) ([]byte, error) {
 	if ev.HookEventName != "PreToolUse" && ev.HookEventName != "PostToolUse" {
 		return nil, nil
 	}

@@ -207,6 +207,8 @@ func TestWritesToReadonlyFilesAreDenied(t *testing.T) {
 		// redirects
 		`echo x > .claude/settings.json`,
 		`echo x >> .bulkhead.toml`,
+		`echo {} > .claude/bulkhead.json`,
+		`rm .claude/bulkhead.local.json`,
 		`echo x &> .claude/settings.json`,
 		`echo x &>> .claude/settings.json`,
 		`echo x >| .claude/settings.json`,

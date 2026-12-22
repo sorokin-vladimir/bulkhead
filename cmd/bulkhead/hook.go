@@ -7,7 +7,6 @@ import (
 
 	"github.com/sorokin-vladimir/bulkhead/internal/core"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/modules/secrets"
 )
 
 // hookCmd answers one hook event read from stdin. Any error exits 2, which
@@ -19,9 +18,9 @@ func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
 	if err := fs.Parse(args); err != nil {
 		return "", err
 	}
-	h, ok := host.ByName(*name)
-	if !ok {
-		return "", errors.New("hook needs --host claude or --host codex")
+	a, err := adapterNamed(e, *name)
+	if err != nil {
+		return "", errors.New("hook " + err.Error())
 	}
 	input, err := io.ReadAll(stdin)
 	if err != nil {
@@ -32,24 +31,13 @@ func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
 		return "", err
 	}
 	if ev.HookEventName == "SessionStart" {
-		return sessionStart(e, h.Name(), input)
+		return sessionStart(e, a, ev)
 	}
-	out, err := host.Handle(h, ev, e.environ, func(cwd string) (core.Engine, error) {
+	out, err := host.Handle(a, ev, e.environ, func(cwd string) (core.Engine, error) {
 		return engine(e, cwd)
 	})
 	if err != nil {
 		return "", err
 	}
 	return string(out), nil
-}
-
-// engine builds the enabled modules for the project around cwd.
-func engine(e env, cwd string) (core.Engine, error) {
-	ctx := e
-	ctx.cwd = cwd
-	set, err := loadSet(ctx)
-	if err != nil {
-		return core.Engine{}, err
-	}
-	return core.Engine{Modules: []core.Module{secrets.New(set, e.home)}}, nil
 }

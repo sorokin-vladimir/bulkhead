@@ -7,33 +7,53 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sorokin-vladimir/bulkhead/internal/host"
+	"github.com/sorokin-vladimir/bulkhead/internal/host/claude"
+	"github.com/sorokin-vladimir/bulkhead/internal/host/codex"
 	"github.com/sorokin-vladimir/bulkhead/internal/install"
+	"github.com/sorokin-vladimir/bulkhead/internal/modules"
 	"github.com/sorokin-vladimir/bulkhead/internal/native"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
+// Check names of the host adapters.
+const (
+	CheckClaude     = claude.CheckClaude
+	CheckCodex      = codex.CheckCodex
+	CheckCodexTrust = codex.CheckCodexTrust
+	CheckCodexProbe = codex.CheckCodexProbe
+)
+
 type fixture struct {
-	t       *testing.T
-	root    string
-	env     Env
-	tracked map[string]bool
+	t         *testing.T
+	root      string
+	env       Env
+	tracked   map[string]bool
+	codexHome string
+	probe     func(root, rel string) (bool, error)
 }
 
 func newFixture(t *testing.T, files ...string) *fixture {
 	t.Helper()
 	root, home := t.TempDir(), t.TempDir()
-	f := &fixture{t: t, root: root, tracked: map[string]bool{}}
+	f := &fixture{t: t, root: root, tracked: map[string]bool{}, codexHome: t.TempDir()}
 	for _, name := range files {
 		f.write(name, "x")
 	}
 	set := rules.New(root, home, rules.DefaultProtect(), rules.DefaultAllow())
 	f.env = Env{
-		Root:      root,
-		CodexHome: t.TempDir(),
-		Set:       set,
-		Tracked:   func(rel string) bool { return f.tracked[filepath.ToSlash(rel)] },
+		Root:    root,
+		Set:     set,
+		Tracked: func(rel string) bool { return f.tracked[filepath.ToSlash(rel)] },
 	}
 	return f
+}
+
+// run runs doctor with both host adapters.
+func (f *fixture) run() []Finding {
+	e := f.env
+	e.Hosts = []host.Adapter{claude.New(), codex.New(f.codexHome, f.probe)}
+	return Run(e)
 }
 
 func (f *fixture) write(rel, text string) {
@@ -49,11 +69,11 @@ func (f *fixture) write(rel, text string) {
 
 func (f *fixture) plan() native.Plan {
 	f.t.Helper()
-	p, err := native.Build(f.env.Set)
+	proj, err := modules.Engine(f.env.Set, "").Project()
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return p
+	return native.Build(proj)
 }
 
 func (f *fixture) installClaude(level install.Level) {
@@ -103,35 +123,35 @@ func TestClaudePersonalRulesBelongInTheLocalFile(t *testing.T) {
 	f := newFixture(t, ".env")
 	f.env.Set = f.env.Set.WithReadonly([]string{"~/.config/tele/config.yml"}, "global")
 	f.installClaude(install.Default)
-	expect(t, Run(f.env), CheckClaude, Fail, "settings.local.json", "install --host claude")
+	expect(t, f.run(), CheckClaude, Fail, "settings.local.json", "install --host claude")
 
 	local, _, err := install.ClaudeLocal(nil, f.plan(), install.Default)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.write(".claude/settings.local.json", string(local))
-	expect(t, Run(f.env), CheckClaude, OK)
+	expect(t, f.run(), CheckClaude, OK)
 
 	data, _ := os.ReadFile(filepath.Join(f.root, ".claude/settings.json"))
 	f.write(".claude/settings.json", strings.Replace(string(data), `"deny": [`, `"deny": ["Edit(~/.config/tele/config.yml)", `, 1))
-	expect(t, Run(f.env), CheckClaude, Fail, "committed", "install --host claude")
+	expect(t, f.run(), CheckClaude, Fail, "committed", "install --host claude")
 }
 
 func TestClaudeNotInstalled(t *testing.T) {
 	f := newFixture(t, ".env")
-	expect(t, Run(f.env), CheckClaude, Warn, "install --host claude")
+	expect(t, f.run(), CheckClaude, Warn, "install --host claude")
 }
 
 func TestClaudeInstalledAtDefaultLevel(t *testing.T) {
 	f := newFixture(t, ".env")
 	f.installClaude(install.Default)
-	expect(t, Run(f.env), CheckClaude, OK, "default")
+	expect(t, f.run(), CheckClaude, OK, "default")
 }
 
 func TestClaudeStrictLevelIsReported(t *testing.T) {
 	f := newFixture(t, ".env")
 	f.installClaude(install.Strict)
-	expect(t, Run(f.env), CheckClaude, OK, "strict")
+	expect(t, f.run(), CheckClaude, OK, "strict")
 }
 
 func TestClaudeRulesGoStaleWhenAnExpandedFileAppears(t *testing.T) {
@@ -139,7 +159,7 @@ func TestClaudeRulesGoStaleWhenAnExpandedFileAppears(t *testing.T) {
 	f.env.Set = f.env.Set.With([]string{".env.*"}, nil, "project")
 	f.installClaude(install.Default)
 	f.write(".env.uat", "x")
-	expect(t, Run(f.env), CheckClaude, Fail, ".env.uat", "install --host claude")
+	expect(t, f.run(), CheckClaude, Fail, ".env.uat", "install --host claude")
 }
 
 func TestClaudeAskRuleMissing(t *testing.T) {
@@ -150,14 +170,14 @@ func TestClaudeAskRuleMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.write(".claude/settings.json", strings.Replace(string(data), "mcp__claude-vscode__getTerminalCommands", "SomethingElse", 1))
-	expect(t, Run(f.env), CheckClaude, Fail, "getTerminalCommands", "install --host claude")
+	expect(t, f.run(), CheckClaude, Fail, "getTerminalCommands", "install --host claude")
 }
 
 func TestClaudeHooksMissing(t *testing.T) {
 	f := newFixture(t, ".env")
 	f.installClaude(install.Default)
 	f.write(".claude/settings.json", `{"permissions": {"deny": []}}`)
-	expect(t, Run(f.env), CheckHooks, Fail, "Claude Code", "install --host claude")
+	expect(t, f.run(), CheckHooks, Fail, "Claude Code", "install --host claude")
 }
 
 // An install from an older bulkhead left a hook command without the
@@ -179,7 +199,7 @@ func TestClaudeHooksOutdated(t *testing.T) {
 	}
 	out, _ := json.Marshal(v)
 	f.write(".claude/settings.json", string(out))
-	expect(t, Run(f.env), CheckHooks, Fail, "outdated", "install --host claude")
+	expect(t, f.run(), CheckHooks, Fail, "outdated", "install --host claude")
 }
 
 func TestHooksPresent(t *testing.T) {
@@ -190,28 +210,28 @@ func TestHooksPresent(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.write(".codex/hooks.json", string(out))
-	expect(t, Run(f.env), CheckHooks, OK, "/hooks")
+	expect(t, f.run(), CheckHooks, OK, "/hooks")
 }
 
 func TestCodexProfileMissingRules(t *testing.T) {
 	f := newFixture(t, ".env")
 	f.installCodex()
 	f.env.Set = f.env.Set.With([]string{"deploy/**"}, nil, "project")
-	expect(t, Run(f.env), CheckCodex, Fail, "install --host codex")
+	expect(t, f.run(), CheckCodex, Fail, "install --host codex")
 }
 
 func TestCodexUntrustedProjectIsExplained(t *testing.T) {
 	f := newFixture(t, ".env")
 	f.installCodex()
-	expect(t, Run(f.env), CheckCodexTrust, Warn, "not trusted", "global")
+	expect(t, f.run(), CheckCodexTrust, Warn, "not trusted", "global")
 }
 
 func TestCodexProbeCatchesAReadableSecret(t *testing.T) {
 	f := newFixture(t, ".env")
 	f.installCodex()
 	f.trust()
-	f.env.CodexProbe = func(file string) (bool, error) { return true, nil }
-	expect(t, Run(f.env), CheckCodexProbe, Fail, ".env")
+	f.probe = func(_, file string) (bool, error) { return true, nil }
+	expect(t, f.run(), CheckCodexProbe, Fail, ".env")
 }
 
 func TestCodexProbePasses(t *testing.T) {
@@ -219,8 +239,8 @@ func TestCodexProbePasses(t *testing.T) {
 	f.installCodex()
 	f.trust()
 	var probed []string
-	f.env.CodexProbe = func(file string) (bool, error) { probed = append(probed, file); return false, nil }
-	expect(t, Run(f.env), CheckCodexProbe, OK)
+	f.probe = func(_, file string) (bool, error) { probed = append(probed, file); return false, nil }
+	expect(t, f.run(), CheckCodexProbe, OK)
 	if len(probed) == 0 || probed[0] != ".env" {
 		t.Errorf("probed %v", probed)
 	}
@@ -229,27 +249,27 @@ func TestCodexProbePasses(t *testing.T) {
 func TestCodexFullAccessUserIsTold(t *testing.T) {
 	f := newFixture(t, ".env")
 	f.writeCodexUser("sandbox_mode = \"danger-full-access\"\n")
-	expect(t, Run(f.env), CheckCodex, Warn, "without a sandbox")
+	expect(t, f.run(), CheckCodex, Warn, "without a sandbox")
 }
 
 func TestUncommittedSettingsWarn(t *testing.T) {
 	f := newFixture(t, ".env")
 	f.installClaude(install.Default)
-	expect(t, Run(f.env), CheckCommitted, Warn, ".claude/settings.json")
+	expect(t, f.run(), CheckCommitted, Warn, ".claude/settings.json")
 	f.tracked[".claude/settings.json"] = true
-	expect(t, Run(f.env), CheckCommitted, OK)
+	expect(t, f.run(), CheckCommitted, OK)
 }
 
 func TestCommittedIsSilentWithNothingToCommit(t *testing.T) {
 	f := newFixture(t, ".env")
-	if got, ok := find(Run(f.env), CheckCommitted); ok {
+	if got, ok := find(f.run(), CheckCommitted); ok {
 		t.Errorf("no settings yet, nothing to report: %+v", got)
 	}
 }
 
 func TestUncoveredSecretLookingFiles(t *testing.T) {
 	f := newFixture(t, ".env", ".env.uat", "config/db-credentials.json", ".env.example", "src/main.go")
-	got, ok := find(Run(f.env), CheckUncovered)
+	got, ok := find(f.run(), CheckUncovered)
 	if !ok || got.Status != Warn {
 		t.Fatalf("got %+v", got)
 	}
@@ -271,7 +291,7 @@ func TestDocsAndSourceAboutSecretsAreNotSecrets(t *testing.T) {
 		"internal/hook/tokens.go", "internal/hook/tokens_test.go", "web/PasswordInput.tsx", "web/design-tokens.css",
 		"bin/bulkhead", "bin/bulkhead.exe", "notes/bulkhead.txt",
 	)
-	if got, ok := find(Run(f.env), CheckUncovered); !ok || got.Status != OK {
+	if got, ok := find(f.run(), CheckUncovered); !ok || got.Status != OK {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -283,7 +303,7 @@ func TestFilesThatMayHoldSecretsAreStillReported(t *testing.T) {
 		"secrets.py", "secrets.sh", "bulkhead-token.txt", ".env.md",
 	} {
 		f := newFixture(t, name)
-		if got, ok := find(Run(f.env), CheckUncovered); !ok || got.Status != Warn || !strings.Contains(got.Detail, name) {
+		if got, ok := find(f.run(), CheckUncovered); !ok || got.Status != Warn || !strings.Contains(got.Detail, name) {
 			t.Errorf("%s must be reported: %+v", name, got)
 		}
 	}
@@ -292,7 +312,7 @@ func TestFilesThatMayHoldSecretsAreStillReported(t *testing.T) {
 func TestSecretEnvironmentNamesOnly(t *testing.T) {
 	f := newFixture(t)
 	f.env.Environ = []string{"GITHUB_TOKEN=hunter2", "PATH=/bin", "DB_PASSWORD=x", "OPENAI_API_KEY=y", "HOME=/h"}
-	got, ok := find(Run(f.env), CheckEnvironment)
+	got, ok := find(f.run(), CheckEnvironment)
 	if !ok || got.Status != Warn {
 		t.Fatalf("got %+v", got)
 	}
@@ -315,7 +335,7 @@ func (f *fixture) trust() {
 
 func (f *fixture) writeCodexUser(text string) {
 	f.t.Helper()
-	if err := os.WriteFile(filepath.Join(f.env.CodexHome, "config.toml"), []byte(text), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(f.codexHome, "config.toml"), []byte(text), 0o600); err != nil {
 		f.t.Fatal(err)
 	}
 }

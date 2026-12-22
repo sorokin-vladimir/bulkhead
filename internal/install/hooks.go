@@ -182,21 +182,4 @@ func HooksCurrent(data []byte, host string) bool {
 	return true
 }
 
-func isOurs(group any) bool {
-	g, ok := group.(*ojson.Object)
-	if !ok {
-		return false
-	}
-	v, _ := g.Get("hooks")
-	handlers, _ := v.([]any)
-	for _, h := range handlers {
-		if ho, ok := h.(*ojson.Object); ok {
-			if cmd, _ := ho.Get("command"); cmd != nil {
-				if s, ok := cmd.(string); ok && strings.Contains(s, ourHook) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
+func isOurs(group any) bool { return runs(group, ourHook) }

@@ -1,16 +1,13 @@
-// Package native turns bulkhead rules into the hosts' own read bans:
-// Claude Code permission rules and sandbox settings, and a Codex permission
-// profile. Neither host can carve an exception out of a deny glob, so a glob
-// that covers an allowed file in the project is expanded into the protected
-// files that exist now.
+// Package native turns the path rules modules project into the hosts' own
+// bans: Claude Code permission rules and sandbox settings, and a Codex
+// permission profile.
 package native
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/config"
+	"github.com/sorokin-vladimir/bulkhead/internal/core"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
@@ -27,40 +24,39 @@ type Claude struct {
 	DenyWrite []string // sandbox.filesystem.denyWrite
 }
 
-// Expansion records a glob replaced by the files it covered at build time.
-type Expansion struct {
-	Pattern string
-	Files   []string
-}
-
-// Plan is the native form of a rule set for one project.
+// Plan is the native form of a projection for one project.
 type Plan struct {
 	// Claude goes into .claude/settings.json, which the team commits.
 	Claude Claude
 	// Local goes into .claude/settings.local.json, which stays with the
-	// person: rules from their global config are theirs, not the project's.
+	// person: rules from their user config are theirs, not the project's.
 	Local           Claude
 	Codex           []Entry
-	Expanded        []Expansion
+	Expanded        []core.Expansion
 	SkippedForCodex []string
 }
 
-// personal reports a rule from the person's global config.
-func personal(rule rules.Rule) bool { return rule.Source == config.GlobalSource }
-
 // claudeFor is the Claude settings a rule goes into.
-func (p *Plan) claudeFor(rule rules.Rule) *Claude {
-	if personal(rule) {
+func (p *Plan) claudeFor(rule core.PathRule) *Claude {
+	if rule.Personal {
 		return &p.Local
 	}
 	return &p.Claude
 }
 
+// origin is the pattern a rule came from, as the config spells it.
+func origin(rule core.PathRule) string {
+	if rule.File {
+		return rule.From
+	}
+	return rule.Pattern
+}
+
 // codex adds profile entries for a rule. A personal rule stays out of the
 // committed profile; the hook holds it.
-func (p *Plan) codex(rule rules.Rule, entries ...Entry) {
-	if personal(rule) {
-		p.skipCodex(rule.Pattern)
+func (p *Plan) codex(rule core.PathRule, entries ...Entry) {
+	if rule.Personal {
+		p.skipCodex(origin(rule))
 		return
 	}
 	p.Codex = append(p.Codex, entries...)
@@ -77,28 +73,21 @@ func (p *Plan) skipCodex(pattern string) {
 // there would reach the agent; with ask, the person sees the text first.
 var claudeAsk = []string{"mcp__claude-vscode__getTerminalCommands"}
 
-// Build translates the protect and read-only rules of set for the project at
-// set.Root().
-func Build(set *rules.Set) (Plan, error) {
-	files, err := rules.Files(set.Root())
-	if err != nil {
-		return Plan{}, err
-	}
-	var plan Plan
-	for _, rule := range set.Protected() {
-		c := plan.claudeFor(rule)
-		kind := rules.KindOf(rule.Pattern)
-		if kind == rules.Basename || kind == rules.Anchored {
-			if covered, overlaps := coverage(set, rule, files); overlaps {
-				plan.Expanded = append(plan.Expanded, Expansion{rule.Pattern, covered})
-				for _, rel := range covered {
-					c.ban("/" + rel)
-					plan.codex(rule, Entry{rel, "deny"})
-				}
-				continue
-			}
+// Build translates a projection into the hosts' own rules. Bans come before
+// read-only rules, so a path both bans keeps its stricter entry in Codex.
+func Build(proj core.Projection) Plan {
+	plan := Plan{Expanded: proj.Expanded}
+	for _, rule := range proj.Paths {
+		if rule.Access != core.NoAccess {
+			continue
 		}
-		switch kind {
+		c := plan.claudeFor(rule)
+		if rule.File {
+			c.ban("/" + rule.Pattern)
+			plan.codex(rule, Entry{rule.Pattern, "deny"})
+			continue
+		}
+		switch rules.KindOf(rule.Pattern) {
 		case rules.Basename:
 			c.ban("**/" + rule.Pattern)
 			plan.codex(rule, Entry{rule.Pattern, "deny"}, Entry{"**/" + rule.Pattern, "deny"})
@@ -113,11 +102,11 @@ func Build(set *rules.Set) (Plan, error) {
 			plan.skipCodex(rule.Pattern)
 		}
 	}
-	plan.addReadonly(set.Readonly())
+	plan.addReadonly(proj.Paths)
 	plan.Claude.Ask = append(plan.Claude.Ask, claudeAsk...)
 	plan.Local.Deny = without(plan.Local.Deny, plan.Claude.Deny)
 	plan.Local.DenyWrite = without(plan.Local.DenyWrite, plan.Claude.DenyWrite)
-	return plan, nil
+	return plan
 }
 
 // ban denies reading and changing path.
@@ -140,13 +129,16 @@ func without(items, shared []string) []string {
 // addReadonly bans changes to read-only files and keeps reads open: an Edit
 // rule alone in Claude Code, which its sandbox also applies to commands, and
 // read access in the Codex profile. A path the profile already denies stays
-// denied: protect wins.
-func (p *Plan) addReadonly(readonly []rules.Rule) {
+// denied: the ban wins.
+func (p *Plan) addReadonly(paths []core.PathRule) {
 	denied := map[string]bool{}
 	for _, e := range p.Codex {
 		denied[e.Path] = true
 	}
-	for _, rule := range readonly {
+	for _, rule := range paths {
+		if rule.Access != core.ReadOnly {
+			continue
+		}
 		pat := rule.Pattern
 		c := p.claudeFor(rule)
 		read := func(paths ...string) {
@@ -165,12 +157,12 @@ func (p *Plan) addReadonly(readonly []rules.Rule) {
 			read(strings.TrimSuffix(pat, "/**"))
 		case rules.Home:
 			c.Deny = append(c.Deny, "Edit("+pat+")")
-			if rule.Source != rules.GuardSource {
+			if !rule.Guard {
 				p.skipCodex(pat)
 			}
 		case rules.Absolute:
 			c.Deny = append(c.Deny, "Edit(/"+pat+")")
-			if rule.Source != rules.GuardSource {
+			if !rule.Guard {
 				p.skipCodex(pat)
 			}
 		}
@@ -194,23 +186,4 @@ func sandboxPath(pat string) (string, bool) {
 	default:
 		return pat, true
 	}
-}
-
-// coverage lists the project files rule protects, and whether it also covers
-// an allowed file: then the glob cannot go to the host as it is.
-func coverage(set *rules.Set, rule rules.Rule, files []string) ([]string, bool) {
-	var covered []string
-	overlaps := false
-	for _, rel := range files {
-		abs := filepath.Join(set.Root(), rel)
-		if !set.MatchesRule(rule, abs) {
-			continue
-		}
-		if set.Allowed(abs) {
-			overlaps = true
-			continue
-		}
-		covered = append(covered, rel)
-	}
-	return covered, overlaps
 }

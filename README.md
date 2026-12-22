@@ -92,7 +92,7 @@ bulkhead install --host claude
 bulkhead install --host codex
 ```
 
-It writes `.claude/settings.json`, or `.codex/config.toml` and `.codex/hooks.json`, and keeps your own entries in them. Commit these files: the whole team gets the protection, and so does every worktree. `--dry-run` shows what would be written.
+It writes `.claude/settings.json`, or `.codex/config.toml` and `.codex/hooks.json`, and keeps your own entries in them. Next to the Claude Code settings it keeps `.claude/bulkhead.json`, the list of entries it added itself: when your config stops yielding a rule, `install` removes it, and only it, so a rule you wrote by hand stays. Commit these files: the whole team gets the protection, and so does every worktree. `--dry-run` shows what would be written.
 
 Codex needs two steps from you:
 
@@ -111,7 +111,7 @@ bulkhead doctor
 
 A new version or a change to your config can add rules. When a session starts, bulkhead compares the project's host settings with the current rules. The first `install` on a terminal asks once what to do then, and saves the answer as `rules_update` in `~/.config/bulkhead/config.toml`:
 
-- `install`: write the missing rules at the project's level and show one line, such as `bulkhead updated .claude/settings.json: 2 new rules; review and commit it`;
+- `install`: write the missing rules at the project's level, remove the ones bulkhead wrote that the config no longer yields, and show one line, such as `bulkhead updated .claude/settings.json: 2 new rules; review and commit it`;
 - `report` (also when nothing was chosen): write nothing and show what to run, at every session start until it is done.
 
 `--rules-update install|report` sets it without the question. A project can choose for itself with `rules_update` in `.bulkhead.toml`. Only projects where you ran `install` are touched, and the line goes to you, not to the agent.
@@ -201,6 +201,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 - **No defense against a hostile agent.** At the default level, an agent set on it can transform a value before printing it (base64, one character at a time) and get past masking. Against that, use `--strict`, or run the agent as another user or in a container.
 - **Writes are caught by the command, not by the file.** At the default level the hook knows the usual ways to write a file. A program that writes on its own, such as a script the agent saved first or `git clean`, gets past it.
 - **Exported variables are not files.** An agent started from your shell inherits them. Masking hides the values of secret-looking names wherever they show up, `~/.zshenv` included, but a secret under another name without a well-known format, or a program that uses the variable on the agent's behalf, gets past it. See below.
+- **MCP tools are not checked before they run.** The hooks judge the hosts' own tools. A secret an MCP server reads, such as a filesystem server reading `.env`, is masked in its output like any other, but nothing refuses the read.
 - **Windows** is not checked live yet. Claude Code has no sandbox there, so hooks and masking do the work.
 
 ## Keep secrets out of the agent's environment

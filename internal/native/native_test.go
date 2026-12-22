@@ -30,7 +30,7 @@ func set(root string, protect, allow []string) *rules.Set {
 
 func TestClaudeTranslatesEachPatternForm(t *testing.T) {
 	root := project(t)
-	plan, err := Build(set(root, []string{"*.pem", "secrets/**", "~/.aws/credentials", "/etc/app.key"}, nil))
+	plan, err := buildSet(set(root, []string{"*.pem", "secrets/**", "~/.aws/credentials", "/etc/app.key"}, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestClaudeTranslatesEachPatternForm(t *testing.T) {
 }
 
 func TestClaudeProtectsTheGuardConfig(t *testing.T) {
-	plan, err := Build(set(project(t), nil, nil))
+	plan, err := buildSet(set(project(t), nil, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +55,7 @@ func TestClaudeProtectsTheGuardConfig(t *testing.T) {
 		"Edit(**/.bulkhead.toml)", "Edit(/.claude/settings.json)", "Edit(/.claude/settings.local.json)",
 		"Edit(~/.claude/settings.json)", "Edit(~/.config/bulkhead/**)", "Edit(/.codex/**)", "Edit(/.git/hooks/**)",
 		"Edit(~/.codex/config.toml)", "Edit(~/.codex/hooks.json)",
+		"Edit(/.claude/bulkhead.json)", "Edit(/.claude/bulkhead.local.json)",
 	} {
 		if !slices.Contains(plan.Claude.Deny, want) {
 			t.Errorf("missing %s", want)
@@ -68,7 +69,7 @@ func TestClaudeProtectsTheGuardConfig(t *testing.T) {
 // The VS Code extension can read the integrated terminal, which no Read rule
 // or hook filters, so a `cat .env` typed there would reach the agent unasked.
 func TestClaudeAsksBeforeReadingTheVSCodeTerminal(t *testing.T) {
-	plan, err := Build(set(project(t), nil, nil))
+	plan, err := buildSet(set(project(t), nil, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +80,7 @@ func TestClaudeAsksBeforeReadingTheVSCodeTerminal(t *testing.T) {
 
 func TestCodexTranslatesProjectPatterns(t *testing.T) {
 	root := project(t)
-	plan, err := Build(set(root, []string{".env", "secrets/**", "~/.aws/credentials"}, nil))
+	plan, err := buildSet(set(root, []string{".env", "secrets/**", "~/.aws/credentials"}, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +95,7 @@ func TestCodexTranslatesProjectPatterns(t *testing.T) {
 }
 
 func TestCodexKeepsItsConfigReadOnly(t *testing.T) {
-	plan, err := Build(set(project(t), nil, nil))
+	plan, err := buildSet(set(project(t), nil, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +109,7 @@ func TestCodexKeepsItsConfigReadOnly(t *testing.T) {
 func TestReadonlyTranslatesEachPatternForm(t *testing.T) {
 	root := project(t)
 	s := set(root, nil, nil).WithReadonly([]string{"~/.config/tele/config.yml", "deploy/*.json", "policy.toml", "/etc/app.conf"}, "test")
-	plan, err := Build(s)
+	plan, err := buildSet(s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +145,7 @@ func TestReadonlyTranslatesEachPatternForm(t *testing.T) {
 
 func TestProtectWinsOverReadonlyInCodex(t *testing.T) {
 	root := project(t)
-	plan, err := Build(set(root, []string{"policy.toml"}, nil).WithReadonly([]string{"policy.toml"}, "test"))
+	plan, err := buildSet(set(root, []string{"policy.toml"}, nil).WithReadonly([]string{"policy.toml"}, "test"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +158,7 @@ func TestProtectWinsOverReadonlyInCodex(t *testing.T) {
 
 func TestOverlappingGlobExpandsToExistingFiles(t *testing.T) {
 	root := project(t, ".env.qa", "apps/web/.env.prod", ".env.example", "node_modules/x/.env.zzz")
-	plan, err := Build(set(root, []string{".env.*"}, []string{".env.example"}))
+	plan, err := buildSet(set(root, []string{".env.*"}, []string{".env.example"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +188,7 @@ func TestOverlappingGlobExpandsToExistingFiles(t *testing.T) {
 
 func TestGlobWithoutOverlapStaysAGlob(t *testing.T) {
 	root := project(t, "a.pem", "README.md")
-	plan, err := Build(set(root, []string{"*.pem"}, []string{".env.example"}))
+	plan, err := buildSet(set(root, []string{"*.pem"}, []string{".env.example"}))
 	if err != nil {
 		t.Fatal(err)
 	}
