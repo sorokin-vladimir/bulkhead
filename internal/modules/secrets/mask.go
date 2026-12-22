@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/keys"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
@@ -21,9 +23,47 @@ const (
 	// minSecret is the shortest value worth masking: shorter ones (true, 5432)
 	// are not secrets, and masking them would garble ordinary output.
 	minSecret = 6
+	// minPassphrase is the length from which a value of one character class
+	// counts too, such as a passphrase of plain words.
+	minPassphrase = 16
 	// maxSecretFile skips files too large to be a secrets file.
 	maxSecretFile = 1 << 20
 )
+
+// worthMasking tells a value that may be a secret from an ordinary word.
+// Placeholders and dev values (password, development, localhost) would get
+// masked in every text that uses the word, and the agent would read a secret
+// where there is none. A value needs two character classes, or the length of
+// a passphrase.
+func worthMasking(v string) bool {
+	n := utf8.RuneCountInString(v)
+	if n >= minPassphrase {
+		return true
+	}
+	if n < minSecret {
+		return false
+	}
+	var lower, upper, digit, other bool
+	for _, r := range v {
+		switch {
+		case unicode.IsLower(r):
+			lower = true
+		case unicode.IsUpper(r):
+			upper = true
+		case unicode.IsDigit(r):
+			digit = true
+		default:
+			other = true
+		}
+	}
+	classes := 0
+	for _, c := range []bool{lower, upper, digit, other} {
+		if c {
+			classes++
+		}
+	}
+	return classes >= 2
+}
 
 // Secrets collects the values of the protected files in the project, longest
 // first so a value is never partly masked by a shorter one inside it.
@@ -35,7 +75,7 @@ func Secrets(set *rules.Set) ([]Secret, error) {
 	seen := map[string]bool{}
 	var out []Secret
 	add := func(name, value string) {
-		if len(value) >= minSecret && !seen[value] {
+		if worthMasking(value) && !seen[value] {
 			seen[value] = true
 			out = append(out, Secret{name, value})
 		}
@@ -79,7 +119,7 @@ func EnvSecrets(environ []string) []Secret {
 	var out []Secret
 	for _, kv := range environ {
 		name, value, ok := strings.Cut(kv, "=")
-		if ok && len(value) >= minSecret && rules.SecretName.MatchString(name) {
+		if ok && worthMasking(value) && rules.SecretName.MatchString(name) {
 			out = append(out, Secret{name, value})
 		}
 	}
@@ -109,13 +149,56 @@ func allSecrets(lists ...[]Secret) []Secret {
 func Mask(s string, secrets []Secret) (string, bool) {
 	changed := false
 	for _, sec := range secrets {
-		if strings.Contains(s, sec.Value) {
-			s = strings.ReplaceAll(s, sec.Value, "[REDACTED:"+sec.Name+"]")
-			changed = true
-		}
+		var c bool
+		s, c = replaceToken(s, sec.Value, "[REDACTED:"+sec.Name+"]")
+		changed = changed || c
 	}
 	s, tokens := maskTokens(s)
 	return s, changed || tokens
+}
+
+// replaceToken replaces every standalone occurrence of v in s: on a side
+// where v ends in a letter or digit, the text next to it must not be one, so
+// a value is not cut out of a longer word. A side ending in another
+// character, such as the = of base64 padding, has no condition.
+func replaceToken(s, v, repl string) (string, bool) {
+	if v == "" || !strings.Contains(s, v) {
+		return s, false
+	}
+	first, _ := utf8.DecodeRuneInString(v)
+	last, _ := utf8.DecodeLastRuneInString(v)
+	var b strings.Builder
+	changed := false
+	rest := s
+	for {
+		i := strings.Index(rest, v)
+		if i < 0 {
+			b.WriteString(rest)
+			break
+		}
+		before, _ := utf8.DecodeLastRuneInString(rest[:i])
+		if i == 0 && b.Len() > 0 {
+			before, _ = utf8.DecodeLastRuneInString(b.String())
+		}
+		after, _ := utf8.DecodeRuneInString(rest[i+len(v):])
+		standalone := (!wordRune(first) || !wordRune(before)) && (!wordRune(last) || !wordRune(after))
+		if !standalone {
+			_, size := utf8.DecodeRuneInString(rest[i:])
+			b.WriteString(rest[:i+size])
+			rest = rest[i+size:]
+			continue
+		}
+		b.WriteString(rest[:i])
+		b.WriteString(repl)
+		rest = rest[i+len(v):]
+		changed = true
+	}
+	return b.String(), changed
+}
+
+// wordRune is a letter or digit; utf8.RuneError, for no neighbour, is not.
+func wordRune(r rune) bool {
+	return r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r))
 }
 
 // MaskValue masks every string inside a decoded JSON value.
