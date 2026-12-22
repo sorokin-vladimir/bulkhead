@@ -1,7 +1,7 @@
 {
   "name": "bulkhead",
   "version": "0.0.0",
-  "description": "Tells the agent how to work when bulkhead keeps secret values out of its context.",
+  "description": "Tells the agent how to work when bulkhead keeps secret values out of its context, and how to protect a file.",
   "author": {
     "name": "Vladimir Sorokin",
     "url": "https://github.com/sorokin-vladimir"
