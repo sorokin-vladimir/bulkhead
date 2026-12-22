@@ -6,6 +6,25 @@
 
 Keeps secret values out of AI coding agents' context. Claude Code and Codex first.
 
+## Modules
+
+bulkhead is built from modules, each with its own promise. A module judges what the agent is about to do; the host adapters turn its rules into what each host can enforce.
+
+| Module | Promise | Status |
+|---|---|---|
+| `secrets` | secret values do not reach the agent's context | in 0.1 |
+| `commands` | destructive commands and the ones you ban do not run without asking | planned for 1.0 |
+| `persistence` | the agent cannot plant what runs without it: shell profiles, git hooks, agent instructions | planned for 1.0 |
+
+Each module works through layers, and each layer holds a different part of the promise:
+
+- **host rules**: the host refuses on its own, before any hook, but only the simple forms;
+- **hooks**: every call is parsed and judged, nested shells and interpreters included; they fall short against an agent set on getting past them;
+- **output masking**: what got through anyway reaches the agent with the values replaced;
+- **the OS sandbox** (`--strict`): the only layer that holds against a hostile agent, at the cost of tools that need exceptions.
+
+[Limits](#limits) says what each of them misses.
+
 ## How it works
 
 One config lists the protected files (`.env`, keys, credentials). From it, bulkhead sets up three layers:
