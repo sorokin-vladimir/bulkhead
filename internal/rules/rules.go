@@ -221,7 +221,12 @@ func (s *Set) matches(pattern, p string) bool {
 		}
 		return false
 	case Absolute:
-		return match(strings.ReplaceAll(pattern, `\`, "/"), slashed)
+		pat := strings.ReplaceAll(pattern, `\`, "/")
+		if match(pat, slashed) {
+			return true
+		}
+		real := resolvedPattern(pat)
+		return real != pat && match(real, slashed)
 	case Basename:
 		return match(pattern, path.Base(slashed))
 	default:
@@ -236,6 +241,25 @@ func (s *Set) matches(pattern, p string) bool {
 		}
 		return false
 	}
+}
+
+// resolvedPattern is an absolute pattern with links in its literal part
+// resolved, as the paths it is compared with are: on macOS /var/x and
+// /private/var/x are one file. The pattern itself when nothing resolves.
+func resolvedPattern(pat string) string {
+	lit := pat
+	if i := strings.IndexAny(lit, "*?[{"); i >= 0 {
+		lit = lit[:i]
+	}
+	dir := path.Dir(lit)
+	if strings.HasSuffix(lit, "/") {
+		dir = strings.TrimSuffix(lit, "/")
+	}
+	real, err := filepath.EvalSymlinks(filepath.FromSlash(dir))
+	if err != nil {
+		return pat
+	}
+	return filepath.ToSlash(real) + pat[len(dir):]
 }
 
 func match(pattern, name string) bool {
