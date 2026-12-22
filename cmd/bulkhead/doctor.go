@@ -11,7 +11,7 @@ import (
 // doctorCmd runs every check and reports one line per finding. It exits 1
 // when a check fails, so it can gate CI.
 func doctorCmd(e env) (string, int, error) {
-	set, err := loadSet(e)
+	set, cfg, err := load(e)
 	if err != nil {
 		return "", 0, err
 	}
@@ -19,9 +19,10 @@ func doctorCmd(e env) (string, int, error) {
 	findings := doctor.Run(doctor.Env{
 		Root:    root,
 		Set:     set,
-		Hosts:   adapters(e, true),
+		Hosts:   adapters(e, cfg, true),
 		Environ: e.environ,
 		Tracked: gitTracked(root),
+		Ignored: cfg.Ignored,
 	})
 	var b strings.Builder
 	code := 0

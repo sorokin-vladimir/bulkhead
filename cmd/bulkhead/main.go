@@ -170,12 +170,16 @@ func loadSet(e env) (*rules.Set, error) {
 }
 
 // load reads the config for the project that contains e.cwd and builds its
-// rule set.
+// rule set. With the secrets module off, the set holds only the
+// self-protection, which no config can take away.
 func load(e env) (*rules.Set, config.Config, error) {
 	root := projectRoot(e.cwd)
 	cfg, err := config.Load(e.home, root)
 	if err != nil {
 		return nil, config.Config{}, err
+	}
+	if !cfg.SecretsEnabled {
+		return rules.New(root, e.home, nil, nil), cfg, nil
 	}
 	var protect, allow []rules.Rule
 	if cfg.UseDefaults {

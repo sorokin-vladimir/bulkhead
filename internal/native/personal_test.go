@@ -11,9 +11,9 @@ import (
 func TestGlobalRulesGoToTheLocalFile(t *testing.T) {
 	root := project(t)
 	s := rules.New(root, root+"/home", rules.DefaultProtect(), rules.DefaultAllow()).
-		With([]string{"*.tfvars"}, nil, config.GlobalSource).
+		With([]string{"*.tfvars"}, nil, config.UserSource).
 		With([]string{"deploy/*.key"}, nil, config.ProjectSource).
-		WithReadonly([]string{"~/.config/tele/config.yml"}, config.GlobalSource)
+		WithReadonly([]string{"~/.config/tele/config.yml"}, config.UserSource)
 	plan, err := buildSet(s)
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +49,7 @@ func TestGlobalRulesGoToTheLocalFile(t *testing.T) {
 
 func TestSharedRuleWinsOverTheSamePersonalOne(t *testing.T) {
 	root := project(t)
-	s := rules.New(root, root+"/home", rules.DefaultProtect(), nil).With([]string{".env"}, nil, config.GlobalSource)
+	s := rules.New(root, root+"/home", rules.DefaultProtect(), nil).With([]string{".env"}, nil, config.UserSource)
 	plan, err := buildSet(s)
 	if err != nil {
 		t.Fatal(err)

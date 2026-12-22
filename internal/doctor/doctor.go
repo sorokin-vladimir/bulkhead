@@ -33,6 +33,7 @@ type Finding = host.Finding
 // Check names of the checks doctor runs itself.
 const (
 	CheckRules       = "rules"
+	CheckConfig      = "config"
 	CheckHooks       = "hooks"
 	CheckCommitted   = "committed"
 	CheckUncovered   = "uncovered"
@@ -48,11 +49,13 @@ type Env struct {
 	Environ []string
 	// Tracked reports whether git tracks a path relative to Root; nil skips the check.
 	Tracked func(rel string) bool
+	// Ignored are the project config entries that had no effect.
+	Ignored []config.Ignored
 }
 
 // Run performs every check.
 func Run(e Env) []Finding {
-	proj, err := modules.Engine(e.Set, "").Project()
+	proj, err := modules.Engine(e.Set, "", modules.All).Project()
 	if err != nil {
 		return []Finding{{Status: Fail, Check: CheckRules, Detail: err.Error()}}
 	}
@@ -67,6 +70,9 @@ func Run(e Env) []Finding {
 		Tracked:    e.Tracked,
 	}
 	var out []Finding
+	if f, ok := ignored(e); ok {
+		out = append(out, f)
+	}
 	for _, h := range e.Hosts {
 		out = append(out, h.Check(p)...)
 	}
@@ -78,6 +84,19 @@ func Run(e Env) []Finding {
 	}
 	out = append(out, uncovered(e, files), environment(e))
 	return out
+}
+
+// ignored reports project config entries that had no effect. A repository
+// that tries to lift its own protection is worth a look, so it warns.
+func ignored(e Env) (Finding, bool) {
+	if len(e.Ignored) == 0 {
+		return Finding{}, false
+	}
+	var parts []string
+	for _, i := range e.Ignored {
+		parts = append(parts, i.Key+" ("+i.Reason+")")
+	}
+	return Finding{Status: Warn, Check: CheckConfig, Detail: "ignored in " + filepath.Base(config.ProjectPath(e.Root)) + ": " + strings.Join(parts, ", ")}, true
 }
 
 // hooks checks that each set-up host carries bulkhead's hooks: at the

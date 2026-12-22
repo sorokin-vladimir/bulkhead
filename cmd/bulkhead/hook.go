@@ -7,6 +7,7 @@ import (
 
 	"github.com/sorokin-vladimir/bulkhead/internal/core"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
+	"github.com/sorokin-vladimir/bulkhead/internal/modules"
 )
 
 // hookCmd answers one hook event read from stdin. Any error exits 2, which
@@ -18,10 +19,6 @@ func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
 	if err := fs.Parse(args); err != nil {
 		return "", err
 	}
-	a, err := adapterNamed(e, *name)
-	if err != nil {
-		return "", errors.New("hook " + err.Error())
-	}
 	input, err := io.ReadAll(stdin)
 	if err != nil {
 		return "", err
@@ -30,11 +27,20 @@ func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if ev.HookEventName == "SessionStart" {
-		return sessionStart(e, a, ev)
+	e.cwd = ev.Cwd
+	set, cfg, err := load(e)
+	if err != nil {
+		return "", err
 	}
-	out, err := host.Handle(a, ev, e.environ, func(cwd string) (core.Engine, error) {
-		return engine(e, cwd)
+	a, err := adapterNamed(e, cfg, *name)
+	if err != nil {
+		return "", errors.New("hook " + err.Error())
+	}
+	if ev.HookEventName == "SessionStart" {
+		return sessionStart(e, a, ev, set, cfg)
+	}
+	out, err := host.Handle(a, ev, e.environ, func(string) (core.Engine, error) {
+		return modules.Engine(set, e.home, enabled(cfg)), nil
 	})
 	if err != nil {
 		return "", err

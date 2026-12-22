@@ -27,11 +27,23 @@ const (
 type Module struct {
 	set  *rules.Set
 	home string
+	// guardOnly keeps just the self-protection: the person turned the module
+	// off, but nothing may switch the protection itself off.
+	guardOnly bool
 }
 
 // New returns the module for one project's rule set.
 func New(set *rules.Set, home string) *Module {
 	return &Module{set: set, home: home}
+}
+
+// GuardOnly returns the module turned off but for the self-protection: no
+// masking, and the set is expected to hold no protect or read-only rules of
+// the config.
+func (m *Module) GuardOnly() *Module {
+	out := *m
+	out.guardOnly = true
+	return &out
 }
 
 // Name implements core.Module.
@@ -79,7 +91,7 @@ func (m *Module) Decide(a core.Action) core.Decision {
 // files, of secret-looking environment variables and of well-known token
 // formats.
 func (m *Module) Filter(a core.Action, out any) (any, bool, error) {
-	if out == nil {
+	if out == nil || m.guardOnly {
 		return out, false, nil
 	}
 	fromFiles, err := Secrets(m.set)

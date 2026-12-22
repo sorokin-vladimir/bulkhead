@@ -1,6 +1,8 @@
-// Package config reads the [secrets] section of the bulkhead config:
-// the global ~/.config/bulkhead/config.toml and the project's
-// .bulkhead.toml. Lists from both files add up.
+// Package config reads the bulkhead config: the user config
+// ~/.config/bulkhead/config.toml and the project's .bulkhead.toml. Lists
+// from both files add up. The project config comes with the repository, so
+// it may only tighten the protection: an entry there that would weaken it
+// has no effect and is reported instead.
 package config
 
 import (
@@ -8,13 +10,15 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
 
 // Sources of a config entry.
 const (
-	GlobalSource  = "global"
+	UserSource    = "user"
 	ProjectSource = "project"
 )
 
@@ -30,31 +34,74 @@ const (
 	RulesReport  = "report"  // only tell the person what to run
 )
 
+// What Codex gets for an ask, since its hooks cannot ask.
+const (
+	AskDeny  = "deny"
+	AskAllow = "allow"
+)
+
+// Log retention defaults.
+const (
+	DefaultLogMaxAgeDays = 30
+	DefaultLogMaxSizeMB  = 50
+)
+
+// Ignored is an entry of the project config that has no effect.
+type Ignored struct {
+	Key    string
+	Reason string
+}
+
+// Reasons an entry of the project config is ignored.
+const (
+	reasonWeakens  = "only the user config may weaken the protection"
+	reasonPersonal = "belongs to the user config"
+)
+
 // Config is the merged bulkhead configuration.
 type Config struct {
-	UseDefaults bool
-	Protect     []Entry
-	Allow       []Entry
-	Readonly    []Entry
 	// RulesUpdate is RulesInstall or RulesReport; the project's value wins.
 	RulesUpdate string
-	// GlobalRulesUpdateSet tells whether the global config chose a mode, so
+	// UserRulesUpdateSet tells whether the user config chose a mode, so
 	// install asks only once per machine.
-	GlobalRulesUpdateSet bool
+	UserRulesUpdateSet bool
+
+	SecretsEnabled bool
+	UseDefaults    bool
+	Protect        []Entry
+	Allow          []Entry
+	Readonly       []Entry
+
+	// CodexAsk is AskDeny or AskAllow.
+	CodexAsk string
+
+	LogMaxAgeDays int
+	LogMaxSizeMB  int
+
+	// Ignored lists the project entries that had no effect.
+	Ignored []Ignored
 }
 
 type file struct {
-	Secrets struct {
+	RulesUpdate string `toml:"rules_update"`
+	Secrets     struct {
+		Enabled     *bool    `toml:"enabled"`
+		UseDefaults *bool    `toml:"use_defaults"`
 		Protect     []string `toml:"protect"`
 		Allow       []string `toml:"allow"`
 		Readonly    []string `toml:"readonly"`
-		UseDefaults *bool    `toml:"use_defaults"`
-		RulesUpdate string   `toml:"rules_update"`
 	} `toml:"secrets"`
+	Codex struct {
+		Ask string `toml:"ask"`
+	} `toml:"codex"`
+	Log struct {
+		MaxAgeDays *int `toml:"max_age_days"`
+		MaxSizeMB  *int `toml:"max_size_mb"`
+	} `toml:"log"`
 }
 
-// GlobalPath is the global config file for the given home directory.
-func GlobalPath(home string) string {
+// UserPath is the user config file for the given home directory.
+func UserPath(home string) string {
 	return filepath.Join(home, ".config", "bulkhead", "config.toml")
 }
 
@@ -63,49 +110,146 @@ func ProjectPath(root string) string {
 	return filepath.Join(root, ".bulkhead.toml")
 }
 
-// Load merges the global and the project config. A missing file is fine; a
-// broken one is an error, so protection never falls back silently.
+// Load merges the user and the project config. A missing file is fine; a
+// broken one, or one with a key bulkhead does not know, is an error, so a
+// typo never leaves a file unprotected without a word.
 func Load(home, root string) (Config, error) {
-	cfg := Config{UseDefaults: true, RulesUpdate: RulesReport}
-	layers := []struct {
-		path   string
-		source string
-	}{
-		{GlobalPath(home), GlobalSource},
-		{ProjectPath(root), ProjectSource},
+	cfg := Config{
+		RulesUpdate:    RulesReport,
+		SecretsEnabled: true,
+		UseDefaults:    true,
+		CodexAsk:       AskDeny,
+		LogMaxAgeDays:  DefaultLogMaxAgeDays,
+		LogMaxSizeMB:   DefaultLogMaxSizeMB,
 	}
-	for _, layer := range layers {
+	for _, layer := range []struct {
+		path string
+		user bool
+	}{
+		{UserPath(home), true},
+		{ProjectPath(root), false},
+	} {
 		var f file
-		_, err := toml.DecodeFile(layer.path, &f)
+		md, err := toml.DecodeFile(layer.path, &f)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return Config{}, fmt.Errorf("read %s: %w", layer.path, err)
 		}
-		sg := f.Secrets
-		for _, p := range sg.Protect {
-			cfg.Protect = append(cfg.Protect, Entry{p, layer.source})
-		}
-		for _, p := range sg.Allow {
-			cfg.Allow = append(cfg.Allow, Entry{p, layer.source})
-		}
-		for _, p := range sg.Readonly {
-			cfg.Readonly = append(cfg.Readonly, Entry{p, layer.source})
-		}
-		if sg.UseDefaults != nil {
-			cfg.UseDefaults = *sg.UseDefaults
-		}
-		switch sg.RulesUpdate {
-		case "":
-		case RulesInstall, RulesReport:
-			cfg.RulesUpdate = sg.RulesUpdate
-			if layer.source == GlobalSource {
-				cfg.GlobalRulesUpdateSet = true
+		if undecoded := md.Undecoded(); len(undecoded) > 0 {
+			var keys []string
+			for _, k := range undecoded {
+				keys = append(keys, k.String())
 			}
-		default:
-			return Config{}, fmt.Errorf("read %s: rules_update is %q, want %q or %q", layer.path, sg.RulesUpdate, RulesInstall, RulesReport)
+			return Config{}, fmt.Errorf("read %s: unknown key %s", layer.path, strings.Join(keys, ", "))
+		}
+		if err := cfg.apply(f, layer.user, md); err != nil {
+			return Config{}, fmt.Errorf("read %s: %w", layer.path, err)
 		}
 	}
 	return cfg, nil
+}
+
+// apply merges one file; user tells the user config from the project's.
+func (cfg *Config) apply(f file, user bool, md toml.MetaData) error {
+	source := ProjectSource
+	if user {
+		source = UserSource
+	}
+	ignore := func(key, reason string) { cfg.Ignored = append(cfg.Ignored, Ignored{key, reason}) }
+
+	switch f.RulesUpdate {
+	case "":
+	case RulesInstall, RulesReport:
+		cfg.RulesUpdate = f.RulesUpdate
+		cfg.UserRulesUpdateSet = cfg.UserRulesUpdateSet || user
+	default:
+		return fmt.Errorf("rules_update is %q, want %q or %q", f.RulesUpdate, RulesInstall, RulesReport)
+	}
+
+	s := f.Secrets
+	if s.Enabled != nil {
+		switch {
+		case user:
+			cfg.SecretsEnabled = *s.Enabled
+		case !*s.Enabled:
+			ignore("secrets.enabled", reasonWeakens)
+		}
+	}
+	if s.UseDefaults != nil {
+		switch {
+		case user:
+			cfg.UseDefaults = *s.UseDefaults
+		case !*s.UseDefaults:
+			ignore("secrets.use_defaults", reasonWeakens)
+		}
+	}
+	for _, p := range s.Protect {
+		cfg.Protect = append(cfg.Protect, Entry{p, source})
+	}
+	for _, p := range s.Readonly {
+		cfg.Readonly = append(cfg.Readonly, Entry{p, source})
+	}
+	if len(s.Allow) > 0 {
+		if !user {
+			ignore("secrets.allow", reasonWeakens)
+		} else {
+			for _, p := range s.Allow {
+				cfg.Allow = append(cfg.Allow, Entry{p, source})
+			}
+		}
+	}
+
+	switch f.Codex.Ask {
+	case "":
+	case AskDeny:
+		if user {
+			cfg.CodexAsk = AskDeny
+		}
+	case AskAllow:
+		if user {
+			cfg.CodexAsk = AskAllow
+		} else {
+			ignore("codex.ask", reasonWeakens)
+		}
+	default:
+		return fmt.Errorf("codex.ask is %q, want %q or %q", f.Codex.Ask, AskDeny, AskAllow)
+	}
+
+	if !md.IsDefined("log") {
+		return nil
+	}
+	if !user {
+		ignore("log", reasonPersonal)
+		return nil
+	}
+	for _, v := range []struct {
+		key string
+		val *int
+		dst *int
+	}{
+		{"log.max_age_days", f.Log.MaxAgeDays, &cfg.LogMaxAgeDays},
+		{"log.max_size_mb", f.Log.MaxSizeMB, &cfg.LogMaxSizeMB},
+	} {
+		if v.val == nil {
+			continue
+		}
+		if *v.val <= 0 {
+			return fmt.Errorf("%s is %d, want a positive number", v.key, *v.val)
+		}
+		*v.dst = *v.val
+	}
+	return nil
+}
+
+// IgnoredKeys lists the keys of the ignored entries, each once.
+func (cfg Config) IgnoredKeys() []string {
+	var out []string
+	for _, i := range cfg.Ignored {
+		if !slices.Contains(out, i.Key) {
+			out = append(out, i.Key)
+		}
+	}
+	return out
 }

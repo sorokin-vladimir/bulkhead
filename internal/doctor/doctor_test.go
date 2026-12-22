@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sorokin-vladimir/bulkhead/internal/config"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
 	"github.com/sorokin-vladimir/bulkhead/internal/host/claude"
 	"github.com/sorokin-vladimir/bulkhead/internal/host/codex"
@@ -69,7 +70,7 @@ func (f *fixture) write(rel, text string) {
 
 func (f *fixture) plan() native.Plan {
 	f.t.Helper()
-	proj, err := modules.Engine(f.env.Set, "").Project()
+	proj, err := modules.Engine(f.env.Set, "", modules.All).Project()
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -121,7 +122,7 @@ func expect(t *testing.T, findings []Finding, check string, status Status, words
 
 func TestClaudePersonalRulesBelongInTheLocalFile(t *testing.T) {
 	f := newFixture(t, ".env")
-	f.env.Set = f.env.Set.WithReadonly([]string{"~/.config/tele/config.yml"}, "global")
+	f.env.Set = f.env.Set.WithReadonly([]string{"~/.config/tele/config.yml"}, config.UserSource)
 	f.installClaude(install.Default)
 	expect(t, f.run(), CheckClaude, Fail, "settings.local.json", "install --host claude")
 

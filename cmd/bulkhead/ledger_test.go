@@ -49,7 +49,7 @@ func TestInstallRemovesRulesTheConfigDropped(t *testing.T) {
 
 func TestSessionStartRemovesOldRules(t *testing.T) {
 	e, root := setup(t)
-	globalConfig(t, e, "[secrets]\nrules_update = \"install\"\n")
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\n")
 	projectConfig(t, root, "[secrets]\nreadonly = [\"policy.yml\"]\n")
 	call(e, "install", "--host", "claude")
 	projectConfig(t, root, "")
@@ -67,7 +67,7 @@ func TestSessionStartRemovesOldRules(t *testing.T) {
 
 func TestSessionStartReportsOldRules(t *testing.T) {
 	e, root := setup(t)
-	globalConfig(t, e, "[secrets]\nrules_update = \"report\"\n")
+	globalConfig(t, e, "rules_update = \"report\"\n[secrets]\n")
 	projectConfig(t, root, "[secrets]\nreadonly = [\"policy.yml\"]\n")
 	call(e, "install", "--host", "claude")
 	projectConfig(t, root, "")

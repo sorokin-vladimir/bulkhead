@@ -157,18 +157,37 @@ In Codex it also tries to read every protected file through `codex sandbox`. It 
 
 The built-in list covers dotenv files (`.env`, `.env.local`, `.env.production` and the like), keys (`*.pem`, `*.key`, `id_rsa`, `id_ed25519`), `.netrc`, `.git-credentials`, `secrets/**`, and credentials in your home folder (`~/.aws/credentials`, `~/.kube/config`, `~/.npmrc`, `~/.config/gh/hosts.yml`). Templates stay readable: `.env.example`, `.env.sample`, `*.pub`.
 
-Add your own in `.bulkhead.toml` in the project, or in `~/.config/bulkhead/config.toml` for every project:
+Add your own in `.bulkhead.toml` in the project, or in `~/.config/bulkhead/config.toml`, the user config, for every project:
 
 ```toml
 [secrets]
 protect = ["config/master.key", "deploy/*.json"]
-allow = ["deploy/schema.json"]
-# use_defaults = false   # drop the built-in list
 ```
 
 Both files add up. `bulkhead check <path>` tells whether a path is protected and by which rule. After changing the config, run `install` again, or let the next session start [bring the rules up to date](#keeping-the-rules-current).
 
-Rules from your global config are yours, not the project's, so they stay out of the files you commit. In Claude Code they go into `.claude/settings.local.json`; when git does not ignore that file yet, `install` adds it to the repository's own `.git/info/exclude`, and it never writes your rules into a file git tracks. The committed Codex profile leaves them out; there the hook holds them. Rules that an earlier version put into `.claude/settings.json` move to the local file at the next `install` or session start.
+**The project config only tightens.** It comes with the repository, also with one you cloned from someone else, so it cannot lift the protection it is under. Only the user config may:
+
+```toml
+# ~/.config/bulkhead/config.toml
+rules_update = "install"     # see "Keeping the rules current"
+
+[secrets]
+allow = ["deploy/schema.json"]   # open a file a rule would protect
+# use_defaults = false           # drop the built-in list
+# enabled = false                # turn the module off; self-protection stays
+
+[codex]
+ask = "deny"                 # Codex hooks cannot ask: deny (default) or allow
+
+[log]
+max_age_days = 30
+max_size_mb = 50
+```
+
+The same entries in `.bulkhead.toml` have no effect: `install`, the session start line and `doctor` name them, since a repository that tries to open itself up is worth a look. A key bulkhead does not know is an error in either file, so a typo never leaves a file unprotected without a word.
+
+Rules from your user config are yours, not the project's, so they stay out of the files you commit. In Claude Code they go into `.claude/settings.local.json`; when git does not ignore that file yet, `install` adds it to the repository's own `.git/info/exclude`, and it never writes your rules into a file git tracks. The committed Codex profile leaves them out; there the hook holds them. Rules that an earlier version put into `.claude/settings.json` move to the local file at the next `install` or session start.
 
 Neither host can ban a glob minus an exception. When your `protect` glob covers an allowed file, `install` writes the files it protects now one by one, and `doctor` tells you when new files need another `install`. Rules for your home folder never go into the committed Codex config, since they would carry your username.
 

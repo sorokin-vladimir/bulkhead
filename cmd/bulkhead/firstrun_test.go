@@ -22,7 +22,7 @@ func savedMode(t *testing.T, e env) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.GlobalRulesUpdateSet {
+	if !cfg.UserRulesUpdateSet {
 		return ""
 	}
 	return cfg.RulesUpdate
@@ -77,7 +77,7 @@ func TestDryRunDoesNotAsk(t *testing.T) {
 	if asked.Len() != 0 || savedMode(t, e) != "" {
 		t.Errorf("a dry run neither asks nor saves: %q", asked)
 	}
-	if _, err := os.Stat(config.GlobalPath(e.home)); err == nil {
+	if _, err := os.Stat(config.UserPath(e.home)); err == nil {
 		t.Error("no config file is created")
 	}
 }

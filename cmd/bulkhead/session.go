@@ -2,32 +2,35 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
+	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
 // sessionStart brings the host settings of a set-up project up to date with
 // the current rules when a session starts, or tells the person what to run,
-// as rules_update says. Its only output is one line for the person: nothing
-// goes to the model, so the agent does not act on it.
-func sessionStart(e env, a host.Adapter, ev host.Event) (string, error) {
+// as rules_update says, and names project config entries that had no effect.
+// Its only output is one line for the person: nothing goes to the model, so
+// the agent does not act on it.
+func sessionStart(e env, a host.Adapter, ev host.Event, set *rules.Set, cfg config.Config) (string, error) {
 	if ev.Source != "startup" && ev.Source != "resume" {
 		return "", nil
 	}
-	e.cwd = ev.Cwd
-	set, cfg, err := load(e)
+	p, err := project(e, set, cfg)
 	if err != nil {
 		return "", err
 	}
-	p, err := project(e, set)
-	if err != nil {
-		return "", err
+	var lines []string
+	for _, l := range []string{ignoredLine(cfg), a.Sync(p, cfg.RulesUpdate == config.RulesInstall)} {
+		if l != "" {
+			lines = append(lines, l)
+		}
 	}
-	msg := a.Sync(p, cfg.RulesUpdate == config.RulesInstall)
-	if msg == "" {
+	if len(lines) == 0 {
 		return "", nil
 	}
-	out, err := json.Marshal(map[string]string{"systemMessage": msg})
+	out, err := json.Marshal(map[string]string{"systemMessage": strings.Join(lines, " | ")})
 	return string(out), err
 }

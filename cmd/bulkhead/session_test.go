@@ -39,7 +39,7 @@ func startSession(t *testing.T, e env, root, host, source string) string {
 
 func globalConfig(t *testing.T, e env, text string) {
 	t.Helper()
-	p := config.GlobalPath(e.home)
+	p := config.UserPath(e.home)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func projectConfig(t *testing.T, root, text string) {
 func TestSessionStartInstallsMissingRules(t *testing.T) {
 	e, root := setup(t)
 	call(e, "install", "--host", "claude")
-	globalConfig(t, e, "[secrets]\nrules_update = \"install\"\n")
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\n")
 	projectConfig(t, root, "[secrets]\nreadonly = [\"policy.yml\"]\n")
 	msg := startSession(t, e, root, "claude", "startup")
 	if !strings.Contains(msg, ".claude/settings.json") || !strings.Contains(msg, "1 new rule") || !strings.Contains(msg, "commit") {
@@ -77,7 +77,7 @@ func TestSessionStartInstallsMissingRules(t *testing.T) {
 func TestSessionStartPutsPersonalRulesInTheLocalFile(t *testing.T) {
 	e, root := setup(t)
 	call(e, "install", "--host", "claude")
-	globalConfig(t, e, "[secrets]\nrules_update = \"install\"\nreadonly = [\"~/.config/tele/config.yml\"]\n")
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\nreadonly = [\"~/.config/tele/config.yml\"]\n")
 	msg := startSession(t, e, root, "claude", "startup")
 	if !strings.Contains(msg, "settings.local.json") || strings.Contains(msg, "commit") {
 		t.Errorf("the local file is not for committing: %q", msg)
@@ -98,7 +98,7 @@ func TestSessionStartMovesPersonalRulesOut(t *testing.T) {
 	if err := os.WriteFile(p, []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	globalConfig(t, e, "[secrets]\nrules_update = \"install\"\nreadonly = [\"~/.config/tele/config.yml\"]\n")
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\nreadonly = [\"~/.config/tele/config.yml\"]\n")
 	msg := startSession(t, e, root, "claude", "startup")
 	if !strings.Contains(msg, "moved") {
 		t.Errorf("got %q", msg)
@@ -127,8 +127,8 @@ func TestSessionStartReportsWithoutWriting(t *testing.T) {
 func TestSessionStartProjectModeWins(t *testing.T) {
 	e, root := setup(t)
 	call(e, "install", "--host", "claude")
-	globalConfig(t, e, "[secrets]\nrules_update = \"install\"\nreadonly = [\"~/.config/tele/config.yml\"]\n")
-	if err := os.WriteFile(filepath.Join(root, ".bulkhead.toml"), []byte("[secrets]\nrules_update = \"report\"\n"), 0o644); err != nil {
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\nreadonly = [\"~/.config/tele/config.yml\"]\n")
+	if err := os.WriteFile(filepath.Join(root, ".bulkhead.toml"), []byte("rules_update = \"report\"\n[secrets]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if msg := startSession(t, e, root, "claude", "startup"); !strings.Contains(msg, "run bulkhead install") {
@@ -139,7 +139,7 @@ func TestSessionStartProjectModeWins(t *testing.T) {
 func TestSessionStartKeepsTheLevel(t *testing.T) {
 	e, root := setup(t)
 	call(e, "install", "--host", "claude", "--strict")
-	globalConfig(t, e, "[secrets]\nrules_update = \"install\"\nreadonly = [\"~/.config/tele/config.yml\"]\n")
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\nreadonly = [\"~/.config/tele/config.yml\"]\n")
 	startSession(t, e, root, "claude", "startup")
 	s := read(t, filepath.Join(root, ".claude/settings.json"))
 	local := read(t, filepath.Join(root, ".claude/settings.local.json"))
@@ -150,7 +150,7 @@ func TestSessionStartKeepsTheLevel(t *testing.T) {
 
 func TestSessionStartSkipsWhatItShouldNotTouch(t *testing.T) {
 	e, root := setup(t)
-	globalConfig(t, e, "[secrets]\nrules_update = \"install\"\n")
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\n")
 	if msg := startSession(t, e, root, "claude", "startup"); msg != "" {
 		t.Errorf("a project without bulkhead stays as it is: %q", msg)
 	}
@@ -158,7 +158,7 @@ func TestSessionStartSkipsWhatItShouldNotTouch(t *testing.T) {
 		t.Error("nothing is installed into a project that did not ask for it")
 	}
 	call(e, "install", "--host", "claude")
-	globalConfig(t, e, "[secrets]\nrules_update = \"install\"\nreadonly = [\"~/.config/tele/config.yml\"]\n")
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\nreadonly = [\"~/.config/tele/config.yml\"]\n")
 	for _, source := range []string{"clear", "compact", "fork"} {
 		if msg := startSession(t, e, root, "claude", source); msg != "" {
 			t.Errorf("%s continues a checked session: %q", source, msg)
@@ -174,7 +174,7 @@ func TestSessionStartUpdatesOutdatedHooks(t *testing.T) {
 	if err := os.WriteFile(p, []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	globalConfig(t, e, "[secrets]\nrules_update = \"install\"\n")
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\n")
 	if msg := startSession(t, e, root, "claude", "startup"); !strings.Contains(msg, "hooks") {
 		t.Errorf("got %q", msg)
 	}
@@ -190,7 +190,7 @@ func TestSessionStartReportsBrokenSettings(t *testing.T) {
 	if err := os.WriteFile(p, []byte("{broken"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	globalConfig(t, e, "[secrets]\nrules_update = \"install\"\n")
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\n")
 	if msg := startSession(t, e, root, "claude", "startup"); !strings.Contains(msg, "not valid") {
 		t.Errorf("got %q", msg)
 	}
@@ -202,7 +202,7 @@ func TestSessionStartReportsBrokenSettings(t *testing.T) {
 func TestSessionStartCodexUpdatesTheProfileOnly(t *testing.T) {
 	e, root := setup(t)
 	call(e, "install", "--host", "codex")
-	globalConfig(t, e, "[secrets]\nrules_update = \"install\"\nreadonly = [\"mine.toml\"]\n")
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\nreadonly = [\"mine.toml\"]\n")
 	projectConfig(t, root, "[secrets]\nreadonly = [\"policy.toml\"]\n")
 	msg := startSession(t, e, root, "codex", "startup")
 	if strings.Contains(read(t, filepath.Join(root, ".codex/config.toml")), "mine.toml") {

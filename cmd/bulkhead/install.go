@@ -24,10 +24,6 @@ func installCmd(args []string, e env) (string, error) {
 	if err := fs.Parse(args); err != nil {
 		return "", err
 	}
-	a, err := adapterNamed(e, *name)
-	if err != nil {
-		return "", errors.New("install " + err.Error())
-	}
 	if *rulesUpdate != "" && *rulesUpdate != config.RulesInstall && *rulesUpdate != config.RulesReport {
 		return "", fmt.Errorf("--rules-update is %q, want %s or %s", *rulesUpdate, config.RulesInstall, config.RulesReport)
 	}
@@ -40,11 +36,18 @@ func installCmd(args []string, e env) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	p, err := project(e, set)
+	a, err := adapterNamed(e, cfg, *name)
+	if err != nil {
+		return "", errors.New("install " + err.Error())
+	}
+	p, err := project(e, set, cfg)
 	if err != nil {
 		return "", err
 	}
 	var report strings.Builder
+	if l := ignoredLine(cfg); l != "" {
+		report.WriteString(l + "\n")
+	}
 	if !*dryRun {
 		if err := chooseRulesUpdate(e, cfg, *rulesUpdate, &report); err != nil {
 			return "", err
@@ -74,7 +77,7 @@ bulkhead write them into the project settings at session start?
 func chooseRulesUpdate(e env, cfg config.Config, flagValue string, report *strings.Builder) error {
 	mode := flagValue
 	if mode == "" {
-		if cfg.GlobalRulesUpdateSet || !e.tty || e.in == nil || e.prompt == nil {
+		if cfg.UserRulesUpdateSet || !e.tty || e.in == nil || e.prompt == nil {
 			return nil
 		}
 		if _, err := io.WriteString(e.prompt, rulesUpdateQuestion); err != nil {

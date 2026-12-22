@@ -9,17 +9,17 @@ import (
 
 func TestRulesUpdateProjectWins(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	write(t, GlobalPath(home), "[secrets]\nrules_update = \"install\"\n")
+	write(t, UserPath(home), "rules_update = \"install\"\n")
 	cfg, err := Load(home, root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.RulesUpdate != RulesInstall || !cfg.GlobalRulesUpdateSet {
-		t.Errorf("global value: %+v", cfg)
+	if cfg.RulesUpdate != RulesInstall || !cfg.UserRulesUpdateSet {
+		t.Errorf("user value: %+v", cfg)
 	}
-	write(t, ProjectPath(root), "[secrets]\nrules_update = \"report\"\n")
-	if cfg, _ = Load(home, root); cfg.RulesUpdate != RulesReport {
-		t.Errorf("the project overrides the global value: %+v", cfg)
+	write(t, ProjectPath(root), "rules_update = \"report\"\n")
+	if cfg, _ = Load(home, root); cfg.RulesUpdate != RulesReport || len(cfg.Ignored) != 0 {
+		t.Errorf("the project chooses for itself, which weakens nothing: %+v", cfg)
 	}
 }
 
@@ -28,14 +28,14 @@ func TestRulesUpdateDefaultsToReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.RulesUpdate != RulesReport || cfg.GlobalRulesUpdateSet {
+	if cfg.RulesUpdate != RulesReport || cfg.UserRulesUpdateSet {
 		t.Errorf("got %+v", cfg)
 	}
 }
 
 func TestRulesUpdateRejectsUnknownValue(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	write(t, GlobalPath(home), "[secrets]\nrules_update = \"always\"\n")
+	write(t, UserPath(home), "rules_update = \"always\"\n")
 	if _, err := Load(home, root); err == nil || !strings.Contains(err.Error(), "rules_update") {
 		t.Errorf("an unknown value is an error naming the key: %v", err)
 	}
@@ -43,27 +43,23 @@ func TestRulesUpdateRejectsUnknownValue(t *testing.T) {
 
 func TestSaveRulesUpdateKeepsTheRestOfTheFile(t *testing.T) {
 	for name, tc := range map[string]struct{ before, want string }{
-		"no file": {"", "[secrets]\nrules_update = \"install\"\n"},
-		"no section": {
-			"# mine\n[commit_message]\noutput = \"command\"\n",
-			"# mine\n[commit_message]\noutput = \"command\"\n\n[secrets]\nrules_update = \"install\"\n",
+		"no file": {"", "rules_update = \"install\"\n"},
+		"sections only": {
+			"# mine\n[secrets]\nreadonly = [\"~/x\"]\n",
+			"rules_update = \"install\"\n# mine\n[secrets]\nreadonly = [\"~/x\"]\n",
 		},
-		"no trailing newline": {
-			"[commit_message]\noutput = \"command\"",
-			"[commit_message]\noutput = \"command\"\n\n[secrets]\nrules_update = \"install\"\n",
-		},
-		"section without the key": {
-			"[secrets]\nreadonly = [\"~/x\"]\n\n[commit_message]\noutput = \"text\"\n",
-			"[secrets]\nrules_update = \"install\"\nreadonly = [\"~/x\"]\n\n[commit_message]\noutput = \"text\"\n",
+		"section first": {
+			"[secrets]\nreadonly = [\"~/x\"]",
+			"rules_update = \"install\"\n\n[secrets]\nreadonly = [\"~/x\"]",
 		},
 		"key already there": {
-			"[commit_message]\nrules_update = \"keep\"\n[secrets]\n# note\nrules_update = \"report\" # old\nreadonly = []\n",
-			"[commit_message]\nrules_update = \"keep\"\n[secrets]\n# note\nrules_update = \"install\"\nreadonly = []\n",
+			"# note\nrules_update = \"report\" # old\n\n[secrets]\nreadonly = []\n",
+			"# note\nrules_update = \"install\"\n\n[secrets]\nreadonly = []\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
-			path := GlobalPath(home)
+			path := UserPath(home)
 			if tc.before != "" {
 				write(t, path, tc.before)
 			}

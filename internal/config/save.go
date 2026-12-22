@@ -9,13 +9,11 @@ import (
 	"strings"
 )
 
-const section = "[secrets]"
-
-// SaveRulesUpdate sets rules_update in the global config and returns the
-// file's path. It edits the text in place: other sections, comments and order
-// stay as they are, which a TOML encoder would not keep.
+// SaveRulesUpdate sets rules_update in the user config and returns the
+// file's path. It edits the text in place: sections, comments and order stay
+// as they are, which a TOML encoder would not keep.
 func SaveRulesUpdate(home, mode string) (string, error) {
-	path := GlobalPath(home)
+	path := UserPath(home)
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
@@ -24,48 +22,37 @@ func SaveRulesUpdate(home, mode string) (string, error) {
 	if info, err := os.Stat(path); err == nil {
 		perm = info.Mode().Perm()
 	}
-	line := "rules_update = " + strconv.Quote(mode)
-	out := withKey(string(data), line)
+	out := withTopKey(string(data), "rules_update", "rules_update = "+strconv.Quote(mode))
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", err
 	}
 	return path, os.WriteFile(path, []byte(out), perm)
 }
 
-// withKey puts line into the [secrets] section of text: in place of an
-// earlier rules_update, else right under the header, else in a new section at
-// the end.
-func withKey(text, line string) string {
+// withTopKey puts line at the top level of text, before any section: in
+// place of an earlier line for key, else at the start.
+func withTopKey(text, key, line string) string {
 	lines := strings.SplitAfter(text, "\n")
-	header := -1
 	for i, l := range lines {
-		if strings.TrimSpace(l) == section {
-			header = i
-			break
-		}
-	}
-	if header < 0 {
-		if text == "" {
-			return section + "\n" + line + "\n"
-		}
-		if !strings.HasSuffix(text, "\n") {
-			text += "\n"
-		}
-		return text + "\n" + section + "\n" + line + "\n"
-	}
-	for i := header + 1; i < len(lines); i++ {
-		trimmed := strings.TrimSpace(lines[i])
+		trimmed := strings.TrimSpace(l)
 		if strings.HasPrefix(trimmed, "[") {
 			break
 		}
-		if key, _, ok := strings.Cut(trimmed, "="); ok && strings.TrimSpace(key) == "rules_update" {
-			lines[i] = line + "\n"
+		if k, _, ok := strings.Cut(trimmed, "="); ok && strings.TrimSpace(k) == key {
+			end := ""
+			if strings.HasSuffix(l, "\n") {
+				end = "\n"
+			}
+			lines[i] = line + end
 			return strings.Join(lines, "")
 		}
 	}
-	if !strings.HasSuffix(lines[header], "\n") {
-		lines[header] += "\n"
+	if text == "" {
+		return line + "\n"
 	}
-	rest := append([]string{line + "\n"}, lines[header+1:]...)
-	return strings.Join(append(lines[:header+1], rest...), "")
+	sep := "\n"
+	if strings.HasPrefix(strings.TrimSpace(text), "[") {
+		sep = "\n\n"
+	}
+	return line + sep + text
 }

@@ -19,7 +19,7 @@ func (m *Module) Project() (core.Projection, error) {
 	}
 	var out core.Projection
 	for _, rule := range m.set.Protected() {
-		personal := rule.Source == config.GlobalSource
+		personal := rule.Source == config.UserSource
 		kind := rules.KindOf(rule.Pattern)
 		if kind == rules.Basename || kind == rules.Anchored {
 			if covered, overlaps := coverage(m.set, rule, files); overlaps {
@@ -38,7 +38,7 @@ func (m *Module) Project() (core.Projection, error) {
 		out.Paths = append(out.Paths, core.PathRule{
 			Pattern:  rule.Pattern,
 			Access:   core.ReadOnly,
-			Personal: rule.Source == config.GlobalSource,
+			Personal: rule.Source == config.UserSource,
 			Guard:    rule.Source == rules.GuardSource,
 		})
 	}
