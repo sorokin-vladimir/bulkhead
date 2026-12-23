@@ -34,7 +34,9 @@ func setup(t *testing.T) (env, string) {
 			t.Fatal(err)
 		}
 	}
-	return env{cwd: filepath.Join(root, "src"), home: home, codexHome: t.TempDir()}, root
+	// Claude Code gives its SessionStart hooks this file.
+	environ := []string{"CLAUDE_ENV_FILE=" + filepath.Join(t.TempDir(), "env.sh")}
+	return env{cwd: filepath.Join(root, "src"), home: home, codexHome: t.TempDir(), environ: environ}, root
 }
 
 func call(e env, args ...string) result {

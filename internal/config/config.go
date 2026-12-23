@@ -74,6 +74,9 @@ type Config struct {
 	// MaskDocs takes values to mask from protected documentation too. Either
 	// config may turn it on.
 	MaskDocs bool
+	// MaskFailed masks the output of failed commands too, at the price that
+	// the host takes them for successful. Only the user config decides.
+	MaskFailed bool
 
 	// CodexAsk is AskDeny or AskAllow.
 	CodexAsk string
@@ -96,6 +99,7 @@ type file struct {
 		Allow       []string `toml:"allow"`
 		Readonly    []string `toml:"readonly"`
 		MaskDocs    *bool    `toml:"mask_docs"`
+		MaskFailed  *bool    `toml:"mask_failed"`
 	} `toml:"secrets"`
 	Codex struct {
 		Ask string `toml:"ask"`
@@ -125,6 +129,7 @@ func Load(home, root string) (Config, error) {
 		RulesUpdate:    RulesReport,
 		SecretsEnabled: true,
 		UseDefaults:    true,
+		MaskFailed:     true,
 		CodexAsk:       AskDeny,
 		LogMaxAgeDays:  DefaultLogMaxAgeDays,
 		LogMaxSizeMB:   DefaultLogMaxSizeMB,
@@ -198,6 +203,16 @@ func (cfg *Config) apply(f file, user bool, md toml.MetaData) error {
 			cfg.MaskDocs = *s.MaskDocs
 		default:
 			ignore("secrets.mask_docs", reasonWeakens)
+		}
+	}
+	if s.MaskFailed != nil {
+		switch {
+		case user:
+			cfg.MaskFailed = *s.MaskFailed
+		case !*s.MaskFailed:
+			ignore("secrets.mask_failed", reasonWeakens)
+		default:
+			ignore("secrets.mask_failed", reasonPersonal)
 		}
 	}
 	for _, p := range s.Protect {

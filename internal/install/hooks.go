@@ -27,12 +27,15 @@ var (
 	codexCommand  = hookCommand("codex")
 )
 
-// SessionStart sources on which bulkhead brings the host rules up to
-// date; clear, compact and fork continue a session whose rules were checked.
+// SessionStart sources bulkhead needs. In Claude Code all of them: each may
+// be a new session, whose shell has to be set up again. The rules are brought
+// up to date only on startup and resume.
 const (
-	claudeStartMatcher = "startup|resume"
+	claudeStartMatcher = "startup|resume|clear|compact|fork"
 	codexStartMatcher  = "^(startup|resume)$"
 )
+
+var startMatchers = map[string]string{"claude": claudeStartMatcher, "codex": codexStartMatcher}
 
 // addClaudeHooks puts the PreToolUse, PostToolUse and SessionStart hooks into
 // settings. A failing SessionStart hook must not block the session.
@@ -169,8 +172,8 @@ func HasLegacyHooks(data []byte) bool {
 }
 
 // HooksCurrent reports whether a settings or hooks file has the SessionStart
-// hook and every bulkhead hook in it runs the command this version
-// installs for host ("claude", "codex").
+// hook on the sources this version needs, and every bulkhead hook in it runs
+// the command this version installs for host ("claude", "codex").
 func HooksCurrent(data []byte, host string) bool {
 	if !hasOurGroup(data, "SessionStart") {
 		return false
@@ -191,6 +194,9 @@ func HooksCurrent(data []byte, host string) bool {
 		for _, g := range list {
 			if !isOurs(g) {
 				continue
+			}
+			if matcher, _ := g.(*ojson.Object).Get("matcher"); event == "SessionStart" && matcher != startMatchers[host] {
+				return false
 			}
 			handlers, _ := g.(*ojson.Object).Get("hooks")
 			list, _ := handlers.([]any)

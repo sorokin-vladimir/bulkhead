@@ -35,6 +35,9 @@ type Adapter interface {
 	// session starts, when write is true, or tells what to run. It returns
 	// one line for the person, or nothing.
 	Sync(p Project, write bool) string
+	// Begin sets up a session of the host. With maskFailed it makes sure the
+	// output of failed commands gets masked too, where the host needs that.
+	Begin(environ []string, maskFailed bool) error
 	// Check is what doctor reports about this host.
 	Check(p Project) []Finding
 	// Hooks tells whether the project has this host's hooks.

@@ -55,6 +55,9 @@ func (Adapter) Title() string { return "Codex" }
 // Committed implements host.Adapter.
 func (Adapter) Committed() []string { return []string{ConfigRel} }
 
+// Begin implements host.Adapter. Codex needs nothing set up that is known.
+func (Adapter) Begin([]string, bool) error { return nil }
+
 func (a Adapter) userConfig() []byte {
 	data, _ := os.ReadFile(filepath.Join(a.home, "config.toml"))
 	return data

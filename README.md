@@ -226,6 +226,7 @@ allow = ["deploy/schema.json"]   # open a file a rule would protect
 # use_defaults = false           # drop the built-in list
 # enabled = false                # turn the module off; self-protection stays
 # mask_docs = true               # see "Documentation next to secrets"
+# mask_failed = false            # see "Failed commands in Claude Code"
 
 [codex]
 ask = "deny"                 # Codex hooks cannot ask: deny (default) or allow
@@ -261,6 +262,22 @@ A document such as `secrets/README.md` is protected like any file in `secrets/`,
 
 If you keep real passwords in such notes, set `mask_docs = true` under `[secrets]`. Either config may turn it on, and the project's cannot turn yours off. A document that `protect` names by its exact path is always searched for values.
 
+### Failed commands in Claude Code
+
+Claude Code does not let a hook replace the output of a failed command, so a failing test that prints a secret would show it. bulkhead therefore makes such a command end as a successful one, with its real result as the last line:
+
+```
+[bulkhead: the command failed with exit code 1]
+```
+
+The command itself and your permission rules for it stay as they are. The price:
+
+- Claude Code shows the call as successful;
+- your own `PostToolUseFailure` hooks do not run for Bash;
+- a background command that fails is reported as finished with code 0, and the real code is in its output.
+
+If that gets in your way, set `mask_failed = false` under `[secrets]` in your user config: the output of failed commands then reaches the agent unmasked. It takes effect from the next session.
+
 ## In VS Code
 
 The Claude Code extension reads the same `.claude/settings.json` as the CLI, so the rules, the hooks and the skill work there too. Two things differ:
@@ -280,6 +297,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 - **Values that look like ordinary words are not masked.** A value from a protected file is masked when it has two kinds of characters (letters and digits, say) or 16 characters at least, and only as a word of its own. So `password` or `development` in a `.env` does not garble every text that uses the word; reading the file stays denied. Such a value is a weak secret anyway.
 - **In a file of an unknown format masking guesses.** A password without digits, or shorter than 12 characters, is missed there unless it is the only word in the file or stands in a `KEY=value` line. An ordinary name with digits may get masked: if nothing in the file is secret, open it with `bulkhead unprotect <path>`.
 - **A very wide pattern outside the project is not masked.** Masking looks at 2000 files and folders at most for each `~/` or absolute pattern, since it runs on every call. What `~/**/*.vault` covers beyond that stays banned from reading, but its values are not looked for in output. Name the folder instead: `~/vault/**`.
+- **Some failures in Claude Code are not masked.** The output of a failed command stays as it is when the command replaces or kills its own shell (`exec`, `kill $$`), sets an `EXIT` trap of its own, or runs on Windows. The error of a failed MCP tool cannot be masked either. For failed commands in Codex this is not checked yet.
 - **MCP tools are not checked before they run.** The hooks judge the hosts' own tools. A secret an MCP server reads, such as a filesystem server reading `.env`, is masked in its output like any other, but nothing refuses the read.
 - **Windows** is not checked live yet. Claude Code has no sandbox there, so hooks and masking do the work.
 
