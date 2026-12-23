@@ -120,7 +120,7 @@ func TestGcloudTokensAreDenied(t *testing.T) {
 		`gcloud --project p auth print-access-token`,
 		`gcloud auth print-identity-token --audiences=x`,
 		`gcloud auth application-default print-access-token`,
-		`curl -H "Authorization: Bearer $(gcloud auth print-access-token)" https://example.com`,
+		`echo "Bearer $(gcloud auth print-access-token)"`,
 	)
 	assertPasses(t,
 		`gcloud auth list`,

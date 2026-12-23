@@ -31,6 +31,8 @@ type Context struct {
 	dirs []string
 	// vars is set while a command line is judged.
 	vars *variables
+	// sent is set for a secret manager whose output only curl sees.
+	sent bool
 }
 
 // Decision is the module's own verdict on one tool call; Module turns it
@@ -59,6 +61,7 @@ func (c Context) command(cmd string, depth int) Decision {
 		return c.words(strings.Fields(cmd))
 	}
 	var d Decision
+	var sent []*syntax.CmdSubst
 	syntax.Walk(file, func(n syntax.Node) bool {
 		if d.Deny {
 			return false
@@ -95,6 +98,14 @@ func (c Context) command(cmd string, depth int) Decision {
 			}
 			d = c.call(x, depth)
 			c.dirs = c.moved(x)
+			sent = append(sent, c.sentByCurl(x)...)
+		case *syntax.CmdSubst:
+			if slices.Contains(sent, x) {
+				inner := c
+				inner.sent = true
+				d = inner.call(x.Stmts[0].Cmd.(*syntax.CallExpr), depth)
+				return false
+			}
 		case *syntax.DeclClause:
 			for _, a := range x.Args {
 				c.assign(a)
@@ -197,6 +208,7 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 	}
 	name := commandOf(args)
 	rest := args[1:]
+	c.notesTrace(name, rest)
 	if d, done := c.inside(name, args, vars, depth); done {
 		return d
 	}
@@ -232,7 +244,7 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 		}
 	}
 
-	if d := secretManager(name, rest); d.Deny {
+	if d := secretManager(name, rest); d.Deny && !c.sent {
 		return d
 	}
 	if d := c.writes(name, rest); d.Deny {

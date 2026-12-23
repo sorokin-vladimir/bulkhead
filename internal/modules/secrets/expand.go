@@ -32,6 +32,8 @@ type variables struct {
 	// matched keeps what the rules said about a path: the same few come up
 	// again and again on a line, and each look resolves links on the disk.
 	matched map[string]match
+	// traced is set once a shell on the line prints the commands it runs.
+	traced bool
 }
 
 type match struct {

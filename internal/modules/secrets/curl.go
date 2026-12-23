@@ -1,0 +1,175 @@
+package secrets
+
+import (
+	"slices"
+	"strings"
+
+	"mvdan.cc/sh/v3/syntax"
+)
+
+// curl sends a header or a password without showing it, so a secret manager
+// may stand in a substitution there: the agent gets the reply, not the
+// secret. The same holds for no other place and no other command.
+
+// curlSends are the options whose value curl sends and never prints, each
+// with what the value must have before the secret. Without it curl may take
+// the secret for a file name or a user name and quote it in a message.
+var curlSends = map[string]func(lead string) bool{
+	"-H": isText, "--header": isText,
+	"-d": isText, "--data": isText, "--data-raw": isText, "--data-binary": isText, "--json": isText,
+	"-u": hasUser, "--user": hasUser,
+	"--oauth2-bearer": func(string) bool { return true },
+}
+
+func isText(lead string) bool { return lead != "" && lead[0] != '@' }
+
+func hasUser(lead string) bool { return strings.Contains(lead, ":") }
+
+// curlShows are the options that print or save what curl sends, or may bring
+// such an option from a file.
+var curlShows = []string{"--verbose", "--trace", "--trace-ascii", "--libcurl", "--config"}
+
+// curlValued are the short options that take a value: the rest of their word
+// or the next one.
+const curlValued = "AbcCdDeEFhHKmoPQrtTuUwxXyYz"
+
+// sentByCurl lists the substitutions of a call that hold a secret manager
+// whose output only curl sees.
+func (c Context) sentByCurl(x *syntax.CallExpr) []*syntax.CmdSubst {
+	if c.vars.traced || len(x.Args) == 0 {
+		return nil
+	}
+	if name, ok := literal(x.Args[0]); !ok || commandName(name) != "curl" {
+		return nil
+	}
+	var out []*syntax.CmdSubst
+	for i, w := range x.Args[1:] {
+		option, _ := literal(x.Args[i])
+		accepts, ok := curlSends[lastOption(option)]
+		if !ok {
+			continue
+		}
+		if lead, s := substitution(w); s != nil && accepts(lead) && c.onlyManager(s) {
+			out = append(out, s)
+		}
+	}
+	if len(out) == 0 || c.curlMayShow(x) {
+		return nil
+	}
+	return out
+}
+
+// lastOption is the option of curl that takes the next word: -H for -sH.
+func lastOption(word string) string {
+	if len(word) < 2 || word[0] != '-' || word[1] == '-' {
+		return word
+	}
+	if i := strings.IndexAny(word[1:], curlValued); i != len(word)-2 {
+		return ""
+	}
+	return "-" + word[len(word)-1:]
+}
+
+// curlMayShow reports whether an option prints what curl sends, or one that
+// cannot be told from the text might.
+func (c Context) curlMayShow(x *syntax.CallExpr) bool {
+	for _, w := range x.Args[1:] {
+		if _, bare := w.Parts[0].(*syntax.ParamExp); bare && len(w.Parts) == 1 {
+			if slices.ContainsFunc(c.expand(w), func(v string) bool { return strings.Contains(v, unknown) }) {
+				return true
+			}
+		}
+	}
+	for _, args := range c.readings(x.Args) {
+		for _, a := range args[1:] {
+			if long, ok := strings.CutPrefix(a.text, "--"); ok && long != "" {
+				// curl takes a long option by its first letters too.
+				if strings.HasPrefix(long, "trace") || slices.ContainsFunc(curlShows, func(o string) bool { return strings.HasPrefix(o, a.text) }) {
+					return true
+				}
+				continue
+			}
+			if strings.HasPrefix(a.text, "-") {
+				group := a.text[1:]
+				if i := strings.IndexAny(group, curlValued); i >= 0 {
+					group = group[:i+1]
+				}
+				if strings.ContainsAny(group, "vK") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// substitution is the first command substitution of a word and the known text
+// before it. Outside double quotes it does not count: there the shell splits
+// a value into several arguments.
+func substitution(w *syntax.Word) (lead string, s *syntax.CmdSubst) {
+	for _, part := range w.Parts {
+		switch p := part.(type) {
+		case *syntax.Lit:
+			lead += p.Value
+		case *syntax.SglQuoted:
+			lead += p.Value
+		case *syntax.DblQuoted:
+			for _, inner := range p.Parts {
+				switch q := inner.(type) {
+				case *syntax.Lit:
+					lead += q.Value
+				case *syntax.CmdSubst:
+					return lead, q
+				}
+			}
+		case *syntax.CmdSubst:
+			return "", nil
+		}
+	}
+	return "", nil
+}
+
+// onlyManager reports whether a substitution runs a secret manager and
+// nothing else. Its messages may be thrown away.
+func (c Context) onlyManager(s *syntax.CmdSubst) bool {
+	if len(s.Stmts) != 1 {
+		return false
+	}
+	stmt := s.Stmts[0]
+	for _, r := range stmt.Redirs {
+		file, _ := literal(r.Word)
+		if r.N == nil || r.N.Value != "2" || r.Op != syntax.RdrOut || file != "/dev/null" {
+			return false
+		}
+	}
+	call, ok := stmt.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Assigns) > 0 || len(call.Args) == 0 {
+		return false
+	}
+	nested := false
+	for _, w := range call.Args {
+		syntax.Walk(w, func(n syntax.Node) bool {
+			switch n.(type) {
+			case *syntax.CmdSubst, *syntax.ProcSubst:
+				nested = true
+			}
+			return !nested
+		})
+	}
+	return !nested && !slices.ContainsFunc(c.readings(call.Args), func(args []arg) bool {
+		return !secretManager(commandOf(args), args[1:]).Deny
+	})
+}
+
+// notesTrace remembers that the shell prints each command with its
+// substitutions done: then curl's silence does not help.
+func (c Context) notesTrace(name string, rest []arg) {
+	if c.vars == nil || name != "set" && !shells[name] {
+		return
+	}
+	for _, a := range rest {
+		if shortFlag(a.text, 'x') || a.text == "xtrace" {
+			c.vars.traced = true
+		}
+	}
+}
