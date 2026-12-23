@@ -174,13 +174,18 @@ var (
 )
 
 // secretManagers are commands that print a stored secret; each entry is the
-// command name and the first words that select the printing subcommand.
+// command name and the first words that select the printing subcommand. An
+// option at the end must be there too, in any place.
 var secretManagers = [][]string{
 	{"op", "read"}, {"op", "item", "get"},
 	{"gh", "auth", "token"},
-	{"kubectl", "get", "secret"}, {"kubectl", "get", "secrets"},
 	{"aws", "secretsmanager", "get-secret-value"},
+	{"aws", "ssm", "get-parameter", "--with-decryption"},
+	{"aws", "ssm", "get-parameters", "--with-decryption"},
+	{"aws", "ssm", "get-parameters-by-path", "--with-decryption"},
 	{"gcloud", "secrets", "versions", "access"},
+	{"gcloud", "auth", "print-access-token"}, {"gcloud", "auth", "print-identity-token"},
+	{"gcloud", "auth", "application-default", "print-access-token"},
 	{"vault", "kv", "get"}, {"vault", "read"},
 	{"doppler", "secrets"}, {"pass", "show"}, {"heroku", "config"},
 	{"bw", "get"}, {"lpass", "show"},
@@ -227,7 +232,7 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 		}
 	}
 
-	if d := secretManager(args); d.Deny {
+	if d := secretManager(name, rest); d.Deny {
 		return d
 	}
 	if d := c.writes(name, rest); d.Deny {
@@ -281,26 +286,101 @@ func (c Context) code(src string) Decision {
 	return Decision{}
 }
 
-func secretManager(args []arg) Decision {
-	var words []string
-	for _, a := range args {
-		if a.lit && !strings.HasPrefix(a.text, "-") {
-			words = append(words, a.text)
-		}
-	}
+func secretManager(name string, rest []arg) Decision {
 	for _, entry := range secretManagers {
-		if len(words) >= len(entry) && slices.Equal(words[:len(entry)], entry) {
+		words := entry[1:]
+		if option := words[len(words)-1]; strings.HasPrefix(option, "-") {
+			if !slices.ContainsFunc(rest, func(a arg) bool { return a.text == option }) {
+				continue
+			}
+			words = words[:len(words)-1]
+		}
+		if name == entry[0] && selects(rest, words) {
 			return deny(strings.Join(entry, " ") + " prints a stored secret")
 		}
 	}
-	if len(words) >= 2 && words[0] == "security" && strings.HasPrefix(words[1], "find-") && strings.HasSuffix(words[1], "-password") {
-		for _, a := range args {
-			if a.text == "-w" || a.text == "-g" {
-				return deny("security " + words[1] + " " + a.text + " prints a Keychain password")
+	if name == "kubectl" && kubectlSecret(rest) {
+		return deny("kubectl get secret prints a stored secret")
+	}
+	if name == "security" {
+		words := slices.DeleteFunc(slices.Clone(rest), func(a arg) bool { return !a.lit || strings.HasPrefix(a.text, "-") })
+		if len(words) > 0 && strings.HasPrefix(words[0].text, "find-") && strings.HasSuffix(words[0].text, "-password") {
+			for _, a := range rest {
+				if a.text == "-w" || a.text == "-g" {
+					return deny("security " + words[0].text + " " + a.text + " prints a Keychain password")
+				}
 			}
 		}
 	}
 	return Decision{}
+}
+
+// kubectlValued are options of kubectl that always take the next word, which
+// may well be "secret". An option missing here is only judged more strictly.
+var kubectlValued = map[string]bool{
+	"-n": true, "--namespace": true, "--context": true, "--cluster": true, "--user": true,
+	"-l": true, "--selector": true, "-L": true, "--label-columns": true,
+}
+
+// rawSecrets matches the API path of secrets, not a namespace of that name.
+var rawSecrets = regexp.MustCompile(`^/*api/v1/(?:watch/)?(?:namespaces/[^/]*/)?secrets(?:[/?]|$)`)
+
+// kubectlSecret tells whether kubectl gets a secret. The first word after get
+// is a list of resource types, unless the words are type/name: then any of
+// them may be a secret.
+func kubectlSecret(args []arg) bool {
+	var rest []arg
+	for i := 0; i < len(args); i++ {
+		if kubectlValued[args[i].text] {
+			i++
+			continue
+		}
+		rest = append(rest, args[i])
+	}
+	if !selects(rest, []string{"get"}) {
+		return false
+	}
+	raw := slices.ContainsFunc(rest, func(a arg) bool { return strings.HasPrefix(a.text+a.partial, "--raw") })
+	for _, a := range rest {
+		if raw && rawSecrets.MatchString(strings.TrimPrefix(a.text+a.partial, "--raw=")) {
+			return true
+		}
+		types, _, named := strings.Cut(a.text+a.partial, "/")
+		for kind := range strings.SplitSeq(types, ",") {
+			// A type may carry its version and group: secrets.v1.
+			kind, _, _ = strings.Cut(strings.ToLower(kind), ".")
+			if (kind == "secret" || kind == "secrets") && (named || selects(rest, []string{"get", a.text})) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// selects tells whether args pick the subcommand made of words. Which options
+// take a value is not known, so a word right after one may be its value or the
+// next word of the subcommand: both are tried. An argument that cannot be told
+// from the text is passed over.
+func selects(args []arg, words []string) bool {
+	if len(words) == 0 {
+		return true
+	}
+	afterOption := false
+	for i, a := range args {
+		switch {
+		case !a.lit:
+			afterOption = false
+		case strings.HasPrefix(a.text, "-"):
+			afterOption = !strings.Contains(a.text, "=")
+		case a.text == words[0] && selects(args[i+1:], words[1:]):
+			return true
+		case !afterOption:
+			return false
+		default:
+			afterOption = false
+		}
+	}
+	return false
 }
 
 // candidates are the paths an argument may name: itself, the value of a
