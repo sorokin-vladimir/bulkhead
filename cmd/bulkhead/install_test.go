@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -189,10 +190,109 @@ func TestInstallWritesEachBraceAlternative(t *testing.T) {
 	}
 }
 
-func TestInstallNeedsAKnownHost(t *testing.T) {
+// withHosts leaves only the named hosts on the person's computer.
+func withHosts(t *testing.T, e env, names ...string) env {
+	t.Helper()
+	e.codexHome = filepath.Join(e.home, ".codex")
+	for _, name := range names {
+		if err := os.MkdirAll(filepath.Join(e.home, "."+name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return e
+}
+
+func TestInstallWithoutHostSetsUpTheHostsInUse(t *testing.T) {
+	const claudeFile, codexFile = ".claude/settings.json", ".codex/hooks.json"
+	for _, tc := range []struct {
+		hosts      []string
+		args       []string
+		want, says []string
+	}{
+		{[]string{"claude", "codex"}, nil, []string{claudeFile, codexFile}, []string{"installed for Claude Code and Codex\n"}},
+		{[]string{"claude"}, nil, []string{claudeFile}, []string{"installed for Claude Code\n", "skipped Codex", "bulkhead install --host codex"}},
+		{[]string{"codex"}, nil, []string{codexFile}, []string{"installed for Codex\n", "skipped Claude Code", "bulkhead install --host claude"}},
+		// The flag names the host, found or not, and nothing was skipped then.
+		{[]string{"claude"}, []string{"--host", "codex"}, []string{codexFile}, []string{"installed for Codex\n"}},
+		{[]string{"claude", "codex"}, []string{"--dry-run"}, nil, []string{"would install for Claude Code and Codex\n"}},
+	} {
+		e, root := setup(t)
+		e = withHosts(t, e, tc.hosts...)
+		r := call(e, append([]string{"install"}, tc.args...)...)
+		if r.code != 0 {
+			t.Errorf("%v %v: got %+v", tc.hosts, tc.args, r)
+		}
+		for _, file := range []string{claudeFile, codexFile} {
+			_, err := os.Stat(filepath.Join(root, file))
+			if want := slices.Contains(tc.want, file); (err == nil) != want {
+				t.Errorf("%v %v: %s written = %v, want %v", tc.hosts, tc.args, file, err == nil, want)
+			}
+		}
+		for _, s := range tc.says {
+			if !strings.Contains(r.stdout, s) {
+				t.Errorf("%v %v: does not say %q: %s", tc.hosts, tc.args, s, r.stdout)
+			}
+		}
+		if len(tc.args) > 0 && strings.Contains(r.stdout, "skipped") {
+			t.Errorf("%v %v: nothing is skipped: %s", tc.hosts, tc.args, r.stdout)
+		}
+	}
+}
+
+// A host the project is set up for counts, also on a computer without it.
+func TestInstallWithoutHostKeepsTheProjectsHosts(t *testing.T) {
 	e, _ := setup(t)
-	if r := call(e, "install"); r.code != 2 {
+	e = withHosts(t, e, "claude")
+	call(e, "install", "--host", "codex")
+	if r := call(e, "install"); r.code != 0 || !strings.Contains(r.stdout, "installed for Claude Code and Codex\n") {
 		t.Errorf("got %+v", r)
+	}
+}
+
+// The outcome does not depend on the order of the hosts.
+func TestInstallGoesOnWhenOneHostFails(t *testing.T) {
+	for _, tc := range []struct{ file, broken, failed, done, written string }{
+		{".claude/settings.json", `{"broken": `, "Claude Code", "Codex", ".codex/hooks.json"},
+		{".codex/config.toml", "sandbox_mode = \"workspace-write\"\n", "Codex", "Claude Code", ".claude/settings.json"},
+	} {
+		e, root := setup(t)
+		e = withHosts(t, e, "claude", "codex")
+		writeFile(t, root, tc.file, tc.broken)
+		r := call(e, "install")
+		if r.code != 2 || !strings.Contains(r.stdout, "installed for "+tc.done+"\n") || !strings.Contains(r.stdout, "not installed for "+tc.failed+": "+tc.file) {
+			t.Errorf("%s: names what went in, what did not and why: %+v", tc.failed, r)
+		}
+		if _, err := os.Stat(filepath.Join(root, tc.written)); err != nil {
+			t.Errorf("%s fails, %s is still set up: %v", tc.failed, tc.done, err)
+		}
+		if read(t, filepath.Join(root, tc.file)) != tc.broken {
+			t.Errorf("%s stays as it was", tc.file)
+		}
+	}
+}
+
+func TestArgumentsWithNoMeaningAreRefused(t *testing.T) {
+	e, _ := setup(t)
+	for want, args := range map[string][]string{
+		`"codex"`:        {"install", "--host", "claude", "codex"},
+		`"claude"`:       {"install", "claude"},
+		"without --host": {"install", "--host", "claude", "--host", "codex"},
+		`"extra"`:        {"doctor", "extra"},
+	} {
+		if r := call(e, args...); r.code != 2 || !strings.Contains(r.stderr, want) {
+			t.Errorf("%v: want %s, got %+v", args, want, r)
+		}
+	}
+}
+
+func TestInstallNeedsAKnownHost(t *testing.T) {
+	e, root := setup(t)
+	e = withHosts(t, e)
+	if r := call(e, "install"); r.code != 2 || !strings.Contains(r.stderr, "--host claude or --host codex") {
+		t.Errorf("no host found: got %+v", r)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".claude")); err == nil {
+		t.Error("no host found, so nothing is written")
 	}
 	if r := call(e, "install", "--host", "vim"); r.code != 2 {
 		t.Errorf("got %+v", r)

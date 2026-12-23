@@ -32,6 +32,9 @@ func New() Adapter { return Adapter{host.Claude} }
 // Title implements host.Adapter.
 func (Adapter) Title() string { return "Claude Code" }
 
+// InUse implements host.Adapter.
+func (Adapter) InUse(home string) bool { return host.Exists(home, ".claude") }
+
 // Committed implements host.Adapter.
 func (Adapter) Committed() []string { return []string{SettingsRel, LedgerRel} }
 

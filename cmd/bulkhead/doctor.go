@@ -10,7 +10,10 @@ import (
 
 // doctorCmd runs every check and reports one line per finding. It exits 1
 // when a check fails, so it can gate CI.
-func doctorCmd(e env) (string, int, error) {
+func doctorCmd(args []string, e env) (string, int, error) {
+	if err := noArguments("doctor", args); err != nil {
+		return "", 0, err
+	}
 	set, cfg, err := load(e)
 	if err != nil {
 		return "", 0, err

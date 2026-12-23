@@ -118,14 +118,15 @@ gh attestation verify <file> --repo sorokin-vladimir/bulkhead \
 
 ## Set up a project
 
-Run in the project root, once per host:
+Run in the project root:
 
 ```sh
-bulkhead install --host claude
-bulkhead install --host codex
+bulkhead install
 ```
 
-It writes `.claude/settings.json`, or `.codex/config.toml` and `.codex/hooks.json`, and keeps your own entries in them. Next to the Claude Code settings it keeps `.claude/bulkhead.json`, the list of entries it added itself: when your config stops yielding a rule, `install` removes it, and only it, so a rule you wrote by hand stays. Commit these files: the whole team gets the protection, and so does every worktree. `--dry-run` shows what would be written.
+It sets up every host you use, which it knows by `~/.claude` and `~/.codex` (or `$CODEX_HOME`), and every host the project already has hooks for. At the end it says which hosts were set up and which were skipped. `--host claude` or `--host codex` sets up that one only, found or not.
+
+It writes `.claude/settings.json` for Claude Code, `.codex/config.toml` and `.codex/hooks.json` for Codex, and keeps your own entries in them. Next to the Claude Code settings it keeps `.claude/bulkhead.json`, the list of entries it added itself: when your config stops yielding a rule, `install` removes it, and only it, so a rule you wrote by hand stays. Commit these files: the whole team gets the protection, and so does every worktree. `--dry-run` shows what would be written.
 
 Codex needs two steps from you:
 

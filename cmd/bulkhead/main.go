@@ -103,9 +103,9 @@ func runWithInput(args []string, e env, stdin io.Reader, stdout, stderr io.Write
 	case "unprotect":
 		out, code, err = unprotectCmd(args[1:], e)
 	case "install":
-		out, err = installCmd(args[1:], e)
+		out, code, err = installCmd(args[1:], e)
 	case "doctor":
-		out, code, err = doctorCmd(e)
+		out, code, err = doctorCmd(args[1:], e)
 	case "hook":
 		out, err = hookCmd(args[1:], e, stdin)
 	case "version", "--version", "-v":

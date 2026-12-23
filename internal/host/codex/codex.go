@@ -52,6 +52,9 @@ func (a Adapter) WithAskFallback(v core.Verdict) Adapter {
 // Title implements host.Adapter.
 func (Adapter) Title() string { return "Codex" }
 
+// InUse implements host.Adapter. CODEX_HOME may lie outside home.
+func (a Adapter) InUse(string) bool { return host.Exists(a.home, "") }
+
 // Committed implements host.Adapter.
 func (Adapter) Committed() []string { return []string{ConfigRel} }
 

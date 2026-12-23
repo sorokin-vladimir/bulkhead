@@ -48,8 +48,15 @@ func TestRulesOfSecretGuardAreNamedWhenBulkheadConfigCameFirst(t *testing.T) {
 }
 
 func TestInstallChecksTheHostBeforeItWrites(t *testing.T) {
-	for _, args := range [][]string{{"install"}, {"install", "--host", "nope"}} {
+	for _, args := range [][]string{
+		{"install"}, // no host on this computer
+		{"install", "--host", "nope"},
+		{"install", "claude"},
+		{"install", "--host", "claude", "codex"},
+		{"install", "--host", "claude", "--host", "codex"},
+	} {
 		e, root := legacyProject(t)
+		e = withHosts(t, e)
 		if r := call(e, args...); r.code != 2 {
 			t.Errorf("%v: got %+v", args, r)
 		}

@@ -26,14 +26,20 @@ const (
 var commands = []command{
 	{
 		name: "install", group: groupProject,
-		synopsis: "install --host claude|codex [--strict] [--dry-run] [--rules-update install|report]",
-		summary:  "write the host's own rules and hooks into this project",
-		details: `Writes the host's own rules and bulkhead's hooks into the project:
+		synopsis: "install [--host claude|codex] [--strict] [--dry-run] [--rules-update install|report]",
+		summary:  "write the hosts' own rules and hooks into this project",
+		details: `Writes the hosts' own rules and bulkhead's hooks into the project:
 .claude/settings.json (and .claude/settings.local.json for rules from your
-user config), or .codex/config.toml and .codex/hooks.json. Your own entries
-stay. Next to the Claude Code settings it keeps .claude/bulkhead.json, the
-entries it added, so a rule the config no longer yields is removed.
+user config) for Claude Code, .codex/config.toml and .codex/hooks.json for
+Codex. Your own entries stay. Next to the Claude Code settings it keeps
+.claude/bulkhead.json, the entries it added, so a rule the config no longer
+yields is removed.
 
+Without --host it sets up every host you use, which it knows by ~/.claude and
+~/.codex (or $CODEX_HOME), and every host the project already has hooks for.
+When one of them fails, the others are set up anyway and the exit code is 2.
+
+  --host          set up this host only, found on this computer or not
   --strict        also turn the host's sandbox on; changes how the agent works
   --dry-run       show what would be written, write nothing
   --rules-update  install: a session start writes missing rules and removes
@@ -41,7 +47,7 @@ entries it added, so a rule the config no longer yields is removed.
                   terminal and saved in your user config
 
 Examples:
-  bulkhead install --host claude
+  bulkhead install
   bulkhead install --host codex --strict`,
 	},
 	{

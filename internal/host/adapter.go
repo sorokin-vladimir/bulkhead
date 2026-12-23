@@ -28,6 +28,10 @@ type Adapter interface {
 	Protocol
 	// Title is the host's name for people.
 	Title() string
+	// InUse tells whether the person with this home directory runs the host,
+	// going by the folder it keeps there. The program itself may be out of
+	// sight: an editor extension brings its own.
+	InUse(home string) bool
 	// Install writes the projection into the project's host files and
 	// reports what it did.
 	Install(p Project, o Options) (string, error)
