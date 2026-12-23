@@ -128,7 +128,7 @@ func TestInstallReportsSkippedHomePatternsForCodex(t *testing.T) {
 // Codex refuses the whole config over one read entry with a glob.
 func TestInstallCodexLeavesReadonlyGlobsToTheHook(t *testing.T) {
 	e, root := setup(t)
-	projectConfig(t, root, "[secrets]\nreadonly = [\"policy.toml\", \"*.lock\", \"deploy/*.json\", \"ci/{a,b}.yml\", \"infra/**\"]\n")
+	projectConfig(t, root, "[secrets]\nreadonly = [\"policy.toml\", \"*.lock\", \"deploy/*.json\", \"ci/{a,b}*.yml\", \"infra/**\"]\n")
 	r := call(e, "install", "--host", "codex")
 	if r.code != 0 {
 		t.Fatalf("got %+v", r)
@@ -153,7 +153,7 @@ func TestInstallCodexLeavesReadonlyGlobsToTheHook(t *testing.T) {
 		}
 	}
 	doctor := call(e, "doctor").stdout
-	for _, glob := range []string{"**/policy.toml", "**/*.lock", "deploy/*.json", "ci/{a,b}.yml"} {
+	for _, glob := range []string{"**/policy.toml", "**/*.lock", "deploy/*.json", "ci/a*.yml", "ci/b*.yml"} {
 		if !strings.Contains(r.stdout, glob) {
 			t.Errorf("install names %s, which only the hook holds: %q", glob, r.stdout)
 		}
@@ -163,6 +163,29 @@ func TestInstallCodexLeavesReadonlyGlobsToTheHook(t *testing.T) {
 	}
 	if strings.Contains(r.stdout, "**/.bulkhead.toml") {
 		t.Errorf("self-protection is not reported as left out: %q", r.stdout)
+	}
+}
+
+// Both hosts take braces for a part of the name, so a rule with them would
+// cover no file.
+func TestInstallWritesEachBraceAlternative(t *testing.T) {
+	e, root := setup(t)
+	projectConfig(t, root, "[secrets]\nprotect = [\"config/{a,b}.yml\"]\nreadonly = [\"ci/{c,d}.yml\"]\n")
+	call(e, "install", "--host", "claude")
+	call(e, "install", "--host", "codex")
+	for file, wants := range map[string][]string{
+		".claude/settings.json": {`"Read(/config/a.yml)"`, `"Edit(/config/a.yml)"`, `"Read(/config/b.yml)"`, `"Edit(/config/b.yml)"`, `"Edit(/ci/c.yml)"`, `"Edit(/ci/d.yml)"`},
+		".codex/config.toml":    {`"config/a.yml" = "deny"`, `"config/b.yml" = "deny"`, `"ci/c.yml" = "read"`, `"ci/d.yml" = "read"`},
+	} {
+		s := read(t, filepath.Join(root, file))
+		for _, want := range wants {
+			if !strings.Contains(s, want) {
+				t.Errorf("%s: missing %s", file, want)
+			}
+		}
+		if strings.Contains(s, "{a,b}") || strings.Contains(s, "{c,d}") {
+			t.Errorf("%s: a rule with braces covers no file", file)
+		}
 	}
 }
 

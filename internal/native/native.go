@@ -90,19 +90,23 @@ func Build(proj core.Projection) Plan {
 			plan.codex(rule, Entry{rule.Pattern, "deny"})
 			continue
 		}
-		switch rules.KindOf(rule.Pattern) {
-		case rules.Basename:
-			c.ban("**/" + rule.Pattern)
-			plan.codex(rule, Entry{rule.Pattern, "deny"}, Entry{"**/" + rule.Pattern, "deny"})
-		case rules.Anchored:
-			c.ban("/" + rule.Pattern)
-			plan.codex(rule, Entry{rule.Pattern, "deny"})
-		case rules.Home:
-			c.ban(rule.Pattern)
-			plan.skipCodex(rule.Pattern)
-		case rules.Absolute:
-			c.ban("/" + rule.Pattern)
-			plan.skipCodex(rule.Pattern)
+		for _, pat := range unfold(rule.Pattern) {
+			// The whole pattern decides the kind: a part of it may have no
+			// slash and still be anchored.
+			switch rules.KindOf(rule.Pattern) {
+			case rules.Basename:
+				c.ban("**/" + pat)
+				plan.codex(rule, Entry{pat, "deny"}, Entry{"**/" + pat, "deny"})
+			case rules.Anchored:
+				c.ban("/" + pat)
+				plan.codex(rule, Entry{pat, "deny"})
+			case rules.Home:
+				c.ban(pat)
+				plan.skipCodex(rule.Pattern)
+			case rules.Absolute:
+				c.ban("/" + pat)
+				plan.skipCodex(rule.Pattern)
+			}
 		}
 	}
 	plan.addReadonly(proj.Paths)
@@ -143,7 +147,6 @@ func (p *Plan) addReadonly(paths []core.PathRule) {
 		if rule.Access != core.ReadOnly {
 			continue
 		}
-		pat := rule.Pattern
 		c := p.claudeFor(rule)
 		read := func(path string) {
 			switch {
@@ -154,35 +157,37 @@ func (p *Plan) addReadonly(paths []core.PathRule) {
 				p.ReadonlyGlobs = append(p.ReadonlyGlobs, path)
 			}
 		}
-		switch rules.KindOf(pat) {
-		case rules.Basename:
-			c.Deny = append(c.Deny, "Edit(**/"+pat+")")
-			if !hasGlob(pat) {
-				read(pat)
+		for _, pat := range unfold(rule.Pattern) {
+			switch rules.KindOf(rule.Pattern) {
+			case rules.Basename:
+				c.Deny = append(c.Deny, "Edit(**/"+pat+")")
+				if !hasGlob(pat) {
+					read(pat)
+				}
+				read("**/" + pat)
+			case rules.Anchored:
+				c.Deny = append(c.Deny, "Edit(/"+pat+")")
+				read(strings.TrimSuffix(pat, "/**"))
+			case rules.Home:
+				c.Deny = append(c.Deny, "Edit("+pat+")")
+				if !rule.Guard {
+					p.skipCodex(rule.Pattern)
+				}
+			case rules.Absolute:
+				c.Deny = append(c.Deny, "Edit(/"+pat+")")
+				if !rule.Guard {
+					p.skipCodex(rule.Pattern)
+				}
 			}
-			read("**/" + pat)
-		case rules.Anchored:
-			c.Deny = append(c.Deny, "Edit(/"+pat+")")
-			read(strings.TrimSuffix(pat, "/**"))
-		case rules.Home:
-			c.Deny = append(c.Deny, "Edit("+pat+")")
-			if !rule.Guard {
-				p.skipCodex(pat)
+			if path, ok := sandboxPath(pat); ok {
+				c.DenyWrite = append(c.DenyWrite, path)
 			}
-		case rules.Absolute:
-			c.Deny = append(c.Deny, "Edit(/"+pat+")")
-			if !rule.Guard {
-				p.skipCodex(pat)
-			}
-		}
-		if path, ok := sandboxPath(pat); ok {
-			c.DenyWrite = append(c.DenyWrite, path)
 		}
 	}
 }
 
-// hasGlob reports a pattern that is more than an exact path. Codex reads
-// braces as part of the name, so for it they would match nothing.
+// hasGlob reports a pattern that is more than an exact path. Braces that
+// unfold left in place count too.
 func hasGlob(pat string) bool { return strings.ContainsAny(pat, "*?[{") }
 
 // sandboxPath is a pattern in the form of Claude Code sandbox paths: a file,
