@@ -58,13 +58,19 @@ type file struct {
 	// merge adds the plan's entries and hooks to the settings.
 	merge func(data []byte) ([]byte, bool, error)
 	want  native.Claude
+	// adopt is the ledger to start from when there is none.
+	adopt func(data []byte, want install.Owned) install.Owned
 }
 
-func files(plan native.Plan, level install.Level) (shared, local file) {
+// files are the two settings files; settings is the committed one as it was
+// before install changes it.
+func files(plan native.Plan, level install.Level, settings []byte) (shared, local file) {
 	shared = file{SettingsRel, LedgerRel,
-		func(d []byte) ([]byte, bool, error) { return install.Claude(d, plan, level) }, plan.Claude}
+		func(d []byte) ([]byte, bool, error) { return install.Claude(d, plan, level) }, plan.Claude,
+		install.Adopt}
 	local = file{LocalRel, LocalLedgerRel,
-		func(d []byte) ([]byte, bool, error) { return install.ClaudeLocal(d, plan, level) }, plan.Local}
+		func(d []byte) ([]byte, bool, error) { return install.ClaudeLocal(d, plan, level) }, plan.Local,
+		func(d []byte, want install.Owned) install.Owned { return install.AdoptLocal(d, settings, want) }}
 	return shared, local
 }
 
@@ -95,7 +101,7 @@ func reconcile(root string, f file, level install.Level) (result, error) {
 		return result{}, fmt.Errorf("%s: %w", f.ledgerRel, err)
 	}
 	if !ok {
-		owned = install.Adopt(data, want)
+		owned = f.adopt(data, want)
 	}
 	pruned, removed, err := install.Prune(data, owned, want, level)
 	if err != nil {
@@ -138,7 +144,11 @@ func localNeeded(root string, plan native.Plan) bool {
 // Install implements host.Adapter.
 func (a Adapter) Install(p host.Project, o host.Options) (string, error) {
 	plan := native.Build(p.Projection)
-	shared, local := files(plan, o.Level)
+	settings, err := host.ReadFile(p.Root, SettingsRel)
+	if err != nil {
+		return "", err
+	}
+	shared, local := files(plan, o.Level, settings)
 	var report strings.Builder
 	todo := []file{shared}
 	if localNeeded(p.Root, plan) {
@@ -205,7 +215,7 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 		return ""
 	}
 	level := install.LevelOf(data)
-	shared, local := files(plan, level)
+	shared, local := files(plan, level, data)
 	sr, err := reconcile(p.Root, shared, level)
 	if err != nil {
 		return "bulkhead: " + err.Error() + "; rules not checked"

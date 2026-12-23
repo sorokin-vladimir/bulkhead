@@ -71,6 +71,23 @@ func Adopt(settings []byte, want Owned) Owned {
 	if err != nil || !hasAnyHooks(obj) {
 		return Owned{}
 	}
+	return matching(obj, want)
+}
+
+// AdoptLocal is the ledger for a local settings file that has none. That file
+// holds no hooks, so the committed one, shared, tells who wrote the rules:
+// only secret-guard's hooks count, as bulkhead has always kept a ledger of
+// what it added. shared must be read before install replaces those hooks.
+func AdoptLocal(local, shared []byte, want Owned) Owned {
+	obj, err := settingsObject(local)
+	if err != nil || !HasLegacyHooks(shared) {
+		return Owned{}
+	}
+	return matching(obj, want)
+}
+
+// matching is what a settings file already holds of want.
+func matching(obj *ojson.Object, want Owned) Owned {
 	return Owned{
 		Deny:      intersect(want.Deny, entries(obj, "permissions", "deny")),
 		Ask:       intersect(want.Ask, entries(obj, "permissions", "ask")),

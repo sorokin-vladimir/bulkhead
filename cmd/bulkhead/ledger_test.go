@@ -99,6 +99,31 @@ func TestSecretGuardRulesAreAdopted(t *testing.T) {
 	}
 }
 
+// The local file has no hooks of its own: those in the committed file next to
+// it tell who wrote its rules. secret-guard kept no ledger, bulkhead always
+// has one, so next to bulkhead's hooks an unlisted rule is the person's.
+func TestPersonalSecretGuardRulesAreAdopted(t *testing.T) {
+	const own = `"Bash(x)"`
+	for tool, adopted := range map[string]bool{"secret-guard": true, "bulkhead": false} {
+		e, root := setup(t)
+		writeSettings(t, root, `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"exec `+tool+` hook --host claude"}]}]}}`)
+		writeFile(t, root, ".claude/settings.local.json", `{"permissions":{"deny":["`+teleRule+`",`+own+`]}}`)
+		globalConfig(t, e, "[secrets]\nreadonly = [\"~/.config/tele/config.yml\"]\n")
+		if r := call(e, "install", "--host", "claude"); r.code != 0 {
+			t.Fatalf("%s: got %+v", tool, r)
+		}
+		globalConfig(t, e, "[secrets]\n")
+		call(e, "install", "--host", "claude")
+		s := read(t, filepath.Join(root, ".claude/settings.local.json"))
+		if gone := !strings.Contains(s, teleRule); gone != adopted {
+			t.Errorf("%s hooks: the dropped rule is gone = %v, want %v: %s", tool, gone, adopted, s)
+		}
+		if !strings.Contains(s, own) {
+			t.Errorf("%s hooks: the person's own rule stays: %s", tool, s)
+		}
+	}
+}
+
 func TestHandWrittenRulesAreNotAdoptedWithoutHooks(t *testing.T) {
 	e, root := setup(t)
 	writeSettings(t, root, `{"permissions":{"deny":["Read(/deploy/*.json)"]}}`)
