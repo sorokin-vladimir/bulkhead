@@ -100,25 +100,63 @@ func (s Status) String() string {
 	return [...]string{"ok", "warn", "fail"}[s]
 }
 
-// CheckLegacy is the doctor check for secret-guard, which bulkhead replaces,
-// still set up in a project.
-const CheckLegacy = "secret-guard"
+// Names of the doctor checks every host has.
+const (
+	// CheckLegacy: secret-guard, which bulkhead replaces, is still set up.
+	CheckLegacy = "secret-guard"
+	// CheckHooks: bulkhead's hooks are in place and current.
+	CheckHooks = "hooks"
+)
 
-// Finding is the result of one doctor check.
-type Finding struct {
-	Status Status
-	Check  string
-	Detail string
+// Group is what part of the setup a doctor check looks at.
+type Group int
+
+// Groups, in the order doctor shows them.
+const (
+	Hosts Group = iota
+	Settings
+	Files
+	Environment
+)
+
+func (g Group) String() string {
+	return [...]string{"Hosts", "Config", "Files", "Environment"}[g]
 }
 
-const maxListed = 5
+// Finding is the result of one doctor check. Its parts stay apart, so that
+// whoever shows it decides on the layout.
+type Finding struct {
+	Status Status
+	Group  Group
+	// Check names the check, Title what it is about: a host or a subject.
+	Check string
+	Title string
+	// Summary is what was found.
+	Summary string
+	// Items are the files, rules or names the summary speaks of, all of them.
+	Items []string
+	// Advice is what to do in words, Run a command or a line to copy. Both
+	// are empty when there is nothing to do.
+	Advice string
+	Run    string
+}
 
-// List joins items for a message, naming at most a few.
-func List(items []string) string {
-	if len(items) <= maxListed {
-		return strings.Join(items, ", ")
+// HooksFinding is how a host stands with bulkhead's hooks; ok is false for a
+// host that is not set up. note is what the host still needs for the hooks to
+// run, and fix the command that sets them up.
+func HooksFinding(state HookState, title, note, fix string) (f Finding, ok bool) {
+	f = Finding{Status: Fail, Check: CheckHooks, Title: title, Run: fix}
+	switch state {
+	case HooksMissing:
+		f.Summary = "hooks are missing"
+	case HooksOutdated:
+		f.Summary = "hooks are outdated: they may not fail closed or keep the rules current"
+	case HooksCurrent:
+		f.Status, f.Summary, f.Run = OK, "hooks in place"+note, ""
+	default:
+		return Finding{}, false
 	}
-	return strings.Join(items[:maxListed], ", ") + fmt.Sprintf(" and %d more", len(items)-maxListed)
+	return f, true
 }
 
 // Changes names what a host file lacks or holds too much of: "3 new rules",

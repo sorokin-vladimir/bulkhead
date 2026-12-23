@@ -1,15 +1,14 @@
 package main
 
 import (
-	"fmt"
 	"os/exec"
-	"strings"
+	"slices"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/doctor"
 )
 
-// doctorCmd runs every check and reports one line per finding. It exits 1
-// when a check fails, so it can gate CI.
+// doctorCmd runs every check and reports what it found. It exits 1 when a
+// check fails, so it can gate CI.
 func doctorCmd(args []string, e env) (string, int, error) {
 	if err := noArguments("doctor", args); err != nil {
 		return "", 0, err
@@ -20,23 +19,20 @@ func doctorCmd(args []string, e env) (string, int, error) {
 	}
 	root := set.Root()
 	findings := doctor.Run(doctor.Env{
-		Root:    root,
-		Home:    e.home,
-		Set:     set,
-		Hosts:   adapters(e, cfg, true),
-		Environ: e.environ,
-		Tracked: gitTracked(root),
-		Ignored: cfg.Ignored,
+		Root:     root,
+		Home:     e.home,
+		Set:      set,
+		Hosts:    adapters(e, cfg, true),
+		Environ:  e.environ,
+		Tracked:  gitTracked(root),
+		Ignored:  cfg.Ignored,
+		MaskDocs: cfg.MaskDocs,
 	})
-	var b strings.Builder
 	code := 0
-	for _, f := range findings {
-		fmt.Fprintf(&b, "%-4s  %-11s  %s\n", f.Status, f.Check, f.Detail)
-		if f.Status == doctor.Fail {
-			code = 1
-		}
+	if slices.ContainsFunc(findings, func(f doctor.Finding) bool { return f.Status == doctor.Fail }) {
+		code = 1
 	}
-	return b.String(), code, nil
+	return renderFindings(findings, e.color), code, nil
 }
 
 // gitTracked answers whether git tracks a path, or nil when root is no git repo.

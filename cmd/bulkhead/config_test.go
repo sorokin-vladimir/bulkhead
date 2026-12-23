@@ -52,7 +52,7 @@ func TestProjectConfigCannotLiftProtection(t *testing.T) {
 	if msg := startSession(t, e, root, "claude", "startup"); !strings.Contains(msg, "ignored secrets.use_defaults, secrets.allow") {
 		t.Errorf("session start names it: %q", msg)
 	}
-	if r := call(e, "doctor"); !strings.Contains(r.stdout, "config") || !strings.Contains(r.stdout, "only the user config may weaken") {
+	if r := call(e, "doctor"); !strings.Contains(flat(r.stdout), "config") || !strings.Contains(flat(r.stdout), "only the user config may weaken") {
 		t.Errorf("doctor names it: %s", r.stdout)
 	}
 }

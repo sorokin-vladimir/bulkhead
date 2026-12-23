@@ -270,11 +270,11 @@ func TestCodexPathsTheConfigLostAreReported(t *testing.T) {
 		t.Error("report mode writes nothing")
 	}
 	r := call(e, "doctor")
-	if r.code == 0 || !strings.Contains(r.stdout, "no longer in the config (config/vault.dat)") {
+	if r.code == 0 || !strings.Contains(flat(r.stdout), "no longer in the config: 1 path of the bulkhead profile in .codex/config.toml config/vault.dat") {
 		t.Errorf("doctor names the path: exit %d\n%s", r.code, r.stdout)
 	}
 	call(e, "install", "--host", "codex")
-	if r := call(e, "doctor"); strings.Contains(r.stdout, "no longer in the config") {
+	if r := call(e, "doctor"); strings.Contains(flat(r.stdout), "no longer in the config") {
 		t.Errorf("install clears it:\n%s", r.stdout)
 	}
 }
@@ -307,7 +307,7 @@ func TestCodexOneBlockLayoutIsRepaired(t *testing.T) {
 	if read(t, p) != old {
 		t.Error("report mode writes nothing")
 	}
-	if r := call(e, "doctor"); r.code == 0 || !strings.Contains(r.stdout, "your own settings below it") {
+	if r := call(e, "doctor"); r.code == 0 || !strings.Contains(flat(r.stdout), "your own settings below it") {
 		t.Errorf("doctor says what is wrong: exit %d\n%s", r.code, r.stdout)
 	}
 
@@ -324,7 +324,7 @@ func TestCodexOneBlockLayoutIsRepaired(t *testing.T) {
 	if msg := startSession(t, e, root, "codex", "resume"); msg != "" {
 		t.Errorf("up to date: nothing to say, got %q", msg)
 	}
-	if r := call(e, "doctor"); strings.Contains(r.stdout, "your own settings below it") {
+	if r := call(e, "doctor"); strings.Contains(flat(r.stdout), "your own settings below it") {
 		t.Errorf("repaired:\n%s", r.stdout)
 	}
 }
@@ -342,7 +342,7 @@ func TestCodexEntriesOutsideTheBlockAreNotStale(t *testing.T) {
 	if msg := startSession(t, e, root, "codex", "startup"); msg != "" {
 		t.Errorf("the person's own settings are not judged: %q", msg)
 	}
-	if r := call(e, "doctor"); strings.Contains(r.stdout, "no longer in the config") {
+	if r := call(e, "doctor"); strings.Contains(flat(r.stdout), "no longer in the config") {
 		t.Errorf("the person's own settings are not judged:\n%s", r.stdout)
 	}
 }

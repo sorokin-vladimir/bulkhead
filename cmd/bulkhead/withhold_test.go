@@ -106,13 +106,13 @@ func TestGuardedHidesAPanic(t *testing.T) {
 
 func TestDoctorNamesFilesThatAreNotMasked(t *testing.T) {
 	e, root := setup(t)
-	if out := call(e, "doctor"); strings.Contains(out.stdout, "values not masked") {
+	if out := call(e, "doctor"); strings.Contains(flat(out.stdout), "values not masked") {
 		t.Errorf("nothing to report: %s", out.stdout)
 	}
 	if err := os.WriteFile(filepath.Join(root, "big.pem"), make([]byte, 2<<20), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if out := call(e, "doctor"); !strings.Contains(out.stdout, "values not masked: big.pem (too large)") {
+	if out := call(e, "doctor"); !strings.Contains(flat(out.stdout), "values not masked in 1 protected file big.pem (too large)") {
 		t.Errorf("got %s", out.stdout)
 	}
 }

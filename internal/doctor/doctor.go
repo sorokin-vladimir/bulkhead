@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
@@ -34,10 +35,12 @@ type Finding = host.Finding
 // Check names of the checks doctor runs itself.
 const (
 	CheckRules       = "rules"
+	CheckHosts       = "hosts"
 	CheckConfig      = "config"
-	CheckHooks       = "hooks"
+	CheckHooks       = host.CheckHooks
 	CheckCommitted   = "committed"
 	CheckMasking     = "masking"
+	CheckGuessed     = "guessed"
 	CheckUncovered   = "uncovered"
 	CheckEnvironment = "environment"
 )
@@ -54,17 +57,22 @@ type Env struct {
 	Tracked func(rel string) bool
 	// Ignored are the project config entries that had no effect.
 	Ignored []config.Ignored
+	// MaskDocs is the mask_docs setting.
+	MaskDocs bool
 }
 
-// Run performs every check.
+// Run performs every check. The findings come in the order of their groups.
 func Run(e Env) []Finding {
+	unread := func(err error) []Finding {
+		return []Finding{{Status: Fail, Group: host.Settings, Check: CheckRules, Title: "rules", Summary: err.Error()}}
+	}
 	proj, err := modules.Engine(e.Set, "", modules.All).Project()
 	if err != nil {
-		return []Finding{{Status: Fail, Check: CheckRules, Detail: err.Error()}}
+		return unread(err)
 	}
 	files, _, err := rules.Files(e.Root)
 	if err != nil {
-		return []Finding{{Status: Fail, Check: CheckRules, Detail: err.Error()}}
+		return unread(err)
 	}
 	p := host.Project{
 		Root:       e.Root,
@@ -72,38 +80,65 @@ func Run(e Env) []Finding {
 		Protected:  func(abs string) bool { _, ok := e.Set.Match(abs); return ok },
 		Tracked:    e.Tracked,
 	}
-	var out []Finding
+	out := hosts(e, p)
 	if f, ok := ignored(e); ok {
 		out = append(out, f)
 	}
 	out = append(out, legacyConfigs(e, p)...)
-	for _, h := range e.Hosts {
-		out = append(out, h.Check(p)...)
-	}
-	if f, ok := hooks(e, p); ok {
-		out = append(out, f)
-	}
 	if f, ok := committed(e); ok {
 		out = append(out, f)
 	}
 	if f, ok := unmasked(e); ok {
 		out = append(out, f)
 	}
-	out = append(out, uncovered(e, files), environment(e))
+	if f, ok := guessed(e); ok {
+		out = append(out, f)
+	}
+	return append(out, uncovered(e, files), environment(e))
+}
+
+// hosts checks the hosts the person uses and those set up in the project. A
+// host is not asked for where nobody has it, as install skips it too.
+func hosts(e Env, p host.Project) []Finding {
+	var out []Finding
+	var names []string
+	for _, h := range e.Hosts {
+		names = append(names, h.Name())
+		if h.InUse(e.Home) || h.Hooks(p) != host.HooksAbsent {
+			out = append(out, h.Check(p)...)
+		}
+	}
+	if len(out) == 0 {
+		return []Finding{{Status: Warn, Check: CheckHosts, Title: "hosts", Summary: "none found on this computer or set up in this project",
+			Advice: "to set one up, name it (" + strings.Join(names, " or ") + ")", Run: "bulkhead install --host <name>"}}
+	}
 	return out
 }
 
 // unmasked reports protected files that masking could not read: a value from
 // one of them would reach the agent as it is.
 func unmasked(e Env) (Finding, bool) {
+	f := Finding{Status: Warn, Group: host.Files, Check: CheckMasking, Title: "masking"}
 	files, err := secrets.Unmasked(e.Set)
 	if err != nil {
-		return Finding{Status: Fail, Check: CheckMasking, Detail: err.Error()}, true
+		f.Status, f.Summary = Fail, err.Error()
+		return f, true
 	}
-	if len(files) == 0 {
+	f.Summary, f.Items = "values not masked in "+host.Count(len(files), "protected file"), files
+	return f, len(files) > 0
+}
+
+// guessed names the files whose values are found by guess: when something is
+// masked that should not be, or the other way round, they are the first to
+// look at.
+func guessed(e Env) (Finding, bool) {
+	files, values, err := secrets.Guessed(e.Set, e.MaskDocs)
+	if err != nil || len(files) == 0 {
+		// The masking check reports the error.
 		return Finding{}, false
 	}
-	return Finding{Status: Warn, Check: CheckMasking, Detail: "values not masked: " + host.List(files)}, true
+	return Finding{Status: OK, Group: host.Files, Check: CheckGuessed, Title: "guessed",
+		Summary: host.Count(len(files), "file") + " of unknown format, " + host.Count(values, "value") + " masked by guess", Items: files}, true
 }
 
 // ignored reports project config entries that had no effect. A repository
@@ -112,32 +147,48 @@ func ignored(e Env) (Finding, bool) {
 	if len(e.Ignored) == 0 {
 		return Finding{}, false
 	}
-	var parts []string
-	for _, i := range e.Ignored {
-		parts = append(parts, i.Key+" ("+i.Reason+")")
+	entries, have := "1 entry", "has"
+	if n := len(e.Ignored); n > 1 {
+		entries, have = strconv.Itoa(n)+" entries", "have"
 	}
-	return Finding{Status: Warn, Check: CheckConfig, Detail: "ignored in " + filepath.Base(config.ProjectPath(e.Root)) + ": " + strings.Join(parts, ", ")}, true
+	f := Finding{Status: Warn, Group: host.Settings, Check: CheckConfig, Title: "ignored",
+		Summary: entries + " of " + filepath.Base(config.ProjectPath(e.Root)) + " " + have + " no effect"}
+	same := !slices.ContainsFunc(e.Ignored, func(i config.Ignored) bool { return i.Reason != e.Ignored[0].Reason })
+	if same {
+		f.Summary += ": " + e.Ignored[0].Reason
+	}
+	for _, i := range e.Ignored {
+		if same {
+			f.Items = append(f.Items, i.Key)
+		} else {
+			f.Items = append(f.Items, i.Key+" ("+i.Reason+")")
+		}
+	}
+	return f, true
 }
 
 // legacyConfigs reports secret-guard's configs, which bulkhead does not read:
 // what install would move, and the rules that got lost on the way.
 func legacyConfigs(e Env, p host.Project) []Finding {
 	var out []Finding
-	warn := func(detail string) { out = append(out, Finding{Status: Warn, Check: host.CheckLegacy, Detail: detail}) }
+	warn := func(f Finding) {
+		f.Status, f.Group, f.Check, f.Title = Warn, host.Settings, host.CheckLegacy, "secret-guard"
+		out = append(out, f)
+	}
 	look := func(old string, l config.Legacy, ok bool, err error, done string) {
 		switch {
 		case err != nil:
-			warn(err.Error())
+			warn(Finding{Summary: err.Error()})
 			return
 		case !ok:
 			return
 		case l.Movable:
-			warn(old + " is secret-guard's and bulkhead does not read it: run " + installCommand(e, p) + " to move its settings")
+			warn(Finding{Summary: old + " is secret-guard's, bulkhead does not read it", Advice: "to move its settings", Run: installCommand(e, p)})
 		case len(l.NotMoved) == 0 && done != "":
-			warn(old + " is no longer read, " + done)
+			warn(Finding{Summary: old + " is no longer read", Advice: done})
 		}
-		for _, line := range l.NotMoved {
-			warn(old + " is no longer read: " + line)
+		for _, n := range l.NotMoved {
+			warn(Finding{Summary: old + " is no longer read: " + n.Why, Items: []string{n.What}, Advice: n.Advice, Run: n.Line})
 		}
 	}
 	user, ok, err := config.LegacyUser(e.Home)
@@ -145,7 +196,7 @@ func legacyConfigs(e Env, p host.Project) []Finding {
 	look(config.LegacyUserPath(e.Home), user, ok, err, "")
 	project, ok, err := config.LegacyProject(e.Home, e.Root)
 	look(filepath.Base(config.LegacyProjectPath(e.Root)), project, ok, err,
-		".bulkhead.toml is: remove the old file once secret-guard is gone from this project")
+		"remove the old file once secret-guard is gone from this project")
 	return out
 }
 
@@ -163,39 +214,6 @@ func installCommand(e Env, p host.Project) string {
 		}
 	}
 	return "bulkhead install --host " + name
-}
-
-// hooks checks that each set-up host carries bulkhead's hooks: at the
-// default level they are the main protection.
-func hooks(e Env, p host.Project) (Finding, bool) {
-	var present, missing, outdated []string
-	for _, h := range e.Hosts {
-		fix := h.Title() + " (run bulkhead install --host " + h.Name() + ")"
-		switch h.Hooks(p) {
-		case host.HooksAbsent:
-			continue
-		case host.HooksMissing:
-			missing = append(missing, fix)
-		case host.HooksOutdated:
-			outdated = append(outdated, fix)
-		}
-		present = append(present, h.Title())
-	}
-	if len(missing) > 0 {
-		return Finding{Status: Fail, Check: CheckHooks, Detail: "hooks missing for " + strings.Join(missing, ", ")}, true
-	}
-	if len(outdated) > 0 {
-		return Finding{Status: Fail, Check: CheckHooks, Detail: "hooks are outdated: they may not fail closed or keep the rules current, for " +
-			strings.Join(outdated, ", ")}, true
-	}
-	if len(present) == 0 {
-		return Finding{}, false
-	}
-	detail := "hooks in place for " + strings.Join(present, ", ")
-	if slices.Contains(present, "Codex") {
-		detail += "; Codex runs them only after you trust them in /hooks"
-	}
-	return Finding{Status: OK, Check: CheckHooks, Detail: detail}, true
 }
 
 func committed(e Env) (Finding, bool) {
@@ -220,10 +238,19 @@ func committed(e Env) (Finding, bool) {
 	if len(present) == 0 {
 		return Finding{}, false
 	}
-	if len(untracked) > 0 {
-		return Finding{Status: Warn, Check: CheckCommitted, Detail: "not committed, so other clones and git worktrees do not get the protection: " + strings.Join(untracked, ", ")}, true
+	f := Finding{Status: OK, Group: host.Settings, Check: CheckCommitted, Title: "committed", Summary: "settings are committed"}
+	if n := len(untracked); n > 0 {
+		f.Status, f.Items, f.Advice = Warn, untracked, "commit "+them(n)
+		f.Summary = host.Count(n, "file") + " not committed, so other clones and worktrees do not get the protection"
 	}
-	return Finding{Status: OK, Check: CheckCommitted, Detail: "settings are committed"}, true
+	return f, true
+}
+
+func them(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
 }
 
 var (
@@ -256,10 +283,19 @@ func uncovered(e Env, files []string) Finding {
 		}
 		found = append(found, rel)
 	}
-	if len(found) > 0 {
-		return Finding{Status: Warn, Check: CheckUncovered, Detail: "look like secrets, but no rule protects them: " + host.List(found) + "; add them to protect in .bulkhead.toml"}
+	f := Finding{Status: OK, Group: host.Files, Check: CheckUncovered, Title: "uncovered", Summary: "no unprotected files that look like secrets"}
+	if n := len(found); n > 0 {
+		f.Status, f.Items, f.Run = Warn, found, "bulkhead protect <path>"
+		f.Summary = host.Count(n, "file") + " " + likeSecrets(n) + ", no rule protects " + them(n)
 	}
-	return Finding{Status: OK, Check: CheckUncovered, Detail: "no unprotected files that look like secrets"}
+	return f
+}
+
+func likeSecrets(n int) string {
+	if n == 1 {
+		return "looks like a secret"
+	}
+	return "look like secrets"
 }
 
 func environment(e Env) Finding {
@@ -271,9 +307,11 @@ func environment(e Env) Finding {
 		}
 	}
 	slices.Sort(names)
-	if len(names) > 0 {
-		return Finding{Status: Warn, Check: CheckEnvironment, Detail: "an agent started from this shell inherits these variables, and env prints them: " +
-			strings.Join(names, ", ") + "; the README shows how to keep them in the Keychain instead"}
+	f := Finding{Status: OK, Group: host.Environment, Check: CheckEnvironment, Title: "variables", Summary: "none looks like a secret"}
+	if n := len(names); n > 0 {
+		f.Status, f.Items = Warn, names
+		f.Summary = strconv.Itoa(n) + " " + likeSecrets(n) + ", the agent inherits " + them(n)
+		f.Advice = "keep " + them(n) + " in the Keychain, see README"
 	}
-	return Finding{Status: OK, Check: CheckEnvironment, Detail: "no secret-looking environment variables"}
+	return f
 }

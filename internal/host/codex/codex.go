@@ -179,68 +179,105 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 	return strings.Join(lines, " | ")
 }
 
-// Check implements host.Adapter.
+const (
+	fix = "bulkhead install --host codex"
+	// hooksNote: doctor cannot see whether the person did it.
+	hooksNote = " once trusted in /hooks"
+)
+
+// Check implements host.Adapter. The profile and the hooks share a line while
+// both are fine.
 func (a Adapter) Check(p host.Project) []host.Finding {
-	out := a.check(p)
+	state := a.Hooks(p)
+	profile, written := a.checkProfile(p, state)
+	out := []host.Finding{profile}
+	if profile.Status != host.OK || state != host.HooksCurrent {
+		if f, ok := host.HooksFinding(state, a.Title(), hooksNote, fix); ok {
+			out = append(out, f)
+		}
+	}
+	if written {
+		out = append(out, a.checkSandbox(p)...)
+	}
 	hooks, _ := host.ReadFile(p.Root, HooksRel)
 	config, _ := host.ReadFile(p.Root, ConfigRel)
 	if install.HasLegacyHooks(hooks) || install.HasLegacyBlock(config) {
 		out = append(out, host.Finding{Status: host.Warn, Check: host.CheckLegacy,
-			Detail: "secret-guard is still set up in .codex/: run bulkhead install --host codex to replace it, then trust the new hooks in /hooks"})
+			Summary: "secret-guard is still set up in .codex/; once it is replaced, trust the new hooks in /hooks", Run: fix})
+	}
+	for i := range out {
+		out[i].Title = a.Title()
 	}
 	return out
 }
 
-func (a Adapter) check(p host.Project) []host.Finding {
+// checkProfile compares the permission profile with the config. written is
+// true when the project has a profile that can be read.
+func (a Adapter) checkProfile(p host.Project, hooks host.HookState) (f host.Finding, written bool) {
+	f = host.Finding{Status: host.Fail, Check: CheckCodex}
 	plan := native.Build(p.Projection)
-	user := a.userConfig()
 	data, err := host.ReadFile(p.Root, ConfigRel)
 	if err != nil {
-		return []host.Finding{{Status: host.Fail, Check: CheckCodex, Detail: err.Error()}}
+		f.Summary = err.Error()
+		return f, false
 	}
 	if data == nil || !strings.Contains(string(data), "default_permissions = \"bulkhead\"") {
-		if !install.Sandboxed(user) {
-			return []host.Finding{{Status: host.Warn, Check: CheckCodex, Detail: "Codex runs without a sandbox for you, so read bans cannot apply; bulkhead install --host codex --strict switches this project to the sandbox"}}
+		f.Status, f.Run = host.Warn, fix
+		switch {
+		case !install.Sandboxed(a.userConfig()):
+			f.Summary = "Codex runs without a sandbox for you, so read bans cannot apply"
+			f.Advice, f.Run = "to switch this project to the sandbox", fix+" --strict"
+		case hooks >= host.HooksOutdated:
+			f.Summary = "no bulkhead profile in " + ConfigRel
+		default:
+			f.Summary = "not set up"
 		}
-		return []host.Finding{{Status: host.Warn, Check: CheckCodex, Detail: "not set up: run bulkhead install --host codex"}}
+		return f, false
 	}
 	missing, _, err := install.MissingCodex(data, plan)
 	if err != nil {
-		return []host.Finding{{Status: host.Fail, Check: CheckCodex, Detail: ConfigRel + " is not valid TOML"}}
+		f.Summary = ConfigRel + " is not valid TOML"
+		return f, false
 	}
 	stale, err := install.StaleCodex(data, plan)
 	if err != nil {
-		return []host.Finding{{Status: host.Fail, Check: CheckCodex, Detail: fmt.Sprintf("%s: %v", ConfigRel, err)}}
+		f.Summary = fmt.Sprintf("%s: %v", ConfigRel, err)
+		return f, false
 	}
-	var out []host.Finding
+	f.Run = fix
 	switch {
 	case len(missing) > 0:
-		out = append(out, host.Finding{Status: host.Fail, Check: CheckCodex, Detail: fmt.Sprintf("%d paths missing in %s (%s): run bulkhead install --host codex",
-			len(missing), ConfigRel, host.List(missing))})
+		f.Summary, f.Items = fmt.Sprintf("%s missing in %s", host.Count(len(missing), "path"), ConfigRel), missing
 	case install.OneBlock(data):
-		out = append(out, host.Finding{Status: host.Fail, Check: CheckCodex, Detail: fmt.Sprintf("the bulkhead block in %s is in an old layout that takes in your own settings below it: run bulkhead install --host codex",
-			ConfigRel)})
+		f.Summary = "the bulkhead block in " + ConfigRel + " is in an old layout that takes in your own settings below it"
 	case len(stale) > 0:
-		out = append(out, host.Finding{Status: host.Fail, Check: CheckCodex, Detail: fmt.Sprintf("%d paths in the bulkhead profile of %s are no longer in the config (%s): run bulkhead install --host codex",
-			len(stale), ConfigRel, host.List(stale))})
+		f.Summary, f.Items = fmt.Sprintf("no longer in the config: %s of the bulkhead profile in %s", host.Count(len(stale), "path"), ConfigRel), stale
 	default:
-		msg := fmt.Sprintf("%d paths in the bulkhead profile of %s", len(plan.Codex), ConfigRel)
-		if len(plan.SkippedForCodex) > 0 {
-			msg += "; outside the project, only the hook holds " + host.List(plan.SkippedForCodex)
+		f.Status, f.Run = host.OK, ""
+		f.Summary = host.Count(len(plan.Codex), "path")
+		if hooks == host.HooksCurrent {
+			f.Summary += ", hooks in place" + hooksNote
 		}
-		if len(plan.ReadonlyGlobs) > 0 {
-			msg += "; read-only globs only the hook holds: " + host.List(plan.ReadonlyGlobs)
+		// The project's own globs come first: the others are the same everywhere.
+		f.Items = append(append([]string(nil), plan.ReadonlyGlobs...), plan.SkippedForCodex...)
+		if len(f.Items) > 0 {
+			f.Summary += fmt.Sprintf("; only the hook holds %d more", len(f.Items))
 		}
-		out = append(out, host.Finding{Status: host.OK, Check: CheckCodex, Detail: msg})
 	}
-	if !install.Trusted(user, host.RootVariants(p.Root)...) {
-		return append(out, host.Finding{Status: host.Warn, Check: CheckCodexTrust, Detail: "this project is not trusted in Codex: until it is, Codex ignores the project's .codex/config.toml and only your global settings apply"})
+	return f, true
+}
+
+// checkSandbox tells whether the profile takes effect.
+func (a Adapter) checkSandbox(p host.Project) []host.Finding {
+	if !install.Trusted(a.userConfig(), host.RootVariants(p.Root)...) {
+		return []host.Finding{{Status: host.Warn, Check: CheckCodexTrust,
+			Summary: "this project is not trusted, so Codex ignores its " + ConfigRel + " and hooks",
+			Advice:  "trust the project in Codex"}}
 	}
-	out = append(out, host.Finding{Status: host.OK, Check: CheckCodexTrust, Detail: "Codex trusts this project and reads its .codex/config.toml"})
-	if a.probe != nil {
-		out = append(out, a.probeFiles(p))
+	if a.probe == nil {
+		return nil
 	}
-	return out
+	return []host.Finding{a.probeFiles(p)}
 }
 
 // probeFiles tries to read every protected file of the project inside the
@@ -248,7 +285,7 @@ func (a Adapter) check(p host.Project) []host.Finding {
 func (a Adapter) probeFiles(p host.Project) host.Finding {
 	files, _, err := rules.Files(p.Root)
 	if err != nil {
-		return host.Finding{Status: host.Warn, Check: CheckCodexProbe, Detail: err.Error()}
+		return host.Finding{Status: host.Warn, Check: CheckCodexProbe, Summary: err.Error()}
 	}
 	var targets []string
 	for _, rel := range files {
@@ -257,20 +294,20 @@ func (a Adapter) probeFiles(p host.Project) host.Finding {
 		}
 	}
 	if len(targets) == 0 {
-		return host.Finding{Status: host.OK, Check: CheckCodexProbe, Detail: "no protected files in the project to try"}
+		return host.Finding{Status: host.OK, Check: CheckCodexProbe, Summary: "no protected files to try in the sandbox"}
 	}
 	var readable []string
 	for _, rel := range targets {
 		ok, err := a.probe(p.Root, rel)
 		if err != nil {
-			return host.Finding{Status: host.Warn, Check: CheckCodexProbe, Detail: "could not run the Codex sandbox: " + err.Error()}
+			return host.Finding{Status: host.Warn, Check: CheckCodexProbe, Summary: "could not run the Codex sandbox: " + err.Error()}
 		}
 		if ok {
 			readable = append(readable, rel)
 		}
 	}
 	if len(readable) > 0 {
-		return host.Finding{Status: host.Fail, Check: CheckCodexProbe, Detail: "readable inside the Codex sandbox: " + host.List(readable)}
+		return host.Finding{Status: host.Fail, Check: CheckCodexProbe, Summary: "the sandbox lets " + host.Count(len(readable), "protected file") + " be read", Items: readable}
 	}
-	return host.Finding{Status: host.OK, Check: CheckCodexProbe, Detail: fmt.Sprintf("the Codex sandbox refused to read every protected file in the project (%d)", len(targets))}
+	return host.Finding{Status: host.OK, Check: CheckCodexProbe, Summary: "the sandbox refused to show " + host.Count(len(targets), "protected file")}
 }

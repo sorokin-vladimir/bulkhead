@@ -176,6 +176,23 @@ func Unmasked(set *rules.Set) ([]string, error) {
 	return out, nil
 }
 
+// Guessed lists the protected files of unknown format, where masking goes by
+// what looks like a secret, and how many values it took from them. docs is
+// the mask_docs setting.
+func Guessed(set *rules.Set, docs bool) (files []string, values int, err error) {
+	trace := &core.Trace{}
+	if _, err := Secrets(set, docs, trace); err != nil {
+		return nil, 0, err
+	}
+	for _, s := range trace.Sources {
+		if s.Guess {
+			files = append(files, s.File)
+			values += s.Values
+		}
+	}
+	return files, values, nil
+}
+
 // gnupgPublic is a file of GnuPG that holds no private key: settings, public
 // keys and trust, whose key ids show up in every signed commit.
 func gnupgPublic(name string) bool {

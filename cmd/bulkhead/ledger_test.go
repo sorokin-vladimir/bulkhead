@@ -78,7 +78,7 @@ func TestSessionStartReportsOldRules(t *testing.T) {
 	if !strings.Contains(read(t, filepath.Join(root, ".claude/settings.json")), "policy.yml") {
 		t.Error("report mode changes nothing")
 	}
-	if r := call(e, "doctor"); !strings.Contains(r.stdout, "no longer in the config") {
+	if r := call(e, "doctor"); !strings.Contains(flat(r.stdout), "no longer in the config") {
 		t.Errorf("doctor names the old rule: %s", r.stdout)
 	}
 }

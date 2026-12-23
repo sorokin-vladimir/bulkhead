@@ -41,6 +41,10 @@ func newFixture(t *testing.T, files ...string) *fixture {
 	for _, name := range files {
 		f.write(name, "x")
 	}
+	// The person uses both hosts.
+	if err := os.Mkdir(filepath.Join(home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	set := rules.New(root, home, rules.DefaultProtect(), rules.DefaultAllow())
 	f.env = Env{
 		Root:    root,
@@ -105,6 +109,11 @@ func find(findings []Finding, check string) (Finding, bool) {
 	return Finding{}, false
 }
 
+// detail is all a finding says.
+func detail(f Finding) string {
+	return strings.Join([]string{f.Title, f.Summary, strings.Join(f.Items, ", "), f.Advice, f.Run}, "; ")
+}
+
 func expect(t *testing.T, findings []Finding, check string, status Status, words ...string) {
 	t.Helper()
 	got, ok := find(findings, check)
@@ -112,11 +121,11 @@ func expect(t *testing.T, findings []Finding, check string, status Status, words
 		t.Fatalf("no %s finding in %+v", check, findings)
 	}
 	if got.Status != status {
-		t.Errorf("%s: status %v, want %v (%s)", check, got.Status, status, got.Detail)
+		t.Errorf("%s: status %v, want %v (%s)", check, got.Status, status, detail(got))
 	}
 	for _, w := range words {
-		if !strings.Contains(got.Detail, w) {
-			t.Errorf("%s: %q lacks %q", check, got.Detail, w)
+		if !strings.Contains(detail(got), w) {
+			t.Errorf("%s: %q lacks %q", check, detail(got), w)
 		}
 	}
 }
@@ -225,7 +234,7 @@ func TestCodexProfileMissingRules(t *testing.T) {
 func TestCodexUntrustedProjectIsExplained(t *testing.T) {
 	f := newFixture(t, ".env")
 	f.installCodex()
-	expect(t, f.run(), CheckCodexTrust, Warn, "not trusted", "global")
+	expect(t, f.run(), CheckCodexTrust, Warn, "not trusted", "ignores its .codex/config.toml", "trust the project")
 }
 
 func TestCodexProbeCatchesAReadableSecret(t *testing.T) {
@@ -276,13 +285,13 @@ func TestUncoveredSecretLookingFiles(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	for _, w := range []string{".env.uat", "config/db-credentials.json"} {
-		if !strings.Contains(got.Detail, w) {
-			t.Errorf("missing %s in %q", w, got.Detail)
+		if !strings.Contains(detail(got), w) {
+			t.Errorf("missing %s in %q", w, detail(got))
 		}
 	}
 	for _, w := range []string{".env.example", "main.go", ".env,"} {
-		if strings.Contains(got.Detail, w) {
-			t.Errorf("%s must not be listed: %q", w, got.Detail)
+		if strings.Contains(detail(got), w) {
+			t.Errorf("%s must not be listed: %q", w, detail(got))
 		}
 	}
 }
@@ -305,7 +314,7 @@ func TestFilesThatMayHoldSecretsAreStillReported(t *testing.T) {
 		"secrets.py", "secrets.sh", "bulkhead-token.txt", ".env.md",
 	} {
 		f := newFixture(t, name)
-		if got, ok := find(f.run(), CheckUncovered); !ok || got.Status != Warn || !strings.Contains(got.Detail, name) {
+		if got, ok := find(f.run(), CheckUncovered); !ok || got.Status != Warn || !strings.Contains(detail(got), name) {
 			t.Errorf("%s must be reported: %+v", name, got)
 		}
 	}
@@ -318,15 +327,15 @@ func TestSecretEnvironmentNamesOnly(t *testing.T) {
 	if !ok || got.Status != Warn {
 		t.Fatalf("got %+v", got)
 	}
-	if strings.Contains(got.Detail, "hunter2") {
+	if strings.Contains(detail(got), "hunter2") {
 		t.Fatal("values must never be shown")
 	}
 	for _, w := range []string{"GITHUB_TOKEN", "DB_PASSWORD", "OPENAI_API_KEY"} {
-		if !strings.Contains(got.Detail, w) {
+		if !strings.Contains(detail(got), w) {
 			t.Errorf("missing %s", w)
 		}
 	}
-	if strings.Contains(got.Detail, "PATH") {
+	if strings.Contains(detail(got), "PATH") {
 		t.Error("PATH is not a secret")
 	}
 }

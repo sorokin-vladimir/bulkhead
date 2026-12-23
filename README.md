@@ -193,6 +193,8 @@ The refusal tells the agent which rule matched and points it to `bulkhead keys`.
 - files that look like secrets but no rule covers;
 - names of environment variables that look like secrets (`*TOKEN*`, `*API_KEY*`), never their values.
 
+The report is grouped into hosts, config, files and environment, and a line that starts with `->` says what to do. It covers the hosts you use and those set up in the project. On a terminal the statuses are colored; `NO_COLOR=1` turns that off. The text is for people and may change between versions: in scripts and CI, go by the exit code.
+
 In Codex it also tries to read every protected file through `codex sandbox`. It cannot see whether you approved the hooks in Codex: check that in `/hooks`.
 
 ## Journal

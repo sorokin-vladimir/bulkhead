@@ -320,7 +320,7 @@ func TestDoctorPassesAfterInstall(t *testing.T) {
 	e, _ := setup(t)
 	call(e, "install", "--host", "claude")
 	r := call(e, "doctor")
-	if r.code != 0 || !strings.Contains(r.stdout, "claude") {
+	if r.code != 0 || !strings.Contains(r.stdout, "ok    Claude Code") {
 		t.Errorf("got %+v", r)
 	}
 	if strings.Contains(r.stdout+r.stderr, "hunter2") {

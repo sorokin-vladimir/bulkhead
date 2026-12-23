@@ -42,7 +42,7 @@ func TestRulesOfSecretGuardAreNamedWhenBulkheadConfigCameFirst(t *testing.T) {
 	writeFile(t, root, ".bulkhead.toml", "[secrets]\nprotect = [\"other.dat\", \"config/vault.dat\"]\n")
 	globalConfig(t, e, "[secrets]\nallow = [\""+filepath.ToSlash(root)+"/**/.env.ci\"]\n")
 	r := call(e, "doctor")
-	if strings.Contains(r.stdout, "vault.dat\"]") || !strings.Contains(r.stdout, "remove the old file") {
+	if strings.Contains(r.stdout, "vault.dat\"]") || !strings.Contains(flat(r.stdout), "remove the old file") {
 		t.Errorf("only now may the old file go: %s", r.stdout)
 	}
 }
@@ -71,7 +71,7 @@ func TestInstallChecksTheHostBeforeItWrites(t *testing.T) {
 func TestDoctorPrintsAnInstallCommandThatWorks(t *testing.T) {
 	e, root := legacyProject(t)
 	r := call(e, "doctor")
-	_, rest, ok := strings.Cut(r.stdout, "does not read it: run bulkhead ")
+	_, rest, ok := strings.Cut(flat(r.stdout), "does not read it -> to move its settings: bulkhead ")
 	if !ok {
 		t.Fatalf("got %s", r.stdout)
 	}
@@ -82,14 +82,14 @@ func TestDoctorPrintsAnInstallCommandThatWorks(t *testing.T) {
 
 	// Another tool's file is not secret-guard's.
 	writeFile(t, root, ".sorokin-skills.toml", "[commit_message]\noutput = \"text\"\n")
-	if r := call(e, "doctor"); strings.Contains(r.stdout, ".sorokin-skills.toml") {
+	if r := call(e, "doctor"); strings.Contains(flat(r.stdout), ".sorokin-skills.toml") {
 		t.Errorf("no [secret_guard] section, nothing to say: %s", r.stdout)
 	}
 }
 
 func TestInstallReplacesSecretGuard(t *testing.T) {
 	e, root := legacyProject(t)
-	if r := call(e, "doctor"); !strings.Contains(r.stdout, "secret-guard hooks are still in") || !strings.Contains(r.stdout, "secret-guard is still set up in .codex/") {
+	if r := call(e, "doctor"); !strings.Contains(flat(r.stdout), "secret-guard hooks are still in") || !strings.Contains(flat(r.stdout), "secret-guard is still set up in .codex/") {
 		t.Errorf("doctor sees secret-guard before: %s", r.stdout)
 	}
 	r := call(e, "install", "--host", "claude")
@@ -127,10 +127,10 @@ func TestInstallReplacesSecretGuard(t *testing.T) {
 	}
 
 	r = call(e, "doctor")
-	if strings.Contains(r.stdout, "secret-guard hooks are still") || strings.Contains(r.stdout, "still set up in .codex/") {
+	if strings.Contains(flat(r.stdout), "secret-guard hooks are still") || strings.Contains(flat(r.stdout), "still set up in .codex/") {
 		t.Errorf("nothing of secret-guard is left in the hosts: %s", r.stdout)
 	}
-	if !strings.Contains(r.stdout, ".sorokin-skills.toml is no longer read") {
+	if !strings.Contains(flat(r.stdout), ".sorokin-skills.toml is no longer read") {
 		t.Errorf("doctor points at the old file: %s", r.stdout)
 	}
 

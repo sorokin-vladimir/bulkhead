@@ -57,12 +57,45 @@ type Legacy struct {
 	// Movable is true while install would move its settings: the bulkhead
 	// config that takes them does not exist yet.
 	Movable bool
-	// NotMoved are lines for the person about the rules that the bulkhead
-	// configs do not have and install does not move.
-	NotMoved []string
+	// NotMoved are the rules that the bulkhead configs do not have and
+	// install does not move.
+	NotMoved []NotMoved
 	// text is the bulkhead config to write when Movable.
 	text string
 }
+
+// NotMoved is a setting of secret-guard that stays behind.
+type NotMoved struct {
+	Why  string
+	What string
+	// Advice is how to keep it; Line, when there is one, is what to paste.
+	Advice string
+	Line   string
+}
+
+func (n NotMoved) String() string {
+	s := n.Why + ": " + n.What + "; " + n.Advice
+	if n.Line != "" {
+		s += ": " + n.Line
+	}
+	return s
+}
+
+// notMoved is NotMoved as lines for the person.
+func (l Legacy) notMoved() []string {
+	var out []string
+	for _, n := range l.NotMoved {
+		out = append(out, n.String())
+	}
+	return out
+}
+
+const (
+	noDefaults = "use_defaults = false"
+	mayNot     = "not moved, since a project config may not weaken the protection"
+)
+
+func cameFirst(to string) string { return "not moved, since " + to + " was there first" }
 
 // LegacyUser looks at secret-guard's user config; ok is false when it has no
 // settings of secret-guard.
@@ -87,7 +120,7 @@ func LegacyUser(home string) (l Legacy, ok bool, err error) {
 	l.leave(to, KeyReadonly, sg.Readonly, cfg.Readonly, same)
 	l.leave(to, KeyAllow, sg.Allow, cfg.Allow, same)
 	if sg.UseDefaults != nil && !*sg.UseDefaults && cfg.UseDefaults {
-		l.NotMoved = append(l.NotMoved, "not moved, since "+to+" was there first: use_defaults = false; add it to [secrets] there if you still want it")
+		l.NotMoved = append(l.NotMoved, NotMoved{Why: cameFirst(to), What: noDefaults, Advice: "add it to [secrets] there if you still want it"})
 	}
 	return l, true, nil
 }
@@ -118,12 +151,12 @@ func LegacyProject(home, root string) (l Legacy, ok bool, err error) {
 		for i, p := range allow {
 			here[i] = boundTo(home, root, p)
 		}
-		l.NotMoved = append(l.NotMoved, "not moved, since a project config may not weaken the protection: allow "+renderList(allow)+
-			"; to keep it for this project, add to [secrets] in "+UserPath(home)+": allow = "+renderList(here))
+		l.NotMoved = append(l.NotMoved, NotMoved{Why: mayNot, What: "allow " + renderList(allow),
+			Advice: "to keep it for this project, add to [secrets] in " + UserPath(home), Line: "allow = " + renderList(here)})
 	}
 	if sg.UseDefaults != nil && !*sg.UseDefaults && cfg.UseDefaults {
-		l.NotMoved = append(l.NotMoved, "not moved, since a project config may not weaken the protection: use_defaults = false"+
-			"; it cannot be kept for this project alone: to drop the built-in list in every project, add to [secrets] in "+UserPath(home)+": use_defaults = false")
+		l.NotMoved = append(l.NotMoved, NotMoved{Why: mayNot, What: noDefaults,
+			Advice: "it cannot be kept for this project alone: to drop the built-in list in every project, add to [secrets] in " + UserPath(home), Line: noDefaults})
 	}
 	return l, true, nil
 }
@@ -131,8 +164,8 @@ func LegacyProject(home, root string) (l Legacy, ok bool, err error) {
 // leave notes the patterns of a list that the config at to does not have.
 func (l *Legacy) leave(to, key string, old []string, now []Entry, forms func(string) []string) {
 	if list := absent(old, now, forms); len(list) > 0 {
-		l.NotMoved = append(l.NotMoved, fmt.Sprintf("not moved, since %s was there first: %s %s; add to %s under [secrets] there what you still want",
-			to, key, renderList(list), key))
+		l.NotMoved = append(l.NotMoved, NotMoved{Why: cameFirst(to), What: key + " " + renderList(list),
+			Advice: "add to " + key + " under [secrets] there what you still want"})
 	}
 }
 
@@ -160,13 +193,13 @@ func exists(path string) bool {
 func MigrateUser(home string) ([]string, error) {
 	l, ok, err := LegacyUser(home)
 	if err != nil || !ok || !l.Movable {
-		return l.NotMoved, err
+		return l.notMoved(), err
 	}
 	if err := writeNew(UserPath(home), l.text); err != nil {
 		return nil, err
 	}
 	moved := fmt.Sprintf("moved your secret-guard settings from %s to %s; the old file stays as it is", LegacyUserPath(home), UserPath(home))
-	return append([]string{moved}, l.NotMoved...), nil
+	return append([]string{moved}, l.notMoved()...), nil
 }
 
 // MigrateProject moves secret-guard's project settings into .bulkhead.toml in
@@ -174,14 +207,14 @@ func MigrateUser(home string) ([]string, error) {
 func MigrateProject(home, root string) ([]string, error) {
 	l, ok, err := LegacyProject(home, root)
 	if err != nil || !ok || !l.Movable {
-		return l.NotMoved, err
+		return l.notMoved(), err
 	}
 	if err := writeNew(ProjectPath(root), l.text); err != nil {
 		return nil, err
 	}
 	moved := fmt.Sprintf("moved the project's secret-guard settings from %s to %s; commit it, the old file stays as it is",
 		filepath.Base(LegacyProjectPath(root)), filepath.Base(ProjectPath(root)))
-	return append([]string{moved}, l.NotMoved...), nil
+	return append([]string{moved}, l.notMoved()...), nil
 }
 
 // boundTo is a pattern of the project at root rewritten to name the same

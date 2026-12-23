@@ -39,6 +39,8 @@ type env struct {
 	tty    bool
 	in     io.Reader
 	prompt io.Writer
+	// color tells whether the output goes to a terminal that shows color.
+	color bool
 	// deadline is for the hook; hookDeadline when zero.
 	deadline time.Duration
 }
@@ -64,7 +66,7 @@ func main() {
 	// Without it only the places in PATH are guarded.
 	executable, _ := os.Executable()
 	e := env{cwd: cwd, home: home, codexHome: codexHome, executable: executable, stateDir: os.Getenv("XDG_STATE_HOME"), environ: os.Environ(),
-		tty: isTerminal(os.Stdin) && isTerminal(os.Stderr), in: os.Stdin, prompt: os.Stderr}
+		tty: isTerminal(os.Stdin) && isTerminal(os.Stderr), in: os.Stdin, prompt: os.Stderr, color: colorOn()}
 	os.Exit(runWithInput(os.Args[1:], e, os.Stdin, os.Stdout, os.Stderr))
 }
 
