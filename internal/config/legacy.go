@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -51,65 +52,135 @@ func readLegacy(path string) (legacyFile, bool, error) {
 	return f, md.IsDefined("secret_guard"), nil
 }
 
-// MigrateUser moves secret-guard's user settings into the bulkhead user
-// config, once: only while that file does not exist yet. It returns lines
-// for the person, or none when there was nothing to move.
-func MigrateUser(home string) ([]string, error) {
-	to := UserPath(home)
-	if _, err := os.Stat(to); err == nil {
-		return nil, nil
-	}
-	from := LegacyUserPath(home)
-	f, ok, err := readLegacy(from)
-	if err != nil || !ok {
-		return nil, err
-	}
-	sg := f.SecretGuard
-	text := render(sg.RulesUpdate, sg.UseDefaults, sg.Protect, sg.Readonly, sg.Allow)
-	if text == "" {
-		return nil, nil
-	}
-	if err := writeNew(to, text); err != nil {
-		return nil, err
-	}
-	return []string{fmt.Sprintf("moved your secret-guard settings from %s to %s; the old file stays as it is", from, to)}, nil
+// Legacy is what a config of secret-guard still holds.
+type Legacy struct {
+	// Movable is true while install would move its settings: the bulkhead
+	// config that takes them does not exist yet.
+	Movable bool
+	// NotMoved are lines for the person about the rules that the bulkhead
+	// configs do not have and install does not move.
+	NotMoved []string
+	// text is the bulkhead config to write when Movable.
+	text string
 }
 
-// MigrateProject moves secret-guard's project settings into .bulkhead.toml,
-// once: only while that file does not exist yet. Entries that would weaken
-// the protection are not moved, since a project config may not do that; the
-// lines say how to keep them in the user config, bound to this project.
-func MigrateProject(home, root string) ([]string, error) {
-	to := ProjectPath(root)
-	if _, err := os.Stat(to); err == nil {
-		return nil, nil
-	}
-	from := LegacyProjectPath(root)
-	f, ok, err := readLegacy(from)
+// LegacyUser looks at secret-guard's user config; ok is false when it has no
+// settings of secret-guard.
+func LegacyUser(home string) (l Legacy, ok bool, err error) {
+	f, ok, err := readLegacy(LegacyUserPath(home))
 	if err != nil || !ok {
-		return nil, err
+		return l, false, err
 	}
 	sg := f.SecretGuard
+	to := UserPath(home)
+	if !exists(to) {
+		l.text = render(sg.RulesUpdate, sg.UseDefaults, sg.Protect, sg.Readonly, sg.Allow)
+		l.Movable = l.text != ""
+		return l, true, nil
+	}
+	cfg, err := Load(home)
+	if err != nil {
+		return l, true, err
+	}
+	same := func(p string) []string { return []string{p} }
+	l.leave(to, KeyProtect, sg.Protect, cfg.Protect, same)
+	l.leave(to, KeyReadonly, sg.Readonly, cfg.Readonly, same)
+	l.leave(to, KeyAllow, sg.Allow, cfg.Allow, same)
+	if sg.UseDefaults != nil && !*sg.UseDefaults && cfg.UseDefaults {
+		l.NotMoved = append(l.NotMoved, "not moved, since "+to+" was there first: use_defaults = false; add it to [secrets] there if you still want it")
+	}
+	return l, true, nil
+}
+
+// LegacyProject looks at secret-guard's project config. Entries that would
+// weaken the protection never move, since a project config may not do that;
+// the lines say how to keep them in the user config, bound to this project.
+func LegacyProject(home, root string) (l Legacy, ok bool, err error) {
+	f, ok, err := readLegacy(LegacyProjectPath(root))
+	if err != nil || !ok {
+		return l, false, err
+	}
+	sg := f.SecretGuard
+	cfg, err := Load(home, root)
+	if err != nil {
+		return l, true, err
+	}
+	bound := func(p string) []string { return []string{p, boundTo(home, root, p)} }
+	if to := ProjectPath(root); exists(to) {
+		l.leave(filepath.Base(to), KeyProtect, sg.Protect, cfg.Protect, bound)
+		l.leave(filepath.Base(to), KeyReadonly, sg.Readonly, cfg.Readonly, bound)
+	} else {
+		l.text = render(sg.RulesUpdate, nil, sg.Protect, sg.Readonly, nil)
+		l.Movable = l.text != ""
+	}
+	if allow := absent(sg.Allow, cfg.Allow, bound); len(allow) > 0 {
+		here := make([]string, len(allow))
+		for i, p := range allow {
+			here[i] = boundTo(home, root, p)
+		}
+		l.NotMoved = append(l.NotMoved, "not moved, since a project config may not weaken the protection: allow "+renderList(allow)+
+			"; to keep it for this project, add to [secrets] in "+UserPath(home)+": allow = "+renderList(here))
+	}
+	if sg.UseDefaults != nil && !*sg.UseDefaults && cfg.UseDefaults {
+		l.NotMoved = append(l.NotMoved, "not moved: use_defaults = false; only your user config may drop the built-in list, and there it applies to every project")
+	}
+	return l, true, nil
+}
+
+// leave notes the patterns of a list that the config at to does not have.
+func (l *Legacy) leave(to, key string, old []string, now []Entry, forms func(string) []string) {
+	if list := absent(old, now, forms); len(list) > 0 {
+		l.NotMoved = append(l.NotMoved, fmt.Sprintf("not moved, since %s was there first: %s %s; add to %s under [secrets] there what you still want",
+			to, key, renderList(list), key))
+	}
+}
+
+// absent are the patterns of old that now holds in none of their forms.
+func absent(old []string, now []Entry, forms func(string) []string) []string {
 	var out []string
-	if text := render(sg.RulesUpdate, nil, sg.Protect, sg.Readonly, nil); text != "" {
-		if err := writeNew(to, text); err != nil {
-			return nil, err
+	for _, p := range old {
+		if !slices.ContainsFunc(now, func(e Entry) bool { return slices.Contains(forms(p), e.Pattern) }) {
+			out = append(out, p)
 		}
-		out = append(out, fmt.Sprintf("moved the project's secret-guard settings from %s to %s; commit it, the old file stays as it is",
-			filepath.Base(from), filepath.Base(to)))
 	}
-	if len(sg.Allow) > 0 {
-		bound := make([]string, len(sg.Allow))
-		for i, p := range sg.Allow {
-			bound[i] = boundTo(home, root, p)
-		}
-		out = append(out, "not moved, since a project config may not weaken the protection: allow "+renderList(sg.Allow)+
-			"; to keep it for this project, add to [secrets] in "+UserPath(home)+": allow = "+renderList(bound))
+	return out
+}
+
+// exists is true also for a file that cannot be looked at: it is not one to
+// write over.
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// MigrateUser moves secret-guard's user settings into the bulkhead user
+// config, once: only while that file does not exist yet. It returns lines
+// for the person: what moved, and what did not and is missing there.
+func MigrateUser(home string) ([]string, error) {
+	l, ok, err := LegacyUser(home)
+	if err != nil || !ok || !l.Movable {
+		return l.NotMoved, err
 	}
-	if sg.UseDefaults != nil && !*sg.UseDefaults {
-		out = append(out, "not moved: use_defaults = false; only your user config may drop the built-in list, and there it applies to every project")
+	if err := writeNew(UserPath(home), l.text); err != nil {
+		return nil, err
 	}
-	return out, nil
+	moved := fmt.Sprintf("moved your secret-guard settings from %s to %s; the old file stays as it is", LegacyUserPath(home), UserPath(home))
+	return append([]string{moved}, l.NotMoved...), nil
+}
+
+// MigrateProject moves secret-guard's project settings into .bulkhead.toml in
+// the same way, except for those that would weaken the protection.
+func MigrateProject(home, root string) ([]string, error) {
+	l, ok, err := LegacyProject(home, root)
+	if err != nil || !ok || !l.Movable {
+		return l.NotMoved, err
+	}
+	if err := writeNew(ProjectPath(root), l.text); err != nil {
+		return nil, err
+	}
+	moved := fmt.Sprintf("moved the project's secret-guard settings from %s to %s; commit it, the old file stays as it is",
+		filepath.Base(LegacyProjectPath(root)), filepath.Base(ProjectPath(root)))
+	return append([]string{moved}, l.NotMoved...), nil
 }
 
 // boundTo is a pattern of the project at root rewritten to name the same

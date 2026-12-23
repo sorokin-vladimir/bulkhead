@@ -25,9 +25,68 @@ func TestMigrateUserTakesOnlyTheSecretGuardSection(t *testing.T) {
 	if data, _ := os.ReadFile(LegacyUserPath(home)); !strings.Contains(string(data), "[commit_message]") {
 		t.Error("the old file stays")
 	}
+	before, _ := os.ReadFile(UserPath(home))
 	write(t, LegacyUserPath(home), "[secret_guard]\nprotect = [\"x\"]\n")
-	if lines, _ := MigrateUser(home); lines != nil {
+	if _, err := MigrateUser(home); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(UserPath(home)); string(after) != string(before) {
 		t.Error("it moves once: an existing bulkhead config is never overwritten")
+	}
+}
+
+func TestRulesLeftInTheOldFilesAreNamed(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, "app")
+	write(t, LegacyUserPath(home), "[secret_guard]\nprotect = [\"~/vault/**\", \"~/kept\"]\nallow = [\"u.env\"]\nuse_defaults = false\n")
+	write(t, UserPath(home), "[secrets]\nprotect = [\"~/kept\"]\n")
+	write(t, LegacyProjectPath(root), "[secret_guard]\nprotect = [\"a.dat\", \"b.dat\", \"c/d.dat\"]\nreadonly = [\"policy.yml\"]\n")
+	write(t, ProjectPath(root), "[secrets]\nprotect = [\"b.dat\"]\n")
+
+	check := func(migrate func() ([]string, error), want, not []string) {
+		t.Helper()
+		lines, err := migrate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := strings.Join(lines, "\n")
+		for _, w := range want {
+			if !strings.Contains(all, w) {
+				t.Errorf("want %s in: %s", w, all)
+			}
+		}
+		for _, n := range not {
+			if strings.Contains(all, n) {
+				t.Errorf("%s is in the new config, yet named: %s", n, all)
+			}
+		}
+	}
+	user := func() ([]string, error) { return MigrateUser(home) }
+	project := func() ([]string, error) { return MigrateProject(home, root) }
+	check(user, []string{`protect ["~/vault/**"]`, `allow ["u.env"]`, "use_defaults = false"}, []string{"~/kept"})
+	check(project, []string{`protect ["a.dat", "c/d.dat"]`, `readonly ["policy.yml"]`}, []string{"b.dat"})
+	// They are named every time, until the new configs have them.
+	check(project, []string{`protect ["a.dat", "c/d.dat"]`}, nil)
+
+	write(t, UserPath(home), "[secrets]\nuse_defaults = false\nprotect = [\"~/kept\", \"~/vault/**\", \"~/app/c/d.dat\"]\nallow = [\"u.env\"]\n")
+	write(t, ProjectPath(root), "[secrets]\nprotect = [\"a.dat\", \"b.dat\"]\nreadonly = [\"policy.yml\"]\n")
+	for _, migrate := range []func() ([]string, error){user, project} {
+		if lines, err := migrate(); err != nil || len(lines) != 0 {
+			t.Errorf("nothing is left: %v %v", lines, err)
+		}
+	}
+}
+
+func TestAdviceOnAllowGoesOnceItIsFollowed(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, "app")
+	write(t, LegacyProjectPath(root), "[secret_guard]\nallow = [\".env.ci\"]\n")
+	if lines, _ := MigrateProject(home, root); len(lines) != 1 {
+		t.Fatalf("got %v", lines)
+	}
+	write(t, UserPath(home), "[secrets]\nallow = [\"~/app/**/.env.ci\"]\n")
+	if lines, _ := MigrateProject(home, root); len(lines) != 0 {
+		t.Errorf("got %v", lines)
 	}
 }
 

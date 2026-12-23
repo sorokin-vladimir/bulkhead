@@ -32,6 +32,15 @@ func installCmd(args []string, e env) (string, error) {
 		o.Level = install.Strict
 	}
 
+	// Settings move only once, so a call that cannot end well must not start.
+	_, cfg, err := load(e)
+	if err != nil {
+		return "", err
+	}
+	if _, err := adapterNamed(e, cfg, *name); err != nil {
+		return "", errors.New("install " + err.Error())
+	}
+
 	var report strings.Builder
 	if !*dryRun {
 		for _, migrate := range []func() ([]string, error){

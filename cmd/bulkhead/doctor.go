@@ -18,6 +18,7 @@ func doctorCmd(e env) (string, int, error) {
 	root := set.Root()
 	findings := doctor.Run(doctor.Env{
 		Root:    root,
+		Home:    e.home,
 		Set:     set,
 		Hosts:   adapters(e, cfg, true),
 		Environ: e.environ,

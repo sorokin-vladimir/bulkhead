@@ -45,6 +45,7 @@ const (
 // Env is everything the checks read.
 type Env struct {
 	Root  string
+	Home  string
 	Set   *rules.Set
 	Hosts []host.Adapter
 	// Environ is the environment the agent would inherit, as KEY=VALUE.
@@ -75,9 +76,7 @@ func Run(e Env) []Finding {
 	if f, ok := ignored(e); ok {
 		out = append(out, f)
 	}
-	if f, ok := legacyConfig(e); ok {
-		out = append(out, f)
-	}
+	out = append(out, legacyConfigs(e, p)...)
 	for _, h := range e.Hosts {
 		out = append(out, h.Check(p)...)
 	}
@@ -120,17 +119,50 @@ func ignored(e Env) (Finding, bool) {
 	return Finding{Status: Warn, Check: CheckConfig, Detail: "ignored in " + filepath.Base(config.ProjectPath(e.Root)) + ": " + strings.Join(parts, ", ")}, true
 }
 
-// legacyConfig reports secret-guard's project config, which bulkhead does
-// not read: install moves it while .bulkhead.toml does not exist.
-func legacyConfig(e Env) (Finding, bool) {
-	old := filepath.Base(config.LegacyProjectPath(e.Root))
-	if _, err := os.Stat(config.LegacyProjectPath(e.Root)); err != nil {
-		return Finding{}, false
+// legacyConfigs reports secret-guard's configs, which bulkhead does not read:
+// what install would move, and the rules that got lost on the way.
+func legacyConfigs(e Env, p host.Project) []Finding {
+	var out []Finding
+	warn := func(detail string) { out = append(out, Finding{Status: Warn, Check: host.CheckLegacy, Detail: detail}) }
+	look := func(old string, l config.Legacy, ok bool, err error, done string) {
+		switch {
+		case err != nil:
+			warn(err.Error())
+			return
+		case !ok:
+			return
+		case l.Movable:
+			warn(old + " is secret-guard's and bulkhead does not read it: run " + installCommand(e, p) + " to move its settings")
+		case len(l.NotMoved) == 0 && done != "":
+			warn(old + " is no longer read, " + done)
+		}
+		for _, line := range l.NotMoved {
+			warn(old + " is no longer read: " + line)
+		}
 	}
-	if _, err := os.Stat(config.ProjectPath(e.Root)); err != nil {
-		return Finding{Status: Warn, Check: host.CheckLegacy, Detail: old + " is secret-guard's and bulkhead does not read it: run bulkhead install to move its settings"}, true
+	user, ok, err := config.LegacyUser(e.Home)
+	// The user file may hold settings of other tools: nothing to remove.
+	look(config.LegacyUserPath(e.Home), user, ok, err, "")
+	project, ok, err := config.LegacyProject(e.Home, e.Root)
+	look(filepath.Base(config.LegacyProjectPath(e.Root)), project, ok, err,
+		".bulkhead.toml is: remove the old file once secret-guard is gone from this project")
+	return out
+}
+
+// installCommand is an install command for a host this project uses, or for
+// the first one there is.
+func installCommand(e Env, p host.Project) string {
+	if len(e.Hosts) == 0 {
+		return "bulkhead install"
 	}
-	return Finding{Status: Warn, Check: host.CheckLegacy, Detail: old + " is no longer read, .bulkhead.toml is: remove the old file once secret-guard is gone from this project"}, true
+	name := e.Hosts[0].Name()
+	for _, h := range e.Hosts {
+		if h.Hooks(p) != host.HooksAbsent {
+			name = h.Name()
+			break
+		}
+	}
+	return "bulkhead install --host " + name
 }
 
 // hooks checks that each set-up host carries bulkhead's hooks: at the

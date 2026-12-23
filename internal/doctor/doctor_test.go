@@ -44,6 +44,7 @@ func newFixture(t *testing.T, files ...string) *fixture {
 	set := rules.New(root, home, rules.DefaultProtect(), rules.DefaultAllow())
 	f.env = Env{
 		Root:    root,
+		Home:    home,
 		Set:     set,
 		Tracked: func(rel string) bool { return f.tracked[filepath.ToSlash(rel)] },
 	}

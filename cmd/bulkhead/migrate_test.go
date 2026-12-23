@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,6 +26,58 @@ func legacyProject(t *testing.T) (env, string) {
 	writeFile(t, root, ".sorokin-skills.toml", "[secret_guard]\nprotect = [\"config/vault.dat\"]\nallow = [\".env.ci\"]\n")
 	writeFile(t, e.home, ".config/sorokin-skills/config.toml", "[commit_message]\noutput = \"command\"\n\n[secret_guard]\nrules_update = \"install\"\n")
 	return e, root
+}
+
+// The protection must not get lost because .bulkhead.toml came first.
+func TestRulesOfSecretGuardAreNamedWhenBulkheadConfigCameFirst(t *testing.T) {
+	e, root := legacyProject(t)
+	if r := call(e, "protect", "other.dat"); r.code != 0 {
+		t.Fatalf("got %+v", r)
+	}
+	for _, cmd := range [][]string{{"doctor"}, {"install", "--host", "claude"}, {"doctor"}} {
+		if r := call(e, cmd...); !strings.Contains(r.stdout, `protect ["config/vault.dat"]`) {
+			t.Errorf("%v names the rule that was not moved: %s", cmd, r.stdout)
+		}
+	}
+	writeFile(t, root, ".bulkhead.toml", "[secrets]\nprotect = [\"other.dat\", \"config/vault.dat\"]\n")
+	globalConfig(t, e, "[secrets]\nallow = [\""+filepath.ToSlash(root)+"/**/.env.ci\"]\n")
+	r := call(e, "doctor")
+	if strings.Contains(r.stdout, "vault.dat\"]") || !strings.Contains(r.stdout, "remove the old file") {
+		t.Errorf("only now may the old file go: %s", r.stdout)
+	}
+}
+
+func TestInstallChecksTheHostBeforeItWrites(t *testing.T) {
+	for _, args := range [][]string{{"install"}, {"install", "--host", "nope"}} {
+		e, root := legacyProject(t)
+		if r := call(e, args...); r.code != 2 {
+			t.Errorf("%v: got %+v", args, r)
+		}
+		for _, p := range []string{config.UserPath(e.home), config.ProjectPath(root)} {
+			if _, err := os.Stat(p); err == nil {
+				t.Errorf("%v wrote %s", args, p)
+			}
+		}
+	}
+}
+
+func TestDoctorPrintsAnInstallCommandThatWorks(t *testing.T) {
+	e, root := legacyProject(t)
+	r := call(e, "doctor")
+	_, rest, ok := strings.Cut(r.stdout, "does not read it: run bulkhead ")
+	if !ok {
+		t.Fatalf("got %s", r.stdout)
+	}
+	args := strings.Fields(rest)[:3]
+	if r := call(e, args...); r.code != 0 || !strings.Contains(r.stdout, "moved the project's") {
+		t.Errorf("%v: got %+v", args, r)
+	}
+
+	// Another tool's file is not secret-guard's.
+	writeFile(t, root, ".sorokin-skills.toml", "[commit_message]\noutput = \"text\"\n")
+	if r := call(e, "doctor"); strings.Contains(r.stdout, ".sorokin-skills.toml") {
+		t.Errorf("no [secret_guard] section, nothing to say: %s", r.stdout)
+	}
 }
 
 func TestInstallReplacesSecretGuard(t *testing.T) {
