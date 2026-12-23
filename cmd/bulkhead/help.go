@@ -52,6 +52,8 @@ Examples:
 covers it now and updates the hosts already set up in the project. A path
 inside the project is stored relative to its root; a file at the root, with
 no slash, is protected by that name at any depth. A glob is stored as given.
+When an allow would open the path all the same, nothing is written and the
+exit code is 1.
 
   --readonly  the agent may read the file but not change it
   --user      write to your user config, for every project; the path then

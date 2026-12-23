@@ -35,6 +35,12 @@ func protectCmd(args []string, e env) (string, int, error) {
 	if line, protected := describe(set, path, abs); protected || (*readonly && isReadonly) {
 		return line + "; nothing to do\n", 0, nil
 	}
+	pattern := patternFor(e, set.Root(), path, *user)
+	if !*readonly {
+		if why := defeated(e, set, path, abs, pattern, *user); why != "" {
+			return why, 1, nil
+		}
+	}
 	if !hasGlob(path) {
 		if _, err := os.Stat(abs); err != nil {
 			fmt.Fprintf(&b, "%s does not exist yet; the rule covers it once it does\n", path)
@@ -44,7 +50,6 @@ func protectCmd(args []string, e env) (string, int, error) {
 	if *readonly {
 		key = config.KeyReadonly
 	}
-	pattern := patternFor(e, set.Root(), path, *user)
 	file := configFile(e, set.Root(), *user)
 	if _, err := config.AddPattern(file, key, pattern); err != nil {
 		return "", 0, err
@@ -54,6 +59,26 @@ func protectCmd(args []string, e env) (string, int, error) {
 		return "", 0, err
 	}
 	return b.String(), 0, nil
+}
+
+// defeated tells why protecting path by pattern would change nothing: an
+// allow rule opens it all the same. Empty when the rule has an effect.
+func defeated(e env, set *rules.Set, path, abs, pattern string, user bool) string {
+	source := config.ProjectSource
+	if user {
+		source = config.UserSource
+	}
+	after := set.With([]string{pattern}, nil, source)
+	rule, ok := after.AllowedBy(abs)
+	if !ok {
+		return ""
+	}
+	if rule.Source == rules.DefaultSource {
+		return fmt.Sprintf("nothing written: the built-in allow %q opens %s, and only a protect without a glob wins over it; name the file itself to protect it\n",
+			rule.Pattern, path)
+	}
+	return fmt.Sprintf("nothing written: allow %q in %s opens %s and wins over protect; take it out there first\n",
+		rule.Pattern, shown(e, config.UserPath(e.home)), path)
 }
 
 // unprotectCmd shows how to open a path up. It changes nothing itself, so an

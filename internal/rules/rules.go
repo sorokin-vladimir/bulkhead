@@ -6,8 +6,10 @@
 //   - "~/" prefix: anchored to the home directory;
 //   - leading "/": an absolute path.
 //
-// An allow rule wins over a protect rule. A symlink is judged by its own path
-// and by the path it points to, so a link to a protected file is protected.
+// For one path the upper rule wins: self-protection; an allow of the user
+// config; a protect without a glob; the built-in allow; a protect with a glob
+// and the built-in list. A symlink is judged by its own path and by the path
+// it points to, so a link to a protected file is protected.
 package rules
 
 import (
@@ -207,9 +209,36 @@ func within(p, dir string) bool {
 }
 
 func (s *Set) allowed(p string) bool {
-	_, ok := s.find(s.allow, p)
+	_, ok := s.allowRule(p)
 	return ok
 }
+
+// allowRule is the allow rule that opens p. A built-in one gives way to a
+// protect rule of a config without a glob.
+func (s *Set) allowRule(p string) (Rule, bool) {
+	p = Fold(p)
+	var builtIn Rule
+	for _, rule := range s.allow {
+		if !s.matches(rule.Pattern, p) {
+			continue
+		}
+		if rule.Source != DefaultSource {
+			return rule, true
+		}
+		builtIn = rule
+	}
+	if builtIn.Pattern == "" {
+		return Rule{}, false
+	}
+	for _, rule := range s.protect {
+		if rule.Source != DefaultSource && !hasGlob(rule.Pattern) && s.matches(rule.Pattern, p) {
+			return Rule{}, false
+		}
+	}
+	return builtIn, true
+}
+
+func hasGlob(pattern string) bool { return strings.ContainsAny(pattern, "*?[{") }
 
 // Kind is the form of a pattern, which decides what it is anchored to.
 type Kind int
@@ -247,12 +276,18 @@ func (s *Set) Protected() []Rule { return append([]Rule(nil), s.protect...) }
 
 // Allowed reports whether an allow rule covers p or the file p links to.
 func (s *Set) Allowed(p string) bool {
+	_, ok := s.AllowedBy(p)
+	return ok
+}
+
+// AllowedBy is the allow rule Allowed goes by.
+func (s *Set) AllowedBy(p string) (Rule, bool) {
 	for _, candidate := range variants(p) {
-		if s.allowed(candidate) {
-			return true
+		if rule, ok := s.allowRule(candidate); ok {
+			return rule, true
 		}
 	}
-	return false
+	return Rule{}, false
 }
 
 // MatchesRule reports whether rule alone covers the absolute path p.
@@ -277,7 +312,7 @@ func (s *Set) Short(p string) string {
 // path p: the person meant this file, not a folder or a kind of files.
 func (s *Set) Named(p string) bool {
 	for _, rule := range s.protect {
-		if !strings.ContainsAny(rule.Pattern, "*?[{") && s.MatchesRule(rule, p) {
+		if !hasGlob(rule.Pattern) && s.MatchesRule(rule, p) {
 			return true
 		}
 	}

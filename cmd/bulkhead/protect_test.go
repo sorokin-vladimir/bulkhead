@@ -42,6 +42,58 @@ func TestProtectAddsTheRuleAndUpdatesTheHost(t *testing.T) {
 	}
 }
 
+// The person who names a file means it, so the built-in exceptions give way;
+// a glob keeps them, and an allow of the person's own wins over both.
+func TestProtectWithAnExactPathBeatsTheBuiltInAllow(t *testing.T) {
+	e, root := setup(t)
+	e.cwd = root
+	writeFile(t, root, "keys/deploy.pub", "ssh-ed25519 AAAA")
+	call(e, "install", "--host", "claude")
+	r := call(e, "protect", ".env.example")
+	if r.code != 0 || !strings.Contains(r.stdout, `.env.example: protected by ".env.example" (project)`) {
+		t.Errorf("got %+v", r)
+	}
+	if d := preDecision(t, e, root, "Read", map[string]any{"file_path": filepath.Join(root, ".env.example")}); d != "deny" {
+		t.Errorf("the hook refuses the file: %s", d)
+	}
+	if !strings.Contains(read(t, filepath.Join(root, ".claude/settings.json")), "Read(**/.env.example)") {
+		t.Error("the host gets the rule")
+	}
+
+	projectConfig(t, root, "[secrets]\nprotect = [\"keys/**\", \".env.example\"]\n")
+	if r := call(e, "check", "keys/deploy.pub"); r.code != 0 {
+		t.Errorf("a glob leaves public keys open: %+v", r)
+	}
+	globalConfig(t, e, "[secrets]\nallow = [\".env.example\"]\n")
+	if r := call(e, "check", ".env.example"); r.code != 0 {
+		t.Errorf("the person's own allow wins: %+v", r)
+	}
+}
+
+func TestProtectWritesNoRuleAnAllowDefeats(t *testing.T) {
+	for _, tc := range []struct{ name, user, path, allow, advice string }{
+		{"own allow", "[secrets]\nallow = [\"vault.*\"]\n", "vault.dat", `"vault.*"`, ".config/bulkhead/config.toml"},
+		{"built-in allow", "", "*.pub", `"*.pub"`, "name the file"},
+	} {
+		e, root := setup(t)
+		e.cwd = root
+		if tc.user != "" {
+			globalConfig(t, e, tc.user)
+		}
+		r := call(e, "protect", tc.path)
+		if r.code != 1 || !strings.Contains(r.stdout, tc.allow) || !strings.Contains(r.stdout, tc.advice) {
+			t.Errorf("%s: says what opens the file and what to do: %+v", tc.name, r)
+		}
+		if _, err := os.Stat(filepath.Join(root, ".bulkhead.toml")); err == nil {
+			t.Errorf("%s: a rule with no effect is written", tc.name)
+		}
+		// An allow lifts no read-only rule, so this one has an effect.
+		if r := call(e, "protect", "--readonly", tc.path); r.code != 0 {
+			t.Errorf("%s: got %+v", tc.name, r)
+		}
+	}
+}
+
 func TestProtectAtTheRootCoversTheNameEverywhere(t *testing.T) {
 	e, root := setup(t)
 	e.cwd = root

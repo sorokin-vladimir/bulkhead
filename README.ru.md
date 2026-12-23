@@ -204,7 +204,7 @@ bulkhead doctor
 
 ## Конфиг
 
-Встроенный список покрывает dotenv-файлы (`.env`, `.env.local`, `.env.production` и подобные), ключи (`*.pem`, `*.key`, `id_rsa`, `id_ed25519`), `.netrc`, `.git-credentials`, `secrets/**` и credentials в домашней папке (`~/.aws/credentials`, `~/.kube/config`, `~/.npmrc`, `~/.config/gh/hosts.yml`). Шаблоны остаются читаемыми: `.env.example`, `.env.sample`, `*.pub`.
+Встроенный список покрывает dotenv-файлы (`.env`, `.env.local`, `.env.production` и подобные), ключи (`*.pem`, `*.key`, `id_rsa`, `id_ed25519`), `.netrc`, `.git-credentials`, `secrets/**` и credentials в домашней папке (`~/.aws/credentials`, `~/.kube/config`, `~/.npmrc`, `~/.config/gh/hosts.yml`). Шаблоны остаются читаемыми: `.env.example`, `.env.sample`, `*.pub`. Глоб в `protect` их не закрывает; чтобы защитить такой файл, назови его самого, например `protect = [".env.example"]`.
 
 Свои правила добавляются в `.bulkhead.toml` в проекте или в `~/.config/bulkhead/config.toml`, конфиг пользователя, для всех проектов:
 
@@ -213,7 +213,7 @@ bulkhead doctor
 protect = ["config/master.key", "deploy/*.json"]
 ```
 
-Или пусть файл правит bulkhead: `bulkhead protect config/vault.dat` добавляет строку (`--readonly` для файла, который агенту можно читать, но не менять, `--user` для конфига пользователя), показывает правило, которое теперь покрывает путь, и обновляет хосты, уже настроенные в проекте. Агенту её запускать можно: она только ужесточает.
+Или пусть файл правит bulkhead: `bulkhead protect config/vault.dat` добавляет строку (`--readonly` для файла, который агенту можно читать, но не менять, `--user` для конфига пользователя), показывает правило, которое теперь покрывает путь, и обновляет хосты, уже настроенные в проекте. Если путь всё равно открыл бы `allow`, она ничего не пишет и называет этот `allow`. Агенту её запускать можно: она только ужесточает.
 
 `bulkhead unprotect <path>` — обратный путь, но сама она ничего не меняет. Она печатает команду, которую ты читаешь и запускаешь в своём терминале:
 

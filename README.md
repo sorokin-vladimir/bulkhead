@@ -204,7 +204,7 @@ Secrets stay out of the journal in either mode. Nothing in it comes from the con
 
 ## Config
 
-The built-in list covers dotenv files (`.env`, `.env.local`, `.env.production` and the like), keys (`*.pem`, `*.key`, `id_rsa`, `id_ed25519`), `.netrc`, `.git-credentials`, `secrets/**`, and credentials in your home folder (`~/.aws/credentials`, `~/.kube/config`, `~/.npmrc`, `~/.config/gh/hosts.yml`). Templates stay readable: `.env.example`, `.env.sample`, `*.pub`.
+The built-in list covers dotenv files (`.env`, `.env.local`, `.env.production` and the like), keys (`*.pem`, `*.key`, `id_rsa`, `id_ed25519`), `.netrc`, `.git-credentials`, `secrets/**`, and credentials in your home folder (`~/.aws/credentials`, `~/.kube/config`, `~/.npmrc`, `~/.config/gh/hosts.yml`). Templates stay readable: `.env.example`, `.env.sample`, `*.pub`. A glob in `protect` leaves them open; to protect one, name the file itself, as in `protect = [".env.example"]`.
 
 Add your own in `.bulkhead.toml` in the project, or in `~/.config/bulkhead/config.toml`, the user config, for every project:
 
@@ -213,7 +213,7 @@ Add your own in `.bulkhead.toml` in the project, or in `~/.config/bulkhead/confi
 protect = ["config/master.key", "deploy/*.json"]
 ```
 
-Or let bulkhead edit the file: `bulkhead protect config/vault.dat` adds the line (`--readonly` for a file the agent may read but not change, `--user` for your user config), shows the rule that covers the path now and updates the hosts already set up in the project. The agent may run it, since it only tightens.
+Or let bulkhead edit the file: `bulkhead protect config/vault.dat` adds the line (`--readonly` for a file the agent may read but not change, `--user` for your user config), shows the rule that covers the path now and updates the hosts already set up in the project. When an `allow` would open the path all the same, it writes nothing and names that `allow`. The agent may run it, since it only tightens.
 
 `bulkhead unprotect <path>` is the way back, but it changes nothing itself. It prints a command for you to read and run in your own terminal:
 
