@@ -10,7 +10,11 @@ bulkhead keeps secret values (`.env`, keys, credentials) out of your context. Th
 - **Whether a command would pass:** `bulkhead check -- <command>` shows what each module decides, as the hook would, without running it.
 - **Whether a variable is set:** `test -n "$NAME" && echo set`.
 - **A program needs the secret:** run the program itself (`npm test`, `go run .`, `docker compose up`). It reads the file inside its own process, and that is allowed.
-- **`[REDACTED:KEY_NAME]` in output:** the value is there and it is the one stored under KEY_NAME. Reason about it by name: present, loaded, passed where it belongs. A lowercase kind such as `[REDACTED:github-token]` means a token recognized by its format, stored under no known key: when it sits in a file that is not protected, tell the person where.
+- **`[REDACTED:KIND:NAME]` in output:** the value is there, and the stub says where it comes from. Reason about it by name: present, loaded, passed where it belongs.
+  - `KEY:DB_PASSWORD`: stored under this key in a protected file. `HOST:db.example.com`: the password for this host.
+  - `ENV:GITHUB_TOKEN`: the value of this environment variable.
+  - `FORMAT:github-token`: a token recognized by its look, stored under no known key. When it sits in a file that is not protected, tell the person where.
+  - `FILE:secrets/prod`: from this protected file, which gives no key. This kind can be a guess. When the hidden text is plainly no secret, such as a name or a version, tell the person so, and that if nothing in the whole file is secret they can open it with `bulkhead unprotect <path>` in their own terminal. That opens every value in the file, so the decision is theirs.
 - **A key is missing or needs a new value:** tell the person which key, in which file, and what it is for. They edit the file. Templates such as `.env.example` you edit yourself.
 
 ## Choosing what is protected

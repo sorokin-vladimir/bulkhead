@@ -71,6 +71,9 @@ type Config struct {
 	Protect        []Entry
 	Allow          []Entry
 	Readonly       []Entry
+	// MaskDocs takes values to mask from protected documentation too. Either
+	// config may turn it on.
+	MaskDocs bool
 
 	// CodexAsk is AskDeny or AskAllow.
 	CodexAsk string
@@ -90,6 +93,7 @@ type file struct {
 		Protect     []string `toml:"protect"`
 		Allow       []string `toml:"allow"`
 		Readonly    []string `toml:"readonly"`
+		MaskDocs    *bool    `toml:"mask_docs"`
 	} `toml:"secrets"`
 	Codex struct {
 		Ask string `toml:"ask"`
@@ -183,6 +187,14 @@ func (cfg *Config) apply(f file, user bool, md toml.MetaData) error {
 			cfg.UseDefaults = *s.UseDefaults
 		case !*s.UseDefaults:
 			ignore("secrets.use_defaults", reasonWeakens)
+		}
+	}
+	if s.MaskDocs != nil {
+		switch {
+		case user, *s.MaskDocs:
+			cfg.MaskDocs = *s.MaskDocs
+		default:
+			ignore("secrets.mask_docs", reasonWeakens)
 		}
 	}
 	for _, p := range s.Protect {

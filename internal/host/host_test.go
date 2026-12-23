@@ -170,7 +170,7 @@ func TestPostMasksClaudeOutputInPlace(t *testing.T) {
 	})
 	hso, _ := v["hookSpecificOutput"].(map[string]any)
 	updated, _ := hso["updatedToolOutput"].(map[string]any)
-	if updated["stdout"] != "token=[REDACTED:API_TOKEN]\n" || updated["isImage"] != false {
+	if updated["stdout"] != "token=[REDACTED:KEY:API_TOKEN]\n" || updated["isImage"] != false {
 		t.Errorf("got %v", v)
 	}
 }
@@ -183,7 +183,7 @@ func TestPostMasksCodexOutputByReplacingTheResult(t *testing.T) {
 		"tool_response": "token=tok-7f3a9c11\n",
 	})
 	reason, _ := v["reason"].(string)
-	if v["decision"] != "block" || strings.Contains(reason, "tok-7f3a9c11") || !strings.Contains(reason, "[REDACTED:API_TOKEN]") {
+	if v["decision"] != "block" || strings.Contains(reason, "tok-7f3a9c11") || !strings.Contains(reason, "[REDACTED:KEY:API_TOKEN]") {
 		t.Errorf("got %v", v)
 	}
 }
@@ -199,7 +199,7 @@ func TestPostMasksSecretEnvironmentValues(t *testing.T) {
 		"tool_response": `export WTF_GITHUB_TOKEN="github_pat_11ABCDEF"` + "\nexport PATH=/usr/bin:/bin\nSHORT_TOKEN=abc\n",
 	})
 	hso, _ := v["hookSpecificOutput"].(map[string]any)
-	want := `export WTF_GITHUB_TOKEN="[REDACTED:WTF_GITHUB_TOKEN]"` + "\nexport PATH=/usr/bin:/bin\nSHORT_TOKEN=abc\n"
+	want := `export WTF_GITHUB_TOKEN="[REDACTED:ENV:WTF_GITHUB_TOKEN]"` + "\nexport PATH=/usr/bin:/bin\nSHORT_TOKEN=abc\n"
 	if hso["updatedToolOutput"] != want {
 		t.Errorf("got %v", v)
 	}

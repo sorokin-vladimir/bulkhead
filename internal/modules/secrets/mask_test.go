@@ -31,7 +31,7 @@ func maskProject(t *testing.T) (*rules.Set, string) {
 
 func TestSecretsComeFromProtectedFilesOnly(t *testing.T) {
 	set, _ := maskProject(t)
-	secrets, err := Secrets(set)
+	secrets, err := Secrets(set, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,19 +56,19 @@ func TestSecretsComeFromProtectedFilesOnly(t *testing.T) {
 
 func TestMaskReplacesEveryOccurrence(t *testing.T) {
 	set, _ := maskProject(t)
-	secrets, _ := Secrets(set)
+	secrets, _ := Secrets(set, false)
 	out, changed := Mask("token tok-7f3a9c11 again tok-7f3a9c11; db postgres://app:hunter2pass@db/app", secrets)
 	if !changed || strings.Contains(out, "tok-7f3a9c11") || strings.Contains(out, "hunter2pass") {
 		t.Fatalf("got %q", out)
 	}
-	if !strings.Contains(out, "[REDACTED:API_TOKEN]") || !strings.Contains(out, "[REDACTED:DB_URL]") {
+	if !strings.Contains(out, "[REDACTED:KEY:API_TOKEN]") || !strings.Contains(out, "[REDACTED:KEY:DB_URL]") {
 		t.Errorf("got %q", out)
 	}
 }
 
 func TestMaskCatchesAPasswordOutsideItsURL(t *testing.T) {
 	set, _ := maskProject(t)
-	secrets, _ := Secrets(set)
+	secrets, _ := Secrets(set, false)
 	out, changed := Mask("connecting with password hunter2pass", secrets)
 	if !changed || strings.Contains(out, "hunter2pass") {
 		t.Errorf("got %q", out)
@@ -77,7 +77,7 @@ func TestMaskCatchesAPasswordOutsideItsURL(t *testing.T) {
 
 func TestMaskLeavesCleanTextAlone(t *testing.T) {
 	set, _ := maskProject(t)
-	secrets, _ := Secrets(set)
+	secrets, _ := Secrets(set, false)
 	if out, changed := Mask("PORT is 5432, DEBUG=true", secrets); changed || out != "PORT is 5432, DEBUG=true" {
 		t.Errorf("got %q, %v", out, changed)
 	}
@@ -85,7 +85,7 @@ func TestMaskLeavesCleanTextAlone(t *testing.T) {
 
 func TestMaskWalksJSONValues(t *testing.T) {
 	set, _ := maskProject(t)
-	secrets, _ := Secrets(set)
+	secrets, _ := Secrets(set, false)
 	in := map[string]any{
 		"stdout":      "value: tok-7f3a9c11\n",
 		"stderr":      "",
@@ -97,7 +97,7 @@ func TestMaskWalksJSONValues(t *testing.T) {
 		t.Fatal("want a change")
 	}
 	m := out.(map[string]any)
-	if m["stdout"] != "value: [REDACTED:API_TOKEN]\n" || m["interrupted"] != false {
+	if m["stdout"] != "value: [REDACTED:KEY:API_TOKEN]\n" || m["interrupted"] != false {
 		t.Errorf("got %+v", m)
 	}
 	if strings.Contains(stringify(out), "tok-7f3a9c11") {

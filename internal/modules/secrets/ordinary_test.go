@@ -3,8 +3,10 @@ package secrets
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/sorokin-vladimir/bulkhead/internal/keys"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
@@ -29,7 +31,7 @@ func TestWorthMasking(t *testing.T) {
 	}
 }
 
-func TestReplaceTokenStandsAlone(t *testing.T) {
+func TestMaskedValueStandsAlone(t *testing.T) {
 	for _, tc := range []struct{ text, value, want string }{
 		{"x=hunter2 y", "hunter2", "x=[R] y"},
 		{"hunter2s", "hunter2", "hunter2s"},
@@ -42,7 +44,8 @@ func TestReplaceTokenStandsAlone(t *testing.T) {
 		{"-key-abc", "-key-", "[R]abc"},
 		{"hunter2", "hunter2", "[R]"},
 	} {
-		got, changed := replaceToken(tc.text, tc.value, "[R]")
+		got, changed := Mask(tc.text, []Secret{{keys.KeyName, "K", tc.value}})
+		got = strings.ReplaceAll(got, "[REDACTED:KEY:K]", "[R]")
 		if got != tc.want || changed != (got != tc.text) {
 			t.Errorf("%q in %q: got %q %v, want %q", tc.value, tc.text, got, changed, tc.want)
 		}
@@ -57,13 +60,13 @@ func TestOrdinaryWordsInProtectedFilesStayReadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := rules.New(root, t.TempDir(), rules.DefaultProtect(), rules.DefaultAllow())
-	secrets, err := Secrets(set)
+	secrets, err := Secrets(set, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := "5 wrong passwords in a row; set NODE_ENV to development; token tok-7f3a9c11"
 	got, _ := Mask(text, secrets)
-	want := "5 wrong passwords in a row; set NODE_ENV to development; token [REDACTED:API_TOKEN]"
+	want := "5 wrong passwords in a row; set NODE_ENV to development; token [REDACTED:KEY:API_TOKEN]"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}

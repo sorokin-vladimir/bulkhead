@@ -31,6 +31,8 @@ type Module struct {
 	// guardOnly keeps just the self-protection: the person turned the module
 	// off, but nothing may switch the protection itself off.
 	guardOnly bool
+	// maskDocs also takes values from protected documentation.
+	maskDocs bool
 }
 
 // New returns the module for one project's rule set.
@@ -44,6 +46,14 @@ func New(set *rules.Set, home string) *Module {
 func (m *Module) GuardOnly() *Module {
 	out := *m
 	out.guardOnly = true
+	return &out
+}
+
+// MaskDocs returns the module that masks values of protected documentation
+// too. It changes only what is looked for in output, never what may be read.
+func (m *Module) MaskDocs() *Module {
+	out := *m
+	out.maskDocs = true
 	return &out
 }
 
@@ -95,11 +105,11 @@ func (m *Module) Filter(a core.Action, out any) (any, bool, error) {
 	if out == nil || m.guardOnly {
 		return out, false, nil
 	}
-	fromFiles, err := Secrets(m.set)
+	secrets, err := Secrets(m.set, m.maskDocs)
 	if err != nil {
 		return nil, false, err
 	}
-	masked, changed := MaskValue(out, allSecrets(fromFiles, EnvSecrets(a.Env)))
+	masked, changed := MaskValue(out, append(secrets, EnvSecrets(a.Env)...))
 	return masked, changed, nil
 }
 
@@ -134,7 +144,7 @@ func (c Context) keys(file string) Decision {
 	if err != nil {
 		return Decision{Deny: true, Rule: ruleKeys, Reason: "bulkhead keys: " + err.Error()}
 	}
-	list, err := keys.Parse(file, data)
+	list, err := keys.Parse(c.abs(file), data)
 	if err != nil {
 		return Decision{Deny: true, Rule: ruleKeys, Reason: fmt.Sprintf("bulkhead keys %s: %v", file, err)}
 	}

@@ -55,7 +55,7 @@ func TestTokensAreMaskedByFormat(t *testing.T) {
 		{"Stripe secret", "sk_live_" + fill(24), "stripe-key"},
 		{"Stripe restricted", "rk_live_" + fill(99), "stripe-key"},
 	} {
-		want := "[REDACTED:" + tc.kind + "]"
+		want := "[REDACTED:FORMAT:" + tc.kind + "]"
 		for _, around := range []string{
 			"%", "key: %\n", `{"key":"%"}`, "https://u:%@host/x", "KEY=% other", "%,%",
 			`line\n%\n`, "\x1b[32m%\x1b[0m", "PREFIX_%",
@@ -69,7 +69,7 @@ func TestTokensAreMaskedByFormat(t *testing.T) {
 }
 
 func TestPrivateKeyBlocksAreMasked(t *testing.T) {
-	const want = "[REDACTED:private-key]"
+	const want = "[REDACTED:FORMAT:private-key]"
 	lines := fill(64) + "\n" + fill(64) + "\nc2hvcnQ="
 	for _, label := range []string{"PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY", "OPENSSH PRIVATE KEY", "ENCRYPTED PRIVATE KEY", "PGP PRIVATE KEY BLOCK"} {
 		if got := post(t, "before\n"+pemKey(label, lines)+"\nafter"); got != "before\n"+want+"\nafter" {
@@ -123,7 +123,7 @@ func TestAKnownValueKeepsItsKeyName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "mine [REDACTED:GITHUB_TOKEN] other [REDACTED:github-token]" {
+	if got != "mine [REDACTED:ENV:GITHUB_TOKEN] other [REDACTED:FORMAT:github-token]" {
 		t.Errorf("got %v", got)
 	}
 }

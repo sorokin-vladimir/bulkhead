@@ -98,6 +98,26 @@ func TestProjectMayRepeatWhatTightens(t *testing.T) {
 	}
 }
 
+func TestMaskDocsMayOnlyBeTurnedOnByTheProject(t *testing.T) {
+	const on, off = "[secrets]\nmask_docs = true\n", "[secrets]\nmask_docs = false\n"
+	for _, tc := range []struct {
+		user, project string
+		want          bool
+		ignored       int
+	}{
+		{"", "", false, 0},
+		{on, "", true, 0},
+		{"", on, true, 0},
+		{off, on, true, 0},
+		{on, off, true, 1},
+	} {
+		cfg := load(t, tc.user, tc.project)
+		if cfg.MaskDocs != tc.want || len(cfg.Ignored) != tc.ignored {
+			t.Errorf("user %q, project %q: got %v, ignored %+v", tc.user, tc.project, cfg.MaskDocs, cfg.Ignored)
+		}
+	}
+}
+
 func TestUserMayWeaken(t *testing.T) {
 	cfg := load(t, "[secrets]\nenabled = false\nuse_defaults = false\n\n[codex]\nask = \"allow\"\n\n[log]\nmax_age_days = 7\nmax_size_mb = 5\n", "")
 	if cfg.SecretsEnabled || cfg.UseDefaults || cfg.CodexAsk != AskAllow || cfg.LogMaxAgeDays != 7 || cfg.LogMaxSizeMB != 5 {

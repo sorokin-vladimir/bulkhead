@@ -40,7 +40,8 @@ var tokenFormats = []struct {
 }
 
 // maskTokens replaces every token of a known format in s with
-// [REDACTED:KIND]. Keys that end in EXAMPLE are the ones the AWS docs use.
+// a stub that names the format. Keys that end in EXAMPLE are the ones the AWS
+// docs use.
 func maskTokens(s string) (string, bool) {
 	changed := false
 	for _, f := range tokenFormats {
@@ -52,7 +53,7 @@ func maskTokens(s string) (string, bool) {
 				return m
 			}
 			changed = true
-			return f.re.FindStringSubmatch(m)[1] + "[REDACTED:" + f.kind + "]"
+			return f.re.FindStringSubmatch(m)[1] + stub(kindFormat, f.kind)
 		})
 	}
 	return s, changed

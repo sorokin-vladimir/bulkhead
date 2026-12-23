@@ -201,6 +201,17 @@ func (s *Set) MatchesRule(rule Rule, p string) bool {
 	return false
 }
 
+// Named reports whether a protect rule without a glob covers the absolute
+// path p: the person meant this file, not a folder or a kind of files.
+func (s *Set) Named(p string) bool {
+	for _, rule := range s.protect {
+		if !strings.ContainsAny(rule.Pattern, "*?[{") && s.MatchesRule(rule, p) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Set) find(rules []Rule, p string) (Rule, bool) {
 	for _, rule := range rules {
 		if s.matches(rule.Pattern, p) {

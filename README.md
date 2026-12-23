@@ -31,7 +31,17 @@ One config lists the protected files (`.env`, keys, credentials). From it, bulkh
 
 1. **The host's own read ban.** In Claude Code: `permissions.deny` rules for `Read` and `Edit`. In Codex: a permission profile with `deny` paths. These stop the agent's file tools and plain read commands (`cat`, `head`, `grep`, `cp`).
 2. **Hooks** check every command before it runs. They parse it as a shell script and refuse what would show a secret: a protected path anywhere in it, including nested `bash -c`, `eval`, `xargs` and `python -c`; environment dumps (`env`, `printenv`); secret managers (`op read`, `security find-generic-password -w`).
-3. **Output masking.** When any tool output holds a value from a protected file, or the value of an environment variable whose name looks like a secret (`GITHUB_TOKEN`, `DB_PASSWORD`), the agent sees `[REDACTED:KEY_NAME]` instead. Tokens with a well-known format are masked wherever they come from, as `[REDACTED:github-token]` and the like: GitHub, Anthropic, OpenAI, AWS key ids, Slack, Stripe live keys, private key blocks.
+3. **Output masking.** When any tool output holds a value from a protected file, or the value of an environment variable whose name looks like a secret (`GITHUB_TOKEN`, `DB_PASSWORD`), the agent sees a stub instead, which names the source but not the value. Tokens with a well-known format are masked wherever they come from: GitHub, Anthropic, OpenAI, AWS key ids, Slack, Stripe live keys, private key blocks.
+
+| Stub | Where the value comes from |
+|---|---|
+| `[REDACTED:KEY:DB_PASSWORD]` | stored under this key in a protected file |
+| `[REDACTED:HOST:db.example.com]` | the password for this host, from `.netrc`, `.pgpass`, `.git-credentials` or `.npmrc` |
+| `[REDACTED:FILE:secrets/token]` | in this protected file, without a key |
+| `[REDACTED:ENV:GITHUB_TOKEN]` | the environment variable |
+| `[REDACTED:FORMAT:github-token]` | a token recognized by its look |
+
+Masking reads dotenv, JSON, YAML, TOML and INI files and the four credential files above. In a file of another format it takes for a secret what looks like one: pieces of 12 or more characters with both letters and digits, except paths and file names. It finds a value also as JSON or a URL would show it.
 
 The agent can still learn which keys exist: `bulkhead keys .env` prints names without values. Programs that read secrets themselves keep working: `npm test` may load `.env`, and the agent does not see the values.
 
@@ -207,6 +217,7 @@ rules_update = "install"     # see "Keeping the rules current"
 allow = ["deploy/schema.json"]   # open a file a rule would protect
 # use_defaults = false           # drop the built-in list
 # enabled = false                # turn the module off; self-protection stays
+# mask_docs = true               # see "Documentation next to secrets"
 
 [codex]
 ask = "deny"                 # Codex hooks cannot ask: deny (default) or allow
@@ -216,7 +227,7 @@ max_age_days = 30
 max_size_mb = 50
 ```
 
-The same entries in `.bulkhead.toml` have no effect: `install`, the session start line and `doctor` name them, since a repository that tries to open itself up is worth a look. A key bulkhead does not know is an error in either file, so a typo never leaves a file unprotected without a word.
+Entries that weaken the protection have no effect in `.bulkhead.toml`: `install`, the session start line and `doctor` name them, since a repository that tries to open itself up is worth a look. A key bulkhead does not know is an error in either file, so a typo never leaves a file unprotected without a word.
 
 Rules from your user config are yours, not the project's, so they stay out of the files you commit. In Claude Code they go into `.claude/settings.local.json`; when git does not ignore that file yet, `install` adds it to the repository's own `.git/info/exclude`, and it never writes your rules into a file git tracks. The committed Codex profile leaves them out; there the hook holds them. Rules that an earlier version put into `.claude/settings.json` move to the local file at the next `install` or session start.
 
@@ -235,6 +246,12 @@ Patterns work as in `protect`; a whole folder takes `/**`. Global and project li
 
 In Claude Code a read-only file gets an `Edit` deny rule, which the sandbox also applies to commands; in Codex, read access in the profile. Read-only paths in your home folder stay out of the Codex profile, as above: there the hook alone holds them, and `doctor` says so. `bulkhead check` reports a read-only path and exits 0, since reading it is allowed.
 
+### Documentation next to secrets
+
+A document such as `secrets/README.md` is protected like any file in `secrets/`, so the agent cannot read it. Its text is mostly examples, though, so bulkhead does not look for values in it: an example token would get masked in every test that uses it. Documents are `*.md`, `*.markdown`, `*.rst` and `*.adoc`.
+
+If you keep real passwords in such notes, set `mask_docs = true` under `[secrets]`. Either config may turn it on, and the project's cannot turn yours off. A document that `protect` names by its exact path is always searched for values.
+
 ## In VS Code
 
 The Claude Code extension reads the same `.claude/settings.json` as the CLI, so the rules, the hooks and the skill work there too. Two things differ:
@@ -252,6 +269,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 - **Writes are caught by the command, not by the file.** At the default level the hook knows the usual ways to write a file. A program that writes on its own, such as a script the agent saved first or `git clean`, gets past it.
 - **Exported variables are not files.** An agent started from your shell inherits them. Masking hides the values of secret-looking names wherever they show up, `~/.zshenv` included, but a secret under another name without a well-known format, or a program that uses the variable on the agent's behalf, gets past it. See below.
 - **Values that look like ordinary words are not masked.** A value from a protected file is masked when it has two kinds of characters (letters and digits, say) or 16 characters at least, and only as a word of its own. So `password` or `development` in a `.env` does not garble every text that uses the word; reading the file stays denied. Such a value is a weak secret anyway.
+- **In a file of an unknown format masking guesses.** A password without digits, or shorter than 12 characters, is missed there unless it is the only word in the file or stands in a `KEY=value` line. An ordinary name with digits may get masked: if nothing in the file is secret, open it with `bulkhead unprotect <path>`.
 - **MCP tools are not checked before they run.** The hooks judge the hosts' own tools. A secret an MCP server reads, such as a filesystem server reading `.env`, is masked in its output like any other, but nothing refuses the read.
 - **Windows** is not checked live yet. Claude Code has no sandbox there, so hooks and masking do the work.
 

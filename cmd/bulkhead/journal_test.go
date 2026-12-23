@@ -45,7 +45,7 @@ func TestHookWritesTheJournal(t *testing.T) {
 	if r.Event != "deny" || r.Module != "secrets" || r.Tool != "Bash" || r.Call != "t3" {
 		t.Errorf("got %+v", r)
 	}
-	if strings.Contains(r.Target, "hunter2") || !strings.Contains(r.Target, "[REDACTED:API_TOKEN]") {
+	if strings.Contains(r.Target, "hunter2") || !strings.Contains(r.Target, "[REDACTED:KEY:API_TOKEN]") {
 		t.Errorf("the command is masked: %q", r.Target)
 	}
 

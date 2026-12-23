@@ -1,10 +1,12 @@
 package secrets
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -13,10 +15,22 @@ import (
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
-// Secret is a value from a protected file and the key it belongs to.
+// Kinds of stubs next to the ones a file gives, which the keys package names.
+const (
+	kindEnv    keys.Kind = "ENV"    // an environment variable
+	kindFormat keys.Kind = "FORMAT" // known by its look alone
+)
+
+// Secret is a value to mask and where it comes from.
 type Secret struct {
+	Kind  keys.Kind
 	Name  string
 	Value string
+}
+
+// stub is what the agent sees in place of a value.
+func stub(kind keys.Kind, name string) string {
+	return "[REDACTED:" + string(kind) + ":" + name + "]"
 }
 
 const (
@@ -26,6 +40,8 @@ const (
 	// minPassphrase is the length from which a value of one character class
 	// counts too, such as a passphrase of plain words.
 	minPassphrase = 16
+	// minLine is the shortest line of a longer value masked on its own.
+	minLine = 16
 	// maxSecretFile skips files too large to be a secrets file.
 	maxSecretFile = 1 << 20
 )
@@ -65,24 +81,25 @@ func worthMasking(v string) bool {
 	return classes >= 2
 }
 
-// Secrets collects the values of the protected files in the project, longest
-// first so a value is never partly masked by a shorter one inside it.
-func Secrets(set *rules.Set) ([]Secret, error) {
+// docExts are the files read as documentation. A .txt is not one: next to
+// secrets it is more likely to hold them.
+var docExts = map[string]bool{".md": true, ".markdown": true, ".rst": true, ".adoc": true}
+
+// Secrets collects the values of the protected files in the project. What a
+// document shows is mostly examples, so documents count only with docs, or
+// when a rule names the file itself instead of covering it with a glob.
+func Secrets(set *rules.Set, docs bool) ([]Secret, error) {
 	files, err := rules.Files(set.Root())
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
 	var out []Secret
-	add := func(name, value string) {
-		if worthMasking(value) && !seen[value] {
-			seen[value] = true
-			out = append(out, Secret{name, value})
-		}
-	}
 	for _, rel := range files {
 		abs := filepath.Join(set.Root(), rel)
 		if _, ok := set.Match(abs); !ok {
+			continue
+		}
+		if !docs && docExts[strings.ToLower(filepath.Ext(rel))] && !set.Named(abs) {
 			continue
 		}
 		info, err := os.Stat(abs)
@@ -93,23 +110,78 @@ func Secrets(set *rules.Set) ([]Secret, error) {
 		if err != nil {
 			continue
 		}
-		values, err := keys.Values(rel, data)
-		if err != nil {
-			continue
-		}
-		for name, list := range values {
-			for _, v := range list {
-				add(name, v)
-				if u, err := url.Parse(v); err == nil && u.User != nil {
-					if pw, ok := u.User.Password(); ok {
-						add(name, pw)
-					}
-				}
+		for _, v := range keys.Values(rel, data) {
+			name := v.Name
+			if v.Kind == keys.File {
+				name = rel
+			}
+			for _, form := range forms(v.Text) {
+				out = append(out, Secret{v.Kind, name, form})
 			}
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return len(out[i].Value) > len(out[j].Value) })
 	return out, nil
+}
+
+// forms are the ways output may show a value: as it is, inside JSON or a URL,
+// the password alone when the value is a URL, and a longer value line by
+// line. Encodings that hide a value on purpose, such as base64, are not here.
+func forms(v string) []string {
+	var out []string
+	add := func(s string) {
+		if worthMasking(s) && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	encoded := func(s string) {
+		if !worthMasking(s) {
+			return
+		}
+		add(s)
+		add(jsonText(s, false))
+		add(jsonText(s, true))
+		add(url.QueryEscape(s))
+		add(url.PathEscape(s))
+		add(url.UserPassword("", s).String()[1:])
+	}
+	encoded(v)
+	encoded(urlPassword(v))
+	trimmed := strings.TrimSpace(v)
+	add(trimmed)
+	if strings.Contains(trimmed, "\n") {
+		for _, line := range strings.Split(trimmed, "\n") {
+			line = strings.TrimSpace(line)
+			// A line without a digit or a letter is most likely plain text.
+			if len(line) >= minLine && strings.ContainsFunc(line, unicode.IsLetter) && strings.ContainsFunc(line, unicode.IsDigit) {
+				add(line)
+			}
+		}
+	}
+	return out
+}
+
+func urlPassword(v string) string {
+	if !strings.Contains(v, "://") {
+		return ""
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.User == nil {
+		return ""
+	}
+	pw, _ := u.User.Password()
+	return pw
+}
+
+// jsonText is s as a JSON string shows it, without the quotes. Encoders differ
+// in whether they escape <, > and &.
+func jsonText(s string, html bool) string {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(html)
+	if enc.Encode(s) != nil {
+		return ""
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(b.String()), `"`), `"`)
 }
 
 // EnvSecrets collects the values of environment variables whose names look
@@ -119,81 +191,107 @@ func EnvSecrets(environ []string) []Secret {
 	var out []Secret
 	for _, kv := range environ {
 		name, value, ok := strings.Cut(kv, "=")
-		if ok && worthMasking(value) && rules.SecretName.MatchString(name) {
-			out = append(out, Secret{name, value})
-		}
-	}
-	return out
-}
-
-// allSecrets merges secret lists, keeping the first name of a repeated value,
-// longest value first so a value is never partly masked by a shorter one.
-func allSecrets(lists ...[]Secret) []Secret {
-	seen := map[string]bool{}
-	var out []Secret
-	for _, list := range lists {
-		for _, s := range list {
-			if !seen[s.Value] {
-				seen[s.Value] = true
-				out = append(out, s)
-			}
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return len(out[i].Value) > len(out[j].Value) })
-	return out
-}
-
-// Mask replaces every secret value in s with [REDACTED:NAME], then every
-// other token of a known format with [REDACTED:KIND]. Known values go first:
-// the key name tells the agent more than the kind.
-func Mask(s string, secrets []Secret) (string, bool) {
-	changed := false
-	for _, sec := range secrets {
-		var c bool
-		s, c = replaceToken(s, sec.Value, "[REDACTED:"+sec.Name+"]")
-		changed = changed || c
-	}
-	s, tokens := maskTokens(s)
-	return s, changed || tokens
-}
-
-// replaceToken replaces every standalone occurrence of v in s: on a side
-// where v ends in a letter or digit, the text next to it must not be one, so
-// a value is not cut out of a longer word. A side ending in another
-// character, such as the = of base64 padding, has no condition.
-func replaceToken(s, v, repl string) (string, bool) {
-	if v == "" || !strings.Contains(s, v) {
-		return s, false
-	}
-	first, _ := utf8.DecodeRuneInString(v)
-	last, _ := utf8.DecodeLastRuneInString(v)
-	var b strings.Builder
-	changed := false
-	rest := s
-	for {
-		i := strings.Index(rest, v)
-		if i < 0 {
-			b.WriteString(rest)
-			break
-		}
-		before, _ := utf8.DecodeLastRuneInString(rest[:i])
-		if i == 0 && b.Len() > 0 {
-			before, _ = utf8.DecodeLastRuneInString(b.String())
-		}
-		after, _ := utf8.DecodeRuneInString(rest[i+len(v):])
-		standalone := (!wordRune(first) || !wordRune(before)) && (!wordRune(last) || !wordRune(after))
-		if !standalone {
-			_, size := utf8.DecodeRuneInString(rest[i:])
-			b.WriteString(rest[:i+size])
-			rest = rest[i+size:]
+		if !ok || !rules.SecretName.MatchString(name) {
 			continue
 		}
-		b.WriteString(rest[:i])
-		b.WriteString(repl)
-		rest = rest[i+len(v):]
-		changed = true
+		for _, form := range forms(value) {
+			out = append(out, Secret{kindEnv, name, form})
+		}
 	}
-	return b.String(), changed
+	return out
+}
+
+// Mask replaces every secret value in s with its stub, then every other token
+// of a known format. Known values go first: where one comes from tells the
+// agent more than its look. For a value given twice the first source counts.
+func Mask(s string, secrets []Secret) (string, bool) {
+	return newMasker(secrets).mask(s)
+}
+
+// masker finds many values in one pass over a text. Values are looked up by
+// their first two bytes, so the cost hardly depends on how many there are.
+type masker struct {
+	starts [1 << 16]bool
+	// byStart holds the values by their first two bytes, longest first.
+	byStart map[uint16][]Secret
+}
+
+func newMasker(secrets []Secret) *masker {
+	m := &masker{byStart: map[uint16][]Secret{}}
+	seen := map[string]bool{}
+	for _, s := range secrets {
+		// No value worth masking is this short.
+		if len(s.Value) < 2 || seen[s.Value] {
+			continue
+		}
+		seen[s.Value] = true
+		k := start(s.Value, 0)
+		m.starts[k] = true
+		m.byStart[k] = append(m.byStart[k], s)
+	}
+	for _, list := range m.byStart {
+		slices.SortStableFunc(list, func(a, b Secret) int { return len(b.Value) - len(a.Value) })
+	}
+	return m
+}
+
+func start(s string, i int) uint16 { return uint16(s[i])<<8 | uint16(s[i+1]) }
+
+func (m *masker) mask(s string) (string, bool) {
+	var b strings.Builder
+	done := 0
+	// from and to are the span to replace next. Values that overlap make one
+	// span, named after the longest, so no rest of one stays.
+	from, to := -1, -1
+	var best Secret
+	flush := func() {
+		if from >= 0 {
+			b.WriteString(s[done:from])
+			b.WriteString(stub(best.Kind, best.Name))
+			done = to
+		}
+	}
+	for i := 0; i+1 < len(s); i++ {
+		k := start(s, i)
+		if !m.starts[k] {
+			continue
+		}
+		for _, sec := range m.byStart[k] {
+			end := i + len(sec.Value)
+			if !strings.HasPrefix(s[i:], sec.Value) || !standsAlone(s, i, end) {
+				continue
+			}
+			if from >= 0 && i < to {
+				to = max(to, end)
+				if len(sec.Value) > len(best.Value) {
+					best = sec
+				}
+			} else {
+				flush()
+				from, to, best = i, end, sec
+			}
+			break
+		}
+	}
+	if from < 0 {
+		return maskTokens(s)
+	}
+	flush()
+	b.WriteString(s[done:])
+	out, _ := maskTokens(b.String())
+	return out, true
+}
+
+// standsAlone reports whether s[from:to] is a word of its own: on a side where
+// it ends in a letter or digit, the text next to it must not be one, so a
+// value is not cut out of a longer word. A side ending in another character,
+// such as the = of base64 padding, has no condition.
+func standsAlone(s string, from, to int) bool {
+	first, _ := utf8.DecodeRuneInString(s[from:to])
+	last, _ := utf8.DecodeLastRuneInString(s[from:to])
+	before, _ := utf8.DecodeLastRuneInString(s[:from])
+	after, _ := utf8.DecodeRuneInString(s[to:])
+	return (!wordRune(first) || !wordRune(before)) && (!wordRune(last) || !wordRune(after))
 }
 
 // wordRune is a letter or digit; utf8.RuneError, for no neighbour, is not.
@@ -203,15 +301,19 @@ func wordRune(r rune) bool {
 
 // MaskValue masks every string inside a decoded JSON value.
 func MaskValue(v any, secrets []Secret) (any, bool) {
+	return newMasker(secrets).value(v)
+}
+
+func (m *masker) value(v any) (any, bool) {
 	switch x := v.(type) {
 	case string:
-		return Mask(x, secrets)
+		return m.mask(x)
 	case []any:
 		changed := false
 		out := make([]any, len(x))
 		for i, item := range x {
 			var c bool
-			out[i], c = MaskValue(item, secrets)
+			out[i], c = m.value(item)
 			changed = changed || c
 		}
 		return out, changed
@@ -220,7 +322,7 @@ func MaskValue(v any, secrets []Secret) (any, bool) {
 		out := make(map[string]any, len(x))
 		for k, item := range x {
 			var c bool
-			out[k], c = MaskValue(item, secrets)
+			out[k], c = m.value(item)
 			changed = changed || c
 		}
 		return out, changed

@@ -44,7 +44,7 @@ func adapterNamed(e env, cfg config.Config, name string) (host.Adapter, error) {
 
 // enabled is which modules cfg turns on.
 func enabled(cfg config.Config) modules.Enabled {
-	return modules.Enabled{Secrets: cfg.SecretsEnabled}
+	return modules.Enabled{Secrets: cfg.SecretsEnabled, MaskDocs: cfg.MaskDocs}
 }
 
 // project is what the adapters read about the project of set.

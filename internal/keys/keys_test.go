@@ -78,14 +78,22 @@ func TestINI(t *testing.T) {
 
 func TestFormatByName(t *testing.T) {
 	cases := map[string]Format{
-		".env":            Dotenv,
-		".env.production": Dotenv,
-		"prod.env":        Dotenv,
-		"a/b/config.json": JSON,
-		"x.toml":          TOML,
-		"credentials.ini": INI,
-		"app.cfg":         INI,
-		"credentials":     Dotenv,
+		".env":               Dotenv,
+		".env.production":    Dotenv,
+		"prod.env":           Dotenv,
+		"a/b/config.json":    JSON,
+		"x.toml":             TOML,
+		"credentials.ini":    INI,
+		"app.cfg":            INI,
+		"x/.aws/credentials": INI,
+		"x/.kube/config":     YAML,
+		"b.yml":              YAML,
+		"x/.netrc":           Netrc,
+		".pgpass":            Pgpass,
+		".git-credentials":   GitCredentials,
+		".npmrc":             Npmrc,
+		"credentials":        Unknown,
+		"deploy.pem":         Unknown,
 	}
 	for name, want := range cases {
 		if got := FormatOf(name); got != want {
@@ -123,9 +131,9 @@ func TestValuesFeedMaskingOnly(t *testing.T) {
 		"credentials.ini": {"aws.secret": {"hunter2"}},
 	}
 	for name, src := range cases {
-		got, err := Values(name, []byte(src))
-		if err != nil {
-			t.Fatal(err)
+		got := map[string][]string{}
+		for _, v := range Values(name, []byte(src)) {
+			got[v.Name] = append(got[v.Name], v.Text)
 		}
 		if !reflect.DeepEqual(got, want[name]) {
 			t.Errorf("%s: got %q, want %q", name, got, want[name])

@@ -7,9 +7,11 @@ import (
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
-// Enabled says which modules the config turned on.
+// Enabled says which modules, and options of theirs, the config turned on.
 type Enabled struct {
 	Secrets bool
+	// MaskDocs masks values of protected documentation too.
+	MaskDocs bool
 }
 
 // All is every module on.
@@ -20,6 +22,9 @@ var All = Enabled{Secrets: true}
 // whatever self-protection it carries.
 func Engine(set *rules.Set, home string, on Enabled) core.Engine {
 	s := secrets.New(set, home)
+	if on.MaskDocs {
+		s = s.MaskDocs()
+	}
 	if !on.Secrets {
 		s = s.GuardOnly()
 	}

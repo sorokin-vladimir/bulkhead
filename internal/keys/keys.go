@@ -5,17 +5,14 @@
 package keys
 
 import (
-	"bufio"
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
-
-	"github.com/BurntSushi/toml"
 )
 
 // Key is one key name and whether it holds a non-empty value.
@@ -24,91 +21,201 @@ type Key struct {
 	Set  bool
 }
 
+// Kind says what the name of a value is.
+type Kind string
+
+// Kinds of names a file gives.
+const (
+	// KeyName is the key the value is stored under.
+	KeyName Kind = "KEY"
+	// Host is the host the password is for, in formats without keys.
+	Host Kind = "HOST"
+	// File means the value has no name of its own, only the file it is in.
+	File Kind = "FILE"
+)
+
+// Value is one value of a secrets file. Name is empty for the File kind.
+type Value struct {
+	Kind Kind
+	Name string
+	Text string
+}
+
 // Format is a secrets file format.
 type Format int
 
 // Supported formats.
 const (
-	Dotenv Format = iota
+	// Unknown is a file whose name tells nothing. It is read as dotenv only
+	// when all of it is.
+	Unknown Format = iota
+	Dotenv
 	JSON
 	TOML
 	INI
+	YAML
+	Netrc
+	Pgpass
+	GitCredentials
+	Npmrc
 )
 
-// entry is one key with its values: one for most formats, several for a JSON
-// or TOML array of strings.
+// ErrNoNames is the error for a file without key names to show.
+var ErrNoNames = errors.New("no key names in this file, or its format is not known")
+
+var errSyntax = errors.New("not valid")
+
+// entry is one key with its values: one for most formats, several for an
+// array.
 type entry struct {
 	name   string
 	values []string
+	// kind is KeyName when empty.
+	kind Kind
+	// label replaces name in a Value.
+	label string
+	// plain marks a value the format shows to be no secret, such as the
+	// registry address in .npmrc.
+	plain bool
 }
 
 func (e entry) set() bool {
-	for _, v := range e.values {
-		if v != "" {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(e.values, func(v string) bool { return v != "" })
 }
 
-// FormatOf picks the format from the file name. Unknown names read as dotenv.
+// FormatOf picks the format from the file name.
 func FormatOf(name string) Format {
-	base := filepath.Base(name)
+	name = filepath.ToSlash(name)
+	base := path.Base(name)
 	if base == ".env" || strings.HasPrefix(base, ".env.") || strings.HasSuffix(base, ".env") {
 		return Dotenv
 	}
-	switch strings.ToLower(filepath.Ext(base)) {
+	switch base {
+	case ".netrc", "_netrc":
+		return Netrc
+	case ".pgpass", "pgpass.conf":
+		return Pgpass
+	case ".git-credentials":
+		return GitCredentials
+	case ".npmrc":
+		return Npmrc
+	case "credentials":
+		if path.Base(path.Dir(name)) == ".aws" {
+			return INI
+		}
+	case "config":
+		if path.Base(path.Dir(name)) == ".kube" {
+			return YAML
+		}
+	}
+	switch strings.ToLower(path.Ext(base)) {
 	case ".json":
 		return JSON
 	case ".toml":
 		return TOML
 	case ".ini", ".cfg", ".conf":
 		return INI
+	case ".yml", ".yaml":
+		return YAML
 	}
-	return Dotenv
+	return Unknown
 }
 
-// Parse lists the keys of data, read in the format FormatOf(name) picks.
+// Parse lists the keys of data, read in the format FormatOf(name) picks. A
+// name that comes up again, as in an array of tables, is listed once.
 func Parse(name string, data []byte) ([]Key, error) {
 	entries, err := parse(name, data)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Key, 0, len(entries))
+	at := map[string]int{}
 	for _, e := range entries {
+		if i, ok := at[e.name]; ok {
+			out[i].Set = out[i].Set || e.set()
+			continue
+		}
+		at[e.name] = len(out)
 		out = append(out, Key{e.name, e.set()})
 	}
 	return out, nil
 }
 
-// Values maps each key with a value to its non-empty values. Only for masking.
-func Values(name string, data []byte) (map[string][]string, error) {
-	entries, err := parse(name, data)
-	if err != nil {
-		return nil, err
+// Values lists the non-empty values of data. When the format is not known or
+// the file does not follow it, pieces of the text that look like a secret
+// are added to what could be read. Only for masking.
+func Values(name string, data []byte) []Value {
+	if bytes.IndexByte(data, 0) >= 0 {
+		return nil
 	}
-	out := map[string][]string{}
+	entries, err := parse(name, data)
+	var out []Value
+	seen := map[string]bool{}
 	for _, e := range entries {
+		if e.plain {
+			continue
+		}
+		kind, label := e.kind, e.label
+		if kind == "" {
+			kind = KeyName
+		}
+		if label == "" {
+			label = e.name
+		}
 		for _, v := range e.values {
 			if v != "" {
-				out[e.name] = append(out[e.name], v)
+				out = append(out, Value{kind, label, v})
+				seen[v] = true
 			}
 		}
 	}
-	return out, nil
+	if err == nil {
+		return out
+	}
+	for _, v := range guess(normal(data)) {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, Value{Kind: File, Text: v})
+		}
+	}
+	return out
 }
 
+// parse returns what could be read also next to an error.
 func parse(name string, data []byte) ([]entry, error) {
+	text := normal(data)
 	switch FormatOf(name) {
+	case Dotenv:
+		entries, _ := parseDotenv(text)
+		return entries, nil
 	case JSON:
 		return parseJSON(data)
 	case TOML:
-		return parseTOML(data)
+		return parseTOML(text)
 	case INI:
-		return parseINI(data), nil
+		return parseINI(text), nil
+	case YAML:
+		return parseYAML(data)
+	case Netrc:
+		return parseNetrc(text)
+	case Pgpass:
+		return parsePgpass(text)
+	case GitCredentials:
+		return parseGitCredentials(text)
+	case Npmrc:
+		return parseNpmrc(text), nil
 	default:
-		return parseDotenv(data), nil
+		entries, whole := parseDotenv(text)
+		// A lone word with base64 padding reads as a key without a value.
+		if !whole || len(entries) == 0 || len(entries) == 1 && !entries[0].set() {
+			return entries, ErrNoNames
+		}
+		return entries, nil
 	}
+}
+
+func normal(data []byte) string {
+	return strings.ReplaceAll(string(data), "\r\n", "\n")
 }
 
 // Render prints one key per line, names aligned, "set" or "empty" beside each.
@@ -128,38 +235,45 @@ func Render(keys []Key) string {
 	return b.String()
 }
 
-var dotenvLine = regexp.MustCompile(`^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$`)
+var (
+	dotenvLine  = regexp.MustCompile(`^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$`)
+	onlyPadding = regexp.MustCompile(`^=+$`)
+)
 
-func parseDotenv(data []byte) []entry {
-	var out []entry
-	scanner := bufio.NewScanner(bytes.NewReader(data))
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		m := dotenvLine.FindStringSubmatch(scanner.Text())
+// parseDotenv reads the KEY=value lines of text. whole is false when it holds
+// anything else but blank lines and comments.
+func parseDotenv(text string) (out []entry, whole bool) {
+	whole = true
+	lines := strings.Split(text, "\n")
+	for i := 0; i < len(lines); i++ {
+		m := dotenvLine.FindStringSubmatch(lines[i])
 		if m == nil {
+			if l := strings.TrimSpace(lines[i]); l != "" && !strings.HasPrefix(l, "#") {
+				whole = false
+			}
 			continue
 		}
 		value := strings.TrimSpace(m[2])
+		if onlyPadding.MatchString(value) {
+			whole = false
+		}
 		// A double-quoted value may span lines: collect up to its closing quote.
-		if strings.HasPrefix(value, `"`) && !closesQuote(value[1:]) {
-			lines := []string{value[1:]}
-			for scanner.Scan() {
-				line := scanner.Text()
-				if i := closingQuote(line); i >= 0 {
-					lines = append(lines, line[:i])
+		if strings.HasPrefix(value, `"`) && closingQuote(value[1:]) < 0 {
+			parts := []string{value[1:]}
+			for i++; i < len(lines); i++ {
+				if end := closingQuote(lines[i]); end >= 0 {
+					parts = append(parts, lines[i][:end])
 					break
 				}
-				lines = append(lines, line)
+				parts = append(parts, lines[i])
 			}
-			out = append(out, entry{m[1], []string{strings.Join(lines, "\n")}})
+			out = append(out, entry{name: m[1], values: []string{strings.Join(parts, "\n")}})
 			continue
 		}
-		out = append(out, entry{m[1], []string{unquote(value)}})
+		out = append(out, entry{name: m[1], values: []string{unquote(value)}})
 	}
-	return out
+	return out, whole
 }
-
-func closesQuote(s string) bool { return closingQuote(s) >= 0 }
 
 func closingQuote(s string) int {
 	for i := 0; i < len(s); i++ {
@@ -184,70 +298,11 @@ func unquote(v string) string {
 	return v
 }
 
-var errSyntax = errors.New("not valid")
-
-func parseJSON(data []byte) ([]entry, error) {
-	var v any
-	if err := json.Unmarshal(data, &v); err != nil {
-		return nil, fmt.Errorf("JSON is %w", errSyntax)
-	}
-	return flatten(v), nil
-}
-
-func parseTOML(data []byte) ([]entry, error) {
-	var v map[string]any
-	if err := toml.Unmarshal(data, &v); err != nil {
-		return nil, fmt.Errorf("TOML is %w", errSyntax)
-	}
-	return flatten(v), nil
-}
-
-// flatten walks nested maps into dotted names, sorted. Arrays count as one key.
-func flatten(v any) []entry {
-	var out []entry
-	var walk func(prefix string, v any)
-	walk = func(prefix string, v any) {
-		m, ok := v.(map[string]any)
-		if !ok {
-			out = append(out, entry{prefix, leafValues(v)})
-			return
-		}
-		for k, child := range m {
-			name := k
-			if prefix != "" {
-				name = prefix + "." + k
-			}
-			walk(name, child)
-		}
-	}
-	walk("", v)
-	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
-	return out
-}
-
-func leafValues(v any) []string {
-	switch x := v.(type) {
-	case nil:
-		return nil
-	case string:
-		return []string{x}
-	case []any:
-		var out []string
-		for _, item := range x {
-			out = append(out, leafValues(item)...)
-		}
-		return out
-	default:
-		return []string{fmt.Sprint(x)}
-	}
-}
-
-func parseINI(data []byte) []entry {
+func parseINI(text string) []entry {
 	var out []entry
 	section := ""
-	scanner := bufio.NewScanner(bytes.NewReader(data))
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
 		switch {
 		case line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "#"):
 			continue
@@ -263,7 +318,7 @@ func parseINI(data []byte) []entry {
 		if section != "" {
 			name = section + "." + name
 		}
-		out = append(out, entry{name, []string{unquote(strings.TrimSpace(line[i+1:]))}})
+		out = append(out, entry{name: name, values: []string{unquote(strings.TrimSpace(line[i+1:]))}})
 	}
 	return out
 }
