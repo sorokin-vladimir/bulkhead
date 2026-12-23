@@ -111,12 +111,21 @@ func expand(pattern string) (files []string, ok bool) {
 var errTooMany = errors.New("too many files")
 
 // Files lists the files under root, slash-separated and relative, without
-// .git and node_modules.
-func Files(root string) ([]string, error) {
-	var out []string
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+// .git and node_modules. A folder that cannot be read hides only itself: it
+// goes to unreadable, and one that vanished meanwhile is left out.
+func Files(root string) (out, unreadable []string, err error) {
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			if p == root {
+				return err
+			}
+			if rel, relErr := filepath.Rel(root, p); relErr == nil && !errors.Is(err, fs.ErrNotExist) {
+				unreadable = append(unreadable, filepath.ToSlash(rel))
+			}
+			if d != nil && d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		if d.IsDir() {
 			if p != root && skipDirs[d.Name()] {
@@ -131,5 +140,5 @@ func Files(root string) ([]string, error) {
 		out = append(out, filepath.ToSlash(rel))
 		return nil
 	})
-	return out, err
+	return out, unreadable, err
 }

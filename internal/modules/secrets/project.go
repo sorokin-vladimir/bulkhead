@@ -13,7 +13,7 @@ import (
 // out of a ban, so a glob that also covers an allowed file in the project is
 // replaced by the protected files that exist now.
 func (m *Module) Project() (core.Projection, error) {
-	files, err := rules.Files(m.set.Root())
+	files, _, err := rules.Files(m.set.Root())
 	if err != nil {
 		return core.Projection{}, err
 	}

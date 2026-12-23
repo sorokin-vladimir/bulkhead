@@ -113,7 +113,7 @@ func Secrets(set *rules.Set, docs bool, trace *core.Trace) ([]Secret, error) {
 			trace.Sources = append(trace.Sources, s)
 		}
 	}
-	files, err := rules.Files(set.Root())
+	files, unreadable, err := rules.Files(set.Root())
 	if err != nil {
 		return nil, err
 	}
@@ -137,8 +137,28 @@ func Secrets(set *rules.Set, docs bool, trace *core.Trace) ([]Secret, error) {
 		out = append(out, found...)
 		note(source)
 	}
+	for _, folder := range unreadable {
+		note(core.Source{File: folder, Skipped: skippedUnreadable})
+	}
 	for _, pattern := range unlisted {
 		note(core.Source{File: pattern, Skipped: skippedTooMany})
+	}
+	return out, nil
+}
+
+// Unmasked lists the protected files whose values should be masked but could
+// not be taken, each with the reason, for the person to look at.
+func Unmasked(set *rules.Set) ([]string, error) {
+	trace := &core.Trace{}
+	if _, err := Secrets(set, true, trace); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, s := range trace.Sources {
+		switch s.Skipped {
+		case skippedUnreadable, skippedTooLarge, skippedNotAFile, skippedTooMany:
+			out = append(out, s.File+" ("+strings.ReplaceAll(s.Skipped, "-", " ")+")")
+		}
 	}
 	return out, nil
 }

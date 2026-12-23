@@ -14,6 +14,7 @@ bulkhead keeps secret values (`.env`, keys, credentials) out of your context. Th
   - `KEY:DB_PASSWORD`: stored under this key in a protected file. `HOST:db.example.com`: the password for this host.
   - `ENV:GITHUB_TOKEN`: the value of this environment variable.
   - `FORMAT:github-token`: a token recognized by its look, stored under no known key. When it sits in a file that is not protected, tell the person where.
+  - `ERROR:masking-failed`: the whole output is withheld, because bulkhead could not mask it. The tool did run, so do not repeat a call that changes something. Ask the person to run `bulkhead doctor`.
   - `FILE:secrets/prod`: from this protected file, which gives no key. This kind can be a guess. When the hidden text is plainly no secret, such as a name or a version, tell the person so, and that if nothing in the whole file is secret they can open it with `bulkhead unprotect <path>` in their own terminal. That opens every value in the file, so the decision is theirs.
 - **A key is missing or needs a new value:** tell the person which key, in which file, and what it is for. They edit the file. Templates such as `.env.example` you edit yourself.
 

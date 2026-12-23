@@ -41,6 +41,8 @@ One config lists the protected files (`.env`, keys, credentials). From it, bulkh
 | `[REDACTED:ENV:GITHUB_TOKEN]` | the environment variable |
 | `[REDACTED:FORMAT:github-token]` | a token recognized by its look |
 
+When masking itself fails, on a broken config for example, or takes over a minute, the agent gets `[REDACTED:ERROR:masking-failed]` in place of the whole output. `bulkhead doctor` shows what is wrong, and names protected files it could not take values from.
+
 Masking reads dotenv, JSON, YAML, TOML and INI files and the four credential files above. In a file of another format it takes for a secret what looks like one: pieces of 12 or more characters with both letters and digits, except paths and file names. It finds a value also as JSON or a URL would show it.
 
 Protected files outside the project count too: credentials in your home folder, SSH keys in `~/.ssh`, and whatever your own `~/` and absolute patterns cover. In the configs of `aws`, `kubectl`, `docker`, `gh` and PyPI only the credentials are masked, so your login or a cluster name stays readable.

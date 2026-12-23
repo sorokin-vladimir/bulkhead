@@ -18,6 +18,7 @@ type Protocol interface {
 	Action(ev Event, env []string) core.Action
 	Pre(d core.Decision) ([]byte, error)
 	Post(out any, changed bool) ([]byte, error)
+	Withhold(out any) ([]byte, error)
 	Sent(v core.Verdict) core.Verdict
 }
 

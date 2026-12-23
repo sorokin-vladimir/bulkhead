@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
 	"github.com/sorokin-vladimir/bulkhead/internal/core"
@@ -33,16 +34,21 @@ type env struct {
 	tty    bool
 	in     io.Reader
 	prompt io.Writer
+	// deadline is for the hook; hookDeadline when zero.
+	deadline time.Duration
 }
 
 func main() {
+	// The hook gets its directory from the event, and has its own answer when
+	// something is missing: exiting here would let an output through unmasked.
+	hook := len(os.Args) > 1 && os.Args[1] == "hook"
 	cwd, err := os.Getwd()
-	if err != nil {
+	if err != nil && !hook {
 		fmt.Fprintln(os.Stderr, "bulkhead:", err)
 		os.Exit(2)
 	}
 	home, err := os.UserHomeDir()
-	if err != nil {
+	if err != nil && !hook {
 		fmt.Fprintln(os.Stderr, "bulkhead:", err)
 		os.Exit(2)
 	}

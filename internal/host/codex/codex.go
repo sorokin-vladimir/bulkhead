@@ -208,7 +208,7 @@ func (a Adapter) check(p host.Project) []host.Finding {
 // probeFiles tries to read every protected file of the project inside the
 // Codex sandbox.
 func (a Adapter) probeFiles(p host.Project) host.Finding {
-	files, err := rules.Files(p.Root)
+	files, _, err := rules.Files(p.Root)
 	if err != nil {
 		return host.Finding{Status: host.Warn, Check: CheckCodexProbe, Detail: err.Error()}
 	}

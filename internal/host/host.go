@@ -162,6 +162,50 @@ func (h Host) Post(out any, changed bool) ([]byte, error) {
 	})
 }
 
+// Withheld is the stub for a whole output that could not be masked.
+const Withheld = "[REDACTED:ERROR:masking-failed] bulkhead could not mask this output, so it is withheld. The tool did run. Ask the person to run bulkhead doctor."
+
+// Withhold renders the answer that puts Withheld in place of out.
+func (h Host) Withhold(out any) ([]byte, error) {
+	if !h.canAsk {
+		return h.Post(Withheld, true)
+	}
+	return h.Post(withheld("", out), true)
+}
+
+// Fields that say what kind of result this is, not what is in it, and the
+// look of their values. Claude Code shows the original output when a
+// replacement does not have the shape of the tool's result, so these stay.
+var (
+	shapeFields = map[string]bool{"type": true, "mode": true, "status": true, "media_type": true}
+	shapeValue  = regexp.MustCompile(`^[A-Za-z][A-Za-z_/.-]{0,31}$`)
+)
+
+// withheld is v with the stub for every text in it; field is the key v is
+// under.
+func withheld(field string, v any) any {
+	switch x := v.(type) {
+	case string:
+		if x == "" || shapeFields[field] && shapeValue.MatchString(x) {
+			return x
+		}
+		return Withheld
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = withheld("", item)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, item := range x {
+			out[k] = withheld(k, item)
+		}
+		return out
+	}
+	return v
+}
+
 // Observer hears what Handle decided, for the journal.
 type Observer interface {
 	// Decided is called on every PreToolUse: d is the engine's decision,

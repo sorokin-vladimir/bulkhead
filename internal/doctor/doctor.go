@@ -14,6 +14,7 @@ import (
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
 	"github.com/sorokin-vladimir/bulkhead/internal/modules"
+	"github.com/sorokin-vladimir/bulkhead/internal/modules/secrets"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
@@ -36,6 +37,7 @@ const (
 	CheckConfig      = "config"
 	CheckHooks       = "hooks"
 	CheckCommitted   = "committed"
+	CheckMasking     = "masking"
 	CheckUncovered   = "uncovered"
 	CheckEnvironment = "environment"
 )
@@ -59,7 +61,7 @@ func Run(e Env) []Finding {
 	if err != nil {
 		return []Finding{{Status: Fail, Check: CheckRules, Detail: err.Error()}}
 	}
-	files, err := rules.Files(e.Root)
+	files, _, err := rules.Files(e.Root)
 	if err != nil {
 		return []Finding{{Status: Fail, Check: CheckRules, Detail: err.Error()}}
 	}
@@ -85,8 +87,24 @@ func Run(e Env) []Finding {
 	if f, ok := committed(e); ok {
 		out = append(out, f)
 	}
+	if f, ok := unmasked(e); ok {
+		out = append(out, f)
+	}
 	out = append(out, uncovered(e, files), environment(e))
 	return out
+}
+
+// unmasked reports protected files that masking could not read: a value from
+// one of them would reach the agent as it is.
+func unmasked(e Env) (Finding, bool) {
+	files, err := secrets.Unmasked(e.Set)
+	if err != nil {
+		return Finding{Status: Fail, Check: CheckMasking, Detail: err.Error()}, true
+	}
+	if len(files) == 0 {
+		return Finding{}, false
+	}
+	return Finding{Status: Warn, Check: CheckMasking, Detail: "values not masked: " + host.List(files)}, true
 }
 
 // ignored reports project config entries that had no effect. A repository
