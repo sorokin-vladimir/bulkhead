@@ -2,7 +2,9 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -72,12 +74,81 @@ func TestUnprotectRemovesTheProjectLine(t *testing.T) {
 	writeFile(t, root, "config/vault.dat", "token")
 	call(e, "install", "--host", "claude")
 	call(e, "protect", "config/vault.dat")
+	before := read(t, filepath.Join(root, ".bulkhead.toml"))
 	r := call(e, "unprotect", "config/vault.dat")
-	if r.code != 0 || !strings.Contains(r.stdout, "not protected") {
+	if r.code != 0 || !strings.Contains(r.stdout, "nothing has changed yet") || !strings.Contains(r.stdout, "after that: config/vault.dat: not protected") {
 		t.Fatalf("got %+v", r)
 	}
+	if read(t, filepath.Join(root, ".bulkhead.toml")) != before {
+		t.Fatal("unprotect itself changes nothing")
+	}
+	runPrinted(t, e, r.stdout, "bash")
+	if r := call(e, "check", "config/vault.dat"); r.code != 0 {
+		t.Errorf("the person's command opens it: %+v", r)
+	}
 	if strings.Contains(read(t, filepath.Join(root, ".claude/settings.json")), "config/vault.dat") {
-		t.Error("the host loses the rule at once, through the ledger")
+		t.Error("the host loses the rule too, through the ledger")
+	}
+}
+
+// runPrinted runs the command in the output of unprotect as a person would,
+// with a bulkhead that is this test binary's code.
+func runPrinted(t *testing.T, e env, out, shell string) {
+	t.Helper()
+	if _, err := exec.LookPath("patch"); err != nil || runtime.GOOS == "windows" {
+		t.Skip("no patch here")
+	}
+	if _, err := exec.LookPath(shell); err != nil {
+		t.Skip("no " + shell + " here")
+	}
+	_, command, ok := strings.Cut(out, "terminal:\n\n")
+	command, _, end := strings.Cut(command, "\nEOF\n")
+	if !ok || !end {
+		t.Fatalf("no command in %q", out)
+	}
+	log := filepath.Join(t.TempDir(), "calls")
+	script := "bulkhead() { echo \"$PWD: $*\" >> " + shellQuoted(log) + "; }\n" + command + "\nEOF\n"
+	cmd := exec.Command(shell, "-c", script)
+	cmd.Dir = t.TempDir()
+	if data, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s\n%s", err, data, script)
+	}
+	data, _ := os.ReadFile(log)
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if dir, args, ok := strings.Cut(line, ": "); ok {
+			e.cwd = dir
+			if r := call(e, strings.Fields(args)...); r.code != 0 {
+				t.Fatalf("%s: %+v", args, r)
+			}
+		}
+	}
+}
+
+func TestPrintedCommandFitsAnyConfig(t *testing.T) {
+	for name, text := range map[string]string{
+		"one line":        "[secrets]\nprotect = [\"config/vault.dat\"]\n",
+		"many lines":      "# mine\nrules_update = \"report\"\n\n[secrets]\nprotect = [\n  \"a\", # first\n  \"config/vault.dat\",\n]\nmask_docs = true\n\n# the end\n",
+		"both lists":      "[secrets]\nprotect = [\"config/vault.dat\", \"b\"]\nmask_docs = true\n\nreadonly = [\"c\", \"config/vault.dat\"]\n",
+		"no final break":  "[secrets]\nprotect = [\"b\", \"config/vault.dat\"]",
+		"quotes and EOF":  "# it's $HOME `x`\n# EOF\n[secrets]\nprotect = [\"config/vault.dat\", \"it's\"]\n",
+		"long, far apart": "[secrets]\nprotect = [\"config/vault.dat\", \"b\"]\n" + strings.Repeat("# x\n", 20) + "readonly = [\"config/vault.dat\"]\n",
+	} {
+		for _, shell := range []string{"bash", "zsh"} {
+			t.Run(name+" "+shell, func(t *testing.T) {
+				e, root := setup(t)
+				dir := filepath.Join(root, "it's a dir")
+				writeFile(t, dir, ".bulkhead.toml", text)
+				e.cwd = dir
+				want, _, err := config.WithoutPattern(filepath.Join(dir, ".bulkhead.toml"), "config/vault.dat")
+				if err != nil {
+					t.Fatal(err)
+				}
+				runPrinted(t, e, call(e, "unprotect", "config/vault.dat").stdout, shell)
+				if got := read(t, filepath.Join(dir, ".bulkhead.toml")); got != want.After || strings.Contains(got, "config/vault.dat") {
+					t.Errorf("got\n%s\nwant\n%s", got, want.After)
+				}
+			})
+		}
 	}
 }
 
@@ -85,14 +156,14 @@ func TestUnprotectOffersAllowForBuiltInRules(t *testing.T) {
 	e, root := setup(t)
 	e.cwd = root
 	r := call(e, "unprotect", ".env")
-	if r.code != 1 || !strings.Contains(r.stdout, "built-in") || !strings.Contains(r.stdout, "allow = [") {
-		t.Fatalf("without a terminal it prints the line: %+v", r)
+	if r.code != 0 || !strings.Contains(r.stdout, "built-in") || !strings.Contains(r.stdout, "+allow = [") {
+		t.Fatalf("got %+v", r)
 	}
-	e.tty, e.in, e.prompt = true, strings.NewReader("y\n"), &strings.Builder{}
-	r = call(e, "unprotect", ".env")
-	if r.code != 0 || !strings.Contains(read(t, config.UserPath(e.home)), "allow = [") {
-		t.Fatalf("on a terminal it asks and writes the allow: %+v", r)
+	if _, err := os.Stat(config.UserPath(e.home)); err == nil {
+		t.Fatal("unprotect itself writes nothing")
 	}
+	// The user config does not exist yet, nor its folder.
+	runPrinted(t, e, r.stdout, "bash")
 	if r := call(e, "check", filepath.Join(root, ".env")); r.code != 0 {
 		t.Errorf(".env is open now: %+v", r)
 	}
@@ -103,7 +174,7 @@ func TestUnprotectLeavesAWiderGlobAlone(t *testing.T) {
 	e.cwd = root
 	projectConfig(t, root, "[secrets]\nprotect = [\"deploy/*.json\"]\n")
 	r := call(e, "unprotect", "deploy/a.json")
-	if r.code != 1 || !strings.Contains(r.stdout, `"deploy/*.json"`) || !strings.Contains(r.stdout, "covers more") {
+	if r.code != 0 || !strings.Contains(r.stdout, `"deploy/*.json"`) || !strings.Contains(r.stdout, "covers more") {
 		t.Fatalf("got %+v", r)
 	}
 	if !strings.Contains(read(t, filepath.Join(root, ".bulkhead.toml")), "deploy/*.json") {

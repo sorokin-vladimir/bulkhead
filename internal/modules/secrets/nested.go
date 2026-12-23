@@ -33,8 +33,6 @@ var (
 	textTakers = map[string]bool{"echo": true, "printf": true, "print": true, "git": true, "grep": true, "rg": true, "gh": true}
 	// envValues are the env options that take the next argument.
 	envValues = map[string]bool{"-u": true, "--unset": true, "-C": true, "--chdir": true, "-P": true}
-
-	unprotectInCode = regexp.MustCompile(`(?i)\bbulkhead\b\W+(?:-\S+\W+)*unprotect\b`)
 )
 
 // reparse is a partly known text as a command line: its unknown parts become
@@ -106,14 +104,8 @@ func (c Context) inside(name string, args []arg, vars []string, depth int) (d De
 				return d, true
 			}
 		}
-		// docker exec app sh -c "...", mise exec -- bulkhead unprotect x
-		switch inner := commandName(a.text); {
-		case !a.lit:
-		case inner == "bulkhead":
-			if d := weakening(rest[i+1:]); d.Rule == ruleWeakens {
-				return d, true
-			}
-		case shells[inner] && len(scripts(rest[i+1:])) > 0:
+		// docker exec app sh -c "..."
+		if a.lit && shells[commandName(a.text)] && len(scripts(rest[i+1:])) > 0 {
 			if d := c.args(rest[i:], vars, depth+1); d.Deny {
 				return d, true
 			}
@@ -223,6 +215,10 @@ func (c Context) stmt(x *syntax.Stmt, depth int) Decision {
 			texts = c.heredoc(r.Hdoc)
 		case syntax.WordHdoc:
 			texts = c.expand(r.Word)
+		case syntax.RdrIn:
+			for _, file := range c.expand(r.Word) {
+				texts = append(texts, c.diffIn(file)...)
+			}
 		}
 		if d := c.reads(x.Cmd, texts, depth); d.Deny {
 			return d
@@ -282,6 +278,8 @@ func (c Context) reads(cmd syntax.Command, texts []string, depth int) Decision {
 					d = c.command(arg{partial: text}.reparse(), depth+1)
 				case interpreter.MatchString(name):
 					d = c.code(text)
+				case name == "patch", name == "git" && i+1 < len(args) && appliesDiff(args[i+1:]):
+					d = c.diff(text, args)
 				}
 				if d.Deny {
 					return d

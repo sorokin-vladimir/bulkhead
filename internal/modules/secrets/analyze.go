@@ -197,9 +197,6 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 	}
 
 	switch {
-	case name == "" && len(rest) > 0 && rest[0].text == "unprotect":
-		// $(which bulkhead) unprotect x
-		return weakening(rest)
 	case name == "ps" && printsEnvironment(rest):
 		return deny("ps prints the environment of processes, secrets included")
 	case name == "printenv":
@@ -214,10 +211,6 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 		}
 	case name == "set" && len(rest) == 0:
 		return deny("set prints every shell variable, secrets included")
-	case name == "bulkhead":
-		if d := weakening(rest); d.Deny {
-			return d
-		}
 	case name == "echo" || name == "printf" || name == "print":
 		for _, v := range vars {
 			if rules.SecretName.MatchString(v) {
@@ -284,28 +277,6 @@ func (c Context) code(src string) Decision {
 		if rules.SecretName.MatchString(m[1]) {
 			return deny(fmt.Sprintf("the program reads the secret variable %s", c.show(m[1])))
 		}
-	}
-	if unprotectInCode.MatchString(src) {
-		return denyBy(ruleWeakens, "the program runs bulkhead unprotect, which weakens the protection: ask the person to run it")
-	}
-	return Decision{}
-}
-
-// weakening refuses the bulkhead commands that lift protection: an agent
-// that follows someone else's text must not switch its own guard off. A
-// subcommand the text does not show is refused too.
-func weakening(args []arg) Decision {
-	for _, a := range args {
-		if !a.lit {
-			return deny("the bulkhead subcommand cannot be told from the text, and it may weaken the protection; ask the person to run it")
-		}
-		if strings.HasPrefix(a.text, "-") {
-			continue
-		}
-		if a.text == "unprotect" {
-			return denyBy(ruleWeakens, "bulkhead unprotect weakens the protection: ask the person to run it in their own terminal")
-		}
-		return Decision{}
 	}
 	return Decision{}
 }

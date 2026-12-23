@@ -23,34 +23,74 @@ const (
 // path, creating the file when needed. added is false when the list holds it
 // already. The rest of the file keeps its text.
 func AddPattern(path, key, pattern string) (added bool, err error) {
-	return editList(path, key, func(list []string) ([]string, bool) {
-		if slices.Contains(list, pattern) {
-			return list, false
-		}
-		return append(list, pattern), true
-	})
-}
-
-// RemovePattern removes pattern from the list key of [secrets] in the config
-// file at path. removed is false when the list does not hold it.
-func RemovePattern(path, key, pattern string) (removed bool, err error) {
-	return editList(path, key, func(list []string) ([]string, bool) {
-		i := slices.Index(list, pattern)
-		if i < 0 {
-			return list, false
-		}
-		return slices.Delete(slices.Clone(list), i, i+1), true
-	})
-}
-
-func editList(path, key string, change func([]string) ([]string, bool)) (bool, error) {
-	data, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	c, err := WithPattern(path, key, pattern)
+	if err != nil || c.Before == c.After {
 		return false, err
 	}
+	perm := fs.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		perm = info.Mode().Perm()
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return false, err
+	}
+	return true, os.WriteFile(path, []byte(c.After), perm)
+}
+
+// Change is the text of a config file before and after an edit that nobody
+// has made yet. The texts are the same when there is nothing to edit.
+type Change struct {
+	Path          string
+	Before, After string
+}
+
+// WithPattern is the edit that adds pattern to the list key of [secrets].
+func WithPattern(path, key, pattern string) (Change, error) {
+	c, err := unchanged(path)
+	if err != nil {
+		return c, err
+	}
+	_, err = c.edit(key, func(list []string) []string {
+		if slices.Contains(list, pattern) {
+			return list
+		}
+		return append(list, pattern)
+	})
+	return c, err
+}
+
+// WithoutPattern is the edit that takes pattern out of protect and readonly;
+// keys are the lists that hold it.
+func WithoutPattern(path, pattern string) (c Change, keys []string, err error) {
+	if c, err = unchanged(path); err != nil {
+		return c, nil, err
+	}
+	for _, key := range []string{KeyProtect, KeyReadonly} {
+		changed, err := c.edit(key, func(list []string) []string {
+			return slices.DeleteFunc(slices.Clone(list), func(p string) bool { return p == pattern })
+		})
+		if err != nil {
+			return c, nil, err
+		}
+		if changed {
+			keys = append(keys, key)
+		}
+	}
+	return c, keys, nil
+}
+
+func unchanged(path string) (Change, error) {
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return Change{}, err
+	}
+	return Change{Path: path, Before: string(data), After: string(data)}, nil
+}
+
+func (c *Change) edit(key string, change func([]string) []string) (bool, error) {
 	var f file
-	if _, err := toml.Decode(string(data), &f); err != nil {
-		return false, fmt.Errorf("read %s: %w", path, err)
+	if _, err := toml.Decode(c.After, &f); err != nil {
+		return false, fmt.Errorf("read %s: %w", c.Path, err)
 	}
 	var list []string
 	switch key {
@@ -63,26 +103,20 @@ func editList(path, key string, change func([]string) ([]string, bool)) (bool, e
 	default:
 		return false, fmt.Errorf("no list %q in [secrets]", key)
 	}
-	next, changed := change(list)
-	if !changed {
+	next := change(list)
+	if slices.Equal(next, list) {
 		return false, nil
 	}
-	out, err := setList(string(data), key, next)
+	out, err := setList(c.After, key, next)
 	if err != nil {
-		return false, fmt.Errorf("edit %s: %w", path, err)
+		return false, fmt.Errorf("edit %s: %w", c.Path, err)
 	}
 	var check file
 	if _, err := toml.Decode(out, &check); err != nil {
-		return false, fmt.Errorf("edit %s: the result would not be valid TOML: %w", path, err)
+		return false, fmt.Errorf("edit %s: the result would not be valid TOML: %w", c.Path, err)
 	}
-	perm := fs.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		perm = info.Mode().Perm()
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return false, err
-	}
-	return true, os.WriteFile(path, []byte(out), perm)
+	c.After = out
+	return true, nil
 }
 
 const secretsHeader = "[secrets]"

@@ -65,12 +65,15 @@ Examples:
 	{
 		name: "unprotect", group: groupFiles,
 		synopsis: "unprotect [--user] <path>",
-		summary:  "take a path out of the config; refused to the agent",
-		details: `Removes the line for the path from the project config (--user: from your
-user config) and updates the hosts. A file protected by the built-in list or
-by a wider glob has no line of its own: only an allow in your user config
-opens it, which unprotect offers to add on a terminal, or prints without one.
-The agent cannot run it: the hook refuses, since it weakens the protection.
+		summary:  "print the command that opens a protected path",
+		details: `Changes nothing itself. It prints a command that shows and makes the change,
+for you to run in your own terminal: it takes the line for the path out of the
+project config (--user: out of your user config) and updates the hosts. A file
+protected by the built-in list or by a wider glob has no line of its own; for
+it the command adds an allow to your user config.
+
+The agent may run unprotect and pass the command on to you. The hook does not
+let it run the command.
 
 Examples:
   bulkhead unprotect config/vault.dat

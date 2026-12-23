@@ -91,17 +91,6 @@ func TestNestedCommandsAreJudged(t *testing.T) {
 		`ps -p 1 -E`,
 		`cat /proc/self/environ`,
 		`tr '\0' '\n' < /proc/1/environ`,
-		// lifting the protection
-		`bash -lc 'bulkhead unprotect x'`,
-		`$(which bulkhead) unprotect x`,
-		`find . -maxdepth 0 -exec bulkhead unprotect x \;`,
-		`mise exec -- bulkhead unprotect x`,
-		`script -q /dev/null bulkhead unprotect x`,
-		`script -qc "bulkhead unprotect x" /dev/null`,
-		`echo y | xargs bulkhead unprotect`,
-		`nohup /opt/homebrew/bin/bulkhead unprotect x`,
-		`python3 -c "import os; os.system('bulkhead unprotect x')"`,
-		`python3 -c "import subprocess; subprocess.run(['bulkhead', 'unprotect', 'x'])"`,
 	} {
 		if d := Command(cmd, c); !d.Deny {
 			t.Errorf("allowed: %s", cmd)
@@ -129,7 +118,6 @@ func TestOrdinaryCommandsStillPass(t *testing.T) {
 		`git log --grep "bulkhead unprotect"`,
 		`grep -rn "bulkhead unprotect" src`,
 		`grep -- env README.md`,
-		`echo "run bulkhead unprotect x yourself"`,
 		`echo env`,
 		`bulkhead check x`,
 		`mise exec -- bulkhead doctor`,

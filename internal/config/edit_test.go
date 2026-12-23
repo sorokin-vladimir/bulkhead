@@ -46,21 +46,21 @@ func TestAddPatternKeepsTheRestOfTheFile(t *testing.T) {
 	}
 }
 
-func TestRemovePattern(t *testing.T) {
+func TestWithoutPattern(t *testing.T) {
+	const text = "[secrets]\nprotect = [\"a\", \"vault.dat\"]\nreadonly = [\"vault.dat\"]\n"
 	path := filepath.Join(t.TempDir(), ".bulkhead.toml")
-	write(t, path, "[secrets]\nprotect = [\"a\", \"vault.dat\"]\nreadonly = [\"vault.dat\"]\n")
-	removed, err := RemovePattern(path, KeyProtect, "vault.dat")
-	if err != nil || !removed {
-		t.Fatalf("removed %v err %v", removed, err)
+	write(t, path, text)
+	c, keys, err := WithoutPattern(path, "vault.dat")
+	if err != nil || len(keys) != 2 || c.Before != text {
+		t.Fatalf("got %+v, %v, %v", c, keys, err)
 	}
-	if removed, _ := RemovePattern(path, KeyReadonly, "vault.dat"); !removed {
-		t.Fatal("removes from readonly too")
+	if c.After != "[secrets]\nprotect = [\"a\"]\n" {
+		t.Errorf("both lists lose it, and an emptied one goes away: %q", c.After)
 	}
-	data, _ := os.ReadFile(path)
-	if string(data) != "[secrets]\nprotect = [\"a\"]\n" {
-		t.Errorf("an emptied list goes away: %q", data)
+	if data, _ := os.ReadFile(path); string(data) != text {
+		t.Errorf("the file stays as it is: %q", data)
 	}
-	if removed, _ := RemovePattern(path, KeyProtect, "nope"); removed {
-		t.Error("nothing to remove")
+	if c, keys, _ := WithoutPattern(path, "nope"); len(keys) != 0 || c.Before != c.After {
+		t.Error("nothing to take out")
 	}
 }

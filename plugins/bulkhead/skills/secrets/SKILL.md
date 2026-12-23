@@ -15,19 +15,19 @@ bulkhead keeps secret values (`.env`, keys, credentials) out of your context. Th
   - `ENV:GITHUB_TOKEN`: the value of this environment variable.
   - `FORMAT:github-token`: a token recognized by its look, stored under no known key. When it sits in a file that is not protected, tell the person where.
   - `ERROR:masking-failed`: the whole output is withheld, because bulkhead could not mask it. The tool did run, so do not repeat a call that changes something. Ask the person to run `bulkhead doctor`.
-  - `FILE:secrets/prod`: from this protected file, which gives no key. This kind can be a guess. When the hidden text is plainly no secret, such as a name or a version, tell the person so, and that if nothing in the whole file is secret they can open it with `bulkhead unprotect <path>` in their own terminal. That opens every value in the file, so the decision is theirs.
+  - `FILE:secrets/prod`: from this protected file, which gives no key. This kind can be a guess. When the hidden text is plainly no secret, such as a name or a version, tell the person so, and that if nothing in the whole file is secret they can open it (see below). That opens every value in the file, so the decision is theirs.
 - **`[bulkhead: the command failed with exit code N]` at the end of output:** the command failed, although the call counts as successful, also for a background command reported as finished with code 0. Go by this line. It is not part of the program's own output.
 - **A key is missing or needs a new value:** tell the person which key, in which file, and what it is for. They edit the file. Templates such as `.env.example` you edit yourself.
 
 ## Choosing what is protected
 
 - **The person wants a file protected:** run `bulkhead protect <path>`, or `bulkhead protect --readonly <path>` for a file you may read but not change. It adds the rule, updates the host settings and says what to commit. Pass on that last line.
-- **The person wants a protected file opened up:** that weakens the protection, so it is theirs to run. Give them the command, `bulkhead unprotect <path>`, for their own terminal; the hook refuses it to you.
+- **The person wants a protected file opened up:** that weakens the protection, so the change is theirs to make. Run `bulkhead unprotect <path>`: it changes nothing and prints a command. Show the person that command exactly as printed, in a code block, to run in their own terminal, and say in a sentence what it opens. Do not run it, shorten it or put together one of your own: the hook refuses it to you, and the person has to see what bulkhead wrote.
 
 ## When a command is refused
 
 Read the reason: it names the module and the rule that matched. Answer the same question with one of the ways above. When none of them fits and the task truly needs the value, stop and tell the person what you need and why. The decision is theirs.
 
-A refusal on `.bulkhead.toml`, `~/.config/bulkhead/`, the host settings (`.claude/settings.json`, `.claude/bulkhead.json`, `.codex/`) or `bulkhead unprotect` means the change would touch the protection itself. A refusal on another read-only file, such as a tool's config, means the person keeps its changes for themselves. In both cases describe the change to the person and let them make it.
+A refusal on `.bulkhead.toml`, `~/.config/bulkhead/`, the host settings (`.claude/settings.json`, `.claude/bulkhead.json`, `.codex/`) or the `bulkhead` program means the change would touch the protection itself. A refusal on another read-only file, such as a tool's config, means the person keeps its changes for themselves. In both cases describe the change to the person and let them make it.
 
 `bulkhead log` shows the asks and refusals of the latest session, when the person wants to know what was stopped and why.

@@ -36,7 +36,6 @@ func TestLetterCaseDoesNotMatterWhereFilesIgnoreIt(t *testing.T) {
 		`CAT .env`,
 		`Bash -c "cat .env"`,
 		`ENV`,
-		`Bulkhead unprotect x`,
 		`GIT config core.hooksPath x`,
 	}
 	allowed := []string{`cat .ENV.example`, `cat README.MD`, `echo x > SRC/new.txt`}

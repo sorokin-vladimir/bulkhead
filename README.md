@@ -213,7 +213,20 @@ Add your own in `.bulkhead.toml` in the project, or in `~/.config/bulkhead/confi
 protect = ["config/master.key", "deploy/*.json"]
 ```
 
-Or let bulkhead edit the file: `bulkhead protect config/vault.dat` adds the line (`--readonly` for a file the agent may read but not change, `--user` for your user config), shows the rule that covers the path now and updates the hosts already set up in the project. `bulkhead unprotect <path>` takes a line out; a file protected by the built-in list or by a wider glob can only be opened by an `allow` in your user config, which it offers to add. The agent may run `protect`; the hook refuses it `unprotect`.
+Or let bulkhead edit the file: `bulkhead protect config/vault.dat` adds the line (`--readonly` for a file the agent may read but not change, `--user` for your user config), shows the rule that covers the path now and updates the hosts already set up in the project. The agent may run it, since it only tightens.
+
+`bulkhead unprotect <path>` is the way back, but it changes nothing itself. It prints a command for you to read and run in your own terminal:
+
+```sh
+patch /path/to/project/.bulkhead.toml <<'EOF' && cd /path/to/project && bulkhead install --host claude
+@@ -1,2 +1,2 @@
+ [secrets]
+-protect = ["config/vault.dat", "deploy/*.json"]
++protect = ["deploy/*.json"]
+EOF
+```
+
+A file protected by the built-in list or by a wider glob can only be opened by an `allow` in your user config, and the command adds it there. The agent may run `unprotect` and show you the command, but the hook refuses it the command itself. Compare what the agent shows with what you asked for, or run `unprotect` yourself.
 
 Both files add up. `bulkhead check <path>` tells whether a path is protected and by which rule. After changing the config, run `install` again, or let the next session start [bring the rules up to date](#keeping-the-rules-current).
 
@@ -296,7 +309,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 ## Limits
 
 - **No defense against a hostile agent.** At the default level, an agent set on it can transform a value before printing it (base64, one character at a time) and get past masking. Against that, use `--strict`, or run the agent as another user or in a container.
-- **Writes are caught by the command, not by the file.** At the default level the hook knows the usual ways to write a file. A program that writes on its own, such as a script the agent saved first, `git clean`, `git checkout` or an unpacked archive (`tar`, `unzip`), gets past it.
+- **Writes are caught by the command, not by the file.** At the default level the hook knows the usual ways to write a file. A program that writes on its own, such as a script the agent saved first, `git clean`, `git checkout` or an unpacked archive (`tar`, `unzip`), gets past it. Such a script can also rewrite bulkhead's own config; only `--strict` holds against that.
 - **Commands that go through many files are not refused.** `grep -r`, `find -exec cat {} +` or a copy of the whole project may read a protected file without naming it. Their output is masked like any other.
 - **Exported variables are not files.** An agent started from your shell inherits them. Masking hides the values of secret-looking names wherever they show up, `~/.zshenv` included, but a secret under another name without a well-known format, or a program that uses the variable on the agent's behalf, gets past it. See below.
 - **Values that look like ordinary words are not masked.** A value from a protected file is masked when it has two kinds of characters (letters and digits, say) or 16 characters at least, and only as a word of its own. So `password` or `development` in a `.env` does not garble every text that uses the word; reading the file stays denied. Such a value is a weak secret anyway.

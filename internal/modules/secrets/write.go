@@ -47,6 +47,20 @@ func (c Context) writes(name string, rest []arg) Decision {
 		return c.copies(name, rest)
 	case name == "curl" || name == "wget":
 		targets = downloads(name, rest)
+	case name == "patch" || name == "git" && appliesDiff(rest):
+		// The file to patch, or files that hold a diff.
+		for _, a := range rest {
+			for _, file := range []string{a.text, strings.TrimPrefix(a.text, "-i"), strings.TrimPrefix(a.text, "--input=")} {
+				for _, text := range c.diffIn(file) {
+					if d := c.diff(text, rest); d.Deny {
+						return d
+					}
+				}
+			}
+		}
+		if name == "patch" {
+			targets = operands(rest)
+		}
 	case name == "git":
 		return movesHooks(rest)
 	case name == "go":

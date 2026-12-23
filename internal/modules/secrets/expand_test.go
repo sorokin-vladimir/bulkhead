@@ -55,8 +55,6 @@ func TestVariablesInPathsAreResolved(t *testing.T) {
 		`$NOPE .env`,
 		`$(which cat) .env`,
 		`"$(brew --prefix)/bin/cat" .env`,
-		`b=bulkhead; $b unprotect x`,
-		`$(brew --prefix)/bin/bulkhead unprotect x`,
 		// known as far as it matters
 		`cat $NOPE/.env`,
 		`cat "$(git rev-parse --show-toplevel)/.env"`,

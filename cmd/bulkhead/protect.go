@@ -1,14 +1,12 @@
 package main
 
 import (
-	"bufio"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
+	"slices"
 	"strings"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
@@ -58,8 +56,9 @@ func protectCmd(args []string, e env) (string, int, error) {
 	return b.String(), 0, nil
 }
 
-// unprotectCmd takes a path out of the config. It weakens the protection, so
-// the hook refuses it to the agent: the person runs it in their terminal.
+// unprotectCmd shows how to open a path up. It changes nothing itself, so an
+// agent may run it: what it prints edits a file the hook guards against the
+// agent, and only a person can run that.
 func unprotectCmd(args []string, e env) (string, int, error) {
 	fs := flag.NewFlagSet("unprotect", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -68,35 +67,37 @@ func unprotectCmd(args []string, e env) (string, int, error) {
 	if err != nil {
 		return "", 0, err
 	}
-	set, _, err := load(e)
+	set, cfg, err := load(e)
 	if err != nil {
 		return "", 0, err
 	}
 	root := set.Root()
+	abs := absPath(e, path)
 	pattern := patternFor(e, root, path, *user)
-	file := configFile(e, root, *user)
-	var b strings.Builder
-	removed := false
-	for _, key := range []string{config.KeyProtect, config.KeyReadonly} {
-		ok, err := config.RemovePattern(file, key, pattern)
+	change, keys, err := config.WithoutPattern(configFile(e, root, *user), pattern)
+	if err != nil {
+		return "", 0, err
+	}
+	if len(keys) > 0 {
+		what := fmt.Sprintf("takes %q out of %s in %s", pattern, strings.Join(keys, " and "), shown(e, change.Path))
+		out, err := handOver(e, set, cfg, change, what, !*user)
 		if err != nil {
 			return "", 0, err
 		}
-		if ok {
-			fmt.Fprintf(&b, "removed %q from %s in %s\n", pattern, key, shown(e, file))
-			removed = true
+		// Another rule may cover the path as well.
+		source := config.ProjectSource
+		if *user {
+			source = config.UserSource
 		}
-	}
-	if removed {
-		if err := afterEdit(e, path, *user, &b); err != nil {
-			return "", 0, err
-		}
-		return b.String(), 0, nil
+		gone := func(entry config.Entry) bool { return entry == config.Entry{Pattern: pattern, Source: source} }
+		cfg.Protect = slices.DeleteFunc(cfg.Protect, gone)
+		cfg.Readonly = slices.DeleteFunc(cfg.Readonly, gone)
+		line, _ := describe(ruleSet(e, cfg), path, abs)
+		return out + "\nafter that: " + line + "\n", 0, nil
 	}
 
-	abs := absPath(e, path)
 	if rule, ok := set.Match(abs); ok {
-		return offerAllow(e, path, abs, rule, &b)
+		return offerAllow(e, set, cfg, path, abs, rule)
 	}
 	if rule, ok := set.MatchReadonly(abs, false); ok {
 		if rule.Source == rules.GuardSource {
@@ -110,38 +111,50 @@ func unprotectCmd(args []string, e env) (string, int, error) {
 
 // offerAllow lifts a ban that no line of the config names alone: a built-in
 // pattern, or a glob that covers other files too. Only an allow in the user
-// config can do that; on a terminal it asks, elsewhere it prints the line.
-func offerAllow(e env, path, abs string, rule rules.Rule, b *strings.Builder) (string, int, error) {
+// config can do that.
+func offerAllow(e env, set *rules.Set, cfg config.Config, path, abs string, rule rules.Rule) (string, int, error) {
 	why := "the built-in list"
 	if rule.Source != rules.DefaultSource {
 		why = shown(e, sourceFile(e, filepath.Dir(abs), rule.Source)) + ", and covers more than this file"
 	}
 	allow := personalPattern(e, abs)
-	fmt.Fprintf(b, "%s is protected by %q from %s; only an allow in your user config lifts it\n", path, rule.Pattern, why)
-	line := "allow = [" + strconv.Quote(allow) + "]"
-	if !e.tty || e.in == nil || e.prompt == nil {
-		fmt.Fprintf(b, "add to [secrets] in %s:\n  %s\n", shown(e, config.UserPath(e.home)), line)
-		return b.String(), 1, nil
-	}
-	if _, err := fmt.Fprintf(e.prompt, "%sadd %s to your user config? [y/N] ", b.String(), line); err != nil {
+	change, err := config.WithPattern(config.UserPath(e.home), config.KeyAllow, allow)
+	if err != nil {
 		return "", 0, err
 	}
-	b.Reset()
-	answer, err := bufio.NewReader(e.in).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
+	out, err := handOver(e, set, cfg, change, fmt.Sprintf("adds %q to allow in %s", allow, shown(e, change.Path)), false)
+	if err != nil {
 		return "", 0, err
 	}
-	if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
-		return "nothing changed\n", 1, nil
+	return fmt.Sprintf("%s is protected by %q from %s; only an allow in your user config lifts it\n\n%s", path, rule.Pattern, why, out), 0, nil
+}
+
+// handOver tells the person how to make a change that weakens the
+// protection: a command that shows and applies it, and brings the hosts set
+// up in the project up to date.
+func handOver(e env, set *rules.Set, cfg config.Config, change config.Change, what string, commit bool) (string, error) {
+	p, err := project(e, set, cfg)
+	if err != nil {
+		return "", err
 	}
-	if _, err := config.AddPattern(config.UserPath(e.home), config.KeyAllow, allow); err != nil {
-		return "", 0, err
+	var after []string
+	for _, a := range adapters(e, cfg, false) {
+		if a.Hooks(p) != host.HooksAbsent {
+			after = append(after, "bulkhead install --host "+a.Name())
+		}
 	}
-	fmt.Fprintf(b, "added %q to allow in %s\n", allow, shown(e, config.UserPath(e.home)))
-	if err := afterEdit(e, path, true, b); err != nil {
-		return "", 0, err
+	if len(after) > 0 {
+		after = append([]string{"cd " + shellQuoted(set.Root())}, after...)
 	}
-	return b.String(), 0, nil
+	out := "nothing has changed yet. This " + what + "; run it in your own terminal:\n\n" + patchCommand(change, after)
+	if commit {
+		out += "\nthen commit " + filepath.Base(change.Path)
+		if len(after) > 0 {
+			out += " and the host files that changed"
+		}
+		out += "\n"
+	}
+	return out, nil
 }
 
 // afterEdit shows the rule that covers path now, brings every set-up host up
