@@ -43,6 +43,8 @@ One config lists the protected files (`.env`, keys, credentials). From it, bulkh
 
 Masking reads dotenv, JSON, YAML, TOML and INI files and the four credential files above. In a file of another format it takes for a secret what looks like one: pieces of 12 or more characters with both letters and digits, except paths and file names. It finds a value also as JSON or a URL would show it.
 
+Protected files outside the project count too: credentials in your home folder, SSH keys in `~/.ssh`, and whatever your own `~/` and absolute patterns cover. In the configs of `aws`, `kubectl`, `docker`, `gh` and PyPI only the credentials are masked, so your login or a cluster name stays readable.
+
 The agent can still learn which keys exist: `bulkhead keys .env` prints names without values. Programs that read secrets themselves keep working: `npm test` may load `.env`, and the agent does not see the values.
 
 ## Install
@@ -275,6 +277,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 - **Exported variables are not files.** An agent started from your shell inherits them. Masking hides the values of secret-looking names wherever they show up, `~/.zshenv` included, but a secret under another name without a well-known format, or a program that uses the variable on the agent's behalf, gets past it. See below.
 - **Values that look like ordinary words are not masked.** A value from a protected file is masked when it has two kinds of characters (letters and digits, say) or 16 characters at least, and only as a word of its own. So `password` or `development` in a `.env` does not garble every text that uses the word; reading the file stays denied. Such a value is a weak secret anyway.
 - **In a file of an unknown format masking guesses.** A password without digits, or shorter than 12 characters, is missed there unless it is the only word in the file or stands in a `KEY=value` line. An ordinary name with digits may get masked: if nothing in the file is secret, open it with `bulkhead unprotect <path>`.
+- **A very wide pattern outside the project is not masked.** Masking looks at 2000 files and folders at most for each `~/` or absolute pattern, since it runs on every call. What `~/**/*.vault` covers beyond that stays banned from reading, but its values are not looked for in output. Name the folder instead: `~/vault/**`.
 - **MCP tools are not checked before they run.** The hooks judge the hosts' own tools. A secret an MCP server reads, such as a filesystem server reading `.env`, is masked in its output like any other, but nothing refuses the read.
 - **Windows** is not checked live yet. Claude Code has no sandbox there, so hooks and masking do the work.
 

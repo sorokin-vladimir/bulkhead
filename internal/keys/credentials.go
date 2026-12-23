@@ -2,12 +2,33 @@ package keys
 
 import (
 	"net/url"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 // Formats that say which of their fields is the secret. The others, a login
 // or an address, stay readable in output.
+
+// toolConfigs are config files of well-known tools that hold a credential
+// among plain settings: the login, the cluster, the address. Masking those
+// would garble every git remote or kubectl table.
+var toolConfigs = []string{".aws/credentials", ".kube/config", ".docker/config.json", "gh/hosts.yml", ".pypirc"}
+
+func isToolConfig(name string) bool {
+	name = "/" + filepath.ToSlash(name)
+	return slices.ContainsFunc(toolConfigs, func(c string) bool { return strings.HasSuffix(name, "/"+c) })
+}
+
+var secretWord = regexp.MustCompile(`(?i)token|passw|secret|key|credential|^auth$`)
+
+// secretField tells by its name whether a key of a tool config holds a
+// credential. Two of kubectl's hold the path of one instead.
+func secretField(name string) bool {
+	last := name[strings.LastIndexByte(name, '.')+1:]
+	return secretWord.MatchString(last) && last != "client-key" && last != "tokenFile"
+}
 
 // parseNetrc reads a password per machine.
 func parseNetrc(text string) ([]entry, error) {

@@ -93,13 +93,17 @@ const (
 	skippedUnreadable = "unreadable"
 	skippedTooLarge   = "too-large"
 	skippedBinary     = "binary"
+	skippedNotAFile   = "not-a-regular-file"
+	skippedPublic     = "holds-no-private-key"
+	skippedTooMany    = "covers-too-many-files"
 )
 
 // docExts are the files read as documentation. A .txt is not one: next to
 // secrets it is more likely to hold them.
 var docExts = map[string]bool{".md": true, ".markdown": true, ".rst": true, ".adoc": true}
 
-// Secrets collects the values of the protected files in the project. What a
+// Secrets collects the values of the protected files, in the project first,
+// then outside it: in the home folder and at absolute paths. What a
 // document shows is mostly examples, so documents count only with docs, or
 // when a rule names the file itself instead of covering it with a glob. trace,
 // when not nil, takes a line per file.
@@ -116,48 +120,80 @@ func Secrets(set *rules.Set, docs bool, trace *core.Trace) ([]Secret, error) {
 	var out []Secret
 	for _, rel := range files {
 		abs := filepath.Join(set.Root(), rel)
-		if _, ok := set.Match(abs); !ok {
+		if _, ok := set.Match(abs); ok {
+			found, source := fileSecrets(set, rel, abs, docs)
+			out = append(out, found...)
+			note(source)
+		}
+	}
+	outside, unlisted := set.OutsideFiles()
+	for _, abs := range outside {
+		name := set.Short(abs)
+		if gnupgPublic(name) {
+			note(core.Source{File: name, Skipped: skippedPublic})
 			continue
 		}
-		if !docs && docExts[strings.ToLower(filepath.Ext(rel))] && !set.Named(abs) {
-			note(core.Source{File: rel, Skipped: skippedDocs})
-			continue
-		}
-		info, err := os.Stat(abs)
-		if err != nil {
-			note(core.Source{File: rel, Skipped: skippedUnreadable})
-			continue
-		}
-		if info.Size() > maxSecretFile {
-			note(core.Source{File: rel, Skipped: skippedTooLarge})
-			continue
-		}
-		data, err := os.ReadFile(abs)
-		if err != nil {
-			note(core.Source{File: rel, Skipped: skippedUnreadable})
-			continue
-		}
-		content := keys.Read(rel, data)
-		source := core.Source{File: rel, Format: content.Format.String(), Guess: content.Guessed}
-		if content.Binary {
-			source.Skipped = skippedBinary
-		}
-		for _, v := range content.Values {
-			name := v.Name
-			if v.Kind == keys.File {
-				name = rel
-			}
-			found := forms(v.Text)
-			for _, form := range found {
-				out = append(out, Secret{Kind: v.Kind, Name: name, Value: form, File: rel, Guess: v.Guess})
-			}
-			if len(found) > 0 {
-				source.Values++
-			}
-		}
+		found, source := fileSecrets(set, name, abs, docs)
+		out = append(out, found...)
 		note(source)
 	}
+	for _, pattern := range unlisted {
+		note(core.Source{File: pattern, Skipped: skippedTooMany})
+	}
 	return out, nil
+}
+
+// gnupgPublic is a file of GnuPG that holds no private key: settings, public
+// keys and trust, whose key ids show up in every signed commit.
+func gnupgPublic(name string) bool {
+	return strings.HasPrefix(name, "~/.gnupg/") && !strings.HasPrefix(name, "~/.gnupg/private-keys-v1.d/")
+}
+
+// fileSecrets takes the values of one protected file, called name in stubs.
+func fileSecrets(set *rules.Set, name, abs string, docs bool) ([]Secret, core.Source) {
+	source := core.Source{File: name}
+	skip := func(code string) ([]Secret, core.Source) {
+		source.Skipped = code
+		return nil, source
+	}
+	if !docs && docExts[strings.ToLower(filepath.Ext(name))] && !set.Named(abs) {
+		return skip(skippedDocs)
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return skip(skippedUnreadable)
+	}
+	// Reading a pipe or a socket could wait forever.
+	if !info.Mode().IsRegular() {
+		return skip(skippedNotAFile)
+	}
+	if info.Size() > maxSecretFile {
+		return skip(skippedTooLarge)
+	}
+	data, err := os.ReadFile(abs)
+	if err != nil {
+		return skip(skippedUnreadable)
+	}
+	content := keys.Read(name, data)
+	source.Format, source.Guess = content.Format.String(), content.Guessed
+	if content.Binary {
+		return skip(skippedBinary)
+	}
+	var out []Secret
+	for _, v := range content.Values {
+		label := v.Name
+		if v.Kind == keys.File {
+			label = name
+		}
+		found := forms(v.Text)
+		for _, form := range found {
+			out = append(out, Secret{Kind: v.Kind, Name: label, Value: form, File: name, Guess: v.Guess})
+		}
+		if len(found) > 0 {
+			source.Values++
+		}
+	}
+	return out, source
 }
 
 // forms are the ways output may show a value: as it is, inside JSON or a URL,

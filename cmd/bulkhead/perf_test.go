@@ -69,6 +69,21 @@ func TestHookTime(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	home := t.TempDir()
+	for name, text := range map[string]string{
+		".aws/credentials":     "[default]\naws_secret_access_key = perfHome01\n",
+		".kube/config":         "users:\n" + strings.Repeat("- name: dev\n  user:\n    token: perfHome02\n", 20),
+		".docker/config.json":  `{"auths": {"r.example.com": {"auth": "perfHome03"}}}`,
+		".config/gh/hosts.yml": "github.com:\n  oauth_token: perfHome04\n",
+		".npmrc":               "//r.example.com/:_authToken=perfHome05\n",
+	} {
+		p := filepath.Join(home, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	environ := []string{"HOME=" + home, "USERPROFILE=" + home, "PATH=" + os.Getenv("PATH")}
 
 	small := perfProject(t, 20, 5)

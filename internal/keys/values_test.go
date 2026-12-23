@@ -48,7 +48,7 @@ func TestValuesOfKnownFormats(t *testing.T) {
 		{"two.yaml", "a: x1\n---\nb: |\n  line 1\n  line 2\n", []string{"KEY a=x1", "KEY b=line 1\nline 2\n"}},
 		{"anchor.yaml", "a: &x hunter2\nb: *x\n", []string{"KEY a=hunter2", "KEY b=hunter2"}},
 		{"home/.kube/config", "users:\n- name: dev\n  user:\n    token: hunter2\n",
-			[]string{"KEY users.name=dev", "KEY users.user.token=hunter2"}},
+			[]string{"KEY users.user.token=hunter2"}},
 		{"c.json", `{"id": 12345678901234567890, "users": [{"token": "hunter2"}]}`,
 			[]string{"KEY id=12345678901234567890", "KEY users.token=hunter2"}},
 		{"c.toml", "[[users]]\ntoken = \"hunter2\"\n", []string{"KEY users.token=hunter2"}},

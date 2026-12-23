@@ -115,6 +115,8 @@ func FormatOf(name string) Format {
 		return GitCredentials
 	case ".npmrc":
 		return Npmrc
+	case ".pypirc":
+		return INI
 	case "credentials":
 		if path.Base(path.Dir(name)) == ".aws" {
 			return INI
@@ -204,6 +206,16 @@ func Read(name string, data []byte) Content {
 
 // parse returns what could be read also next to an error.
 func parse(name string, data []byte) ([]entry, error) {
+	entries, err := parseFormat(name, data)
+	if isToolConfig(name) {
+		for i, e := range entries {
+			entries[i].plain = !secretField(e.name)
+		}
+	}
+	return entries, err
+}
+
+func parseFormat(name string, data []byte) ([]entry, error) {
 	text := normal(data)
 	switch FormatOf(name) {
 	case Dotenv:

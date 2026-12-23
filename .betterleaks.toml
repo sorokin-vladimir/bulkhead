@@ -18,5 +18,6 @@ regexes = [
   '''^p%40ss1$''',
   '''^p%40ss%2Fw0rd$''',
   '''^Kx92mfPq$''',
+  '''^ZG9ja2VyLVBhc3Mz$''',
   '''^word-Pass2(\\n)?$''',
 ]

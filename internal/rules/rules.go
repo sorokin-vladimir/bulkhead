@@ -201,6 +201,14 @@ func (s *Set) MatchesRule(rule Rule, p string) bool {
 	return false
 }
 
+// Short is the absolute path p with ~/ for the home folder.
+func (s *Set) Short(p string) string {
+	if rel, err := filepath.Rel(s.homes[0], p); err == nil && within(p, s.homes[0]) {
+		return "~/" + filepath.ToSlash(rel)
+	}
+	return filepath.ToSlash(p)
+}
+
 // Named reports whether a protect rule without a glob covers the absolute
 // path p: the person meant this file, not a folder or a kind of files.
 func (s *Set) Named(p string) bool {
