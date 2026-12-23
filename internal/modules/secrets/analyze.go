@@ -61,11 +61,12 @@ func (c Context) command(cmd string, depth int) Decision {
 		return c.words(strings.Fields(cmd))
 	}
 	var d Decision
-	var sent []*syntax.CmdSubst
+	sent, refused := c.held(file)
 	syntax.Walk(file, func(n syntax.Node) bool {
 		if d.Deny {
 			return false
 		}
+		c.learn(n)
 		switch x := n.(type) {
 		case *syntax.Stmt:
 			d = c.stmt(x, depth)
@@ -86,16 +87,7 @@ func (c Context) command(cmd string, depth int) Decision {
 					break
 				}
 			}
-		case *syntax.ForClause:
-			if loop, ok := x.Loop.(*syntax.WordIter); ok && loop.Name != nil {
-				for _, item := range loop.Items {
-					c.set(loop.Name.Value, c.expand(item))
-				}
-			}
 		case *syntax.CallExpr:
-			for _, a := range x.Assigns {
-				c.assign(a)
-			}
 			d = c.call(x, depth)
 			c.dirs = c.moved(x)
 			sent = append(sent, c.sentByCurl(x)...)
@@ -106,10 +98,10 @@ func (c Context) command(cmd string, depth int) Decision {
 				d = inner.call(x.Stmts[0].Cmd.(*syntax.CallExpr), depth)
 				return false
 			}
-		case *syntax.DeclClause:
-			for _, a := range x.Args {
-				c.assign(a)
+			if slices.Contains(refused, x) {
+				d = deny(heldReason)
 			}
+		case *syntax.DeclClause:
 			d = declaration(x)
 		}
 		return true

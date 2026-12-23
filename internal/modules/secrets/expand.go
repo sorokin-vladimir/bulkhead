@@ -170,6 +170,26 @@ func (c Context) value(name string) (values []string, known bool) {
 	return []string{unknown, ""}, false
 }
 
+// learn notes the values a node of the command line gives to variables.
+func (c Context) learn(n syntax.Node) {
+	switch x := n.(type) {
+	case *syntax.ForClause:
+		if loop, ok := x.Loop.(*syntax.WordIter); ok && loop.Name != nil {
+			for _, item := range loop.Items {
+				c.set(loop.Name.Value, c.expand(item))
+			}
+		}
+	case *syntax.CallExpr:
+		for _, a := range x.Assigns {
+			c.assign(a)
+		}
+	case *syntax.DeclClause:
+		for _, a := range x.Args {
+			c.assign(a)
+		}
+	}
+}
+
 // assign notes the value an assignment gives.
 func (c Context) assign(a *syntax.Assign) {
 	if a.Naked || a.Name == nil {

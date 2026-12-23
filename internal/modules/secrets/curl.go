@@ -36,21 +36,29 @@ const curlValued = "AbcCdDeEFhHKmoPQrtTuUwxXyYz"
 // sentByCurl lists the substitutions of a call that hold a secret manager
 // whose output only curl sees.
 func (c Context) sentByCurl(x *syntax.CallExpr) []*syntax.CmdSubst {
+	var out []*syntax.CmdSubst
+	for _, part := range c.unseen(x) {
+		if s, ok := part.(*syntax.CmdSubst); ok && c.onlyManager(s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// unseen lists the substitutions and variables of a call to curl whose value
+// it sends without showing it.
+func (c Context) unseen(x *syntax.CallExpr) []syntax.WordPart {
 	if c.vars.traced || len(x.Args) == 0 {
 		return nil
 	}
 	if name, ok := literal(x.Args[0]); !ok || commandName(name) != "curl" {
 		return nil
 	}
-	var out []*syntax.CmdSubst
+	var out []syntax.WordPart
 	for i, w := range x.Args[1:] {
 		option, _ := literal(x.Args[i])
-		accepts, ok := curlSends[lastOption(option)]
-		if !ok {
-			continue
-		}
-		if lead, s := substitution(w); s != nil && accepts(lead) && c.onlyManager(s) {
-			out = append(out, s)
+		if accepts, ok := curlSends[lastOption(option)]; ok {
+			out = append(out, insertions(w, accepts)...)
 		}
 	}
 	if len(out) == 0 || c.curlMayShow(x) {
@@ -103,10 +111,12 @@ func (c Context) curlMayShow(x *syntax.CallExpr) bool {
 	return false
 }
 
-// substitution is the first command substitution of a word and the known text
-// before it. Outside double quotes it does not count: there the shell splits
-// a value into several arguments.
-func substitution(w *syntax.Word) (lead string, s *syntax.CmdSubst) {
+// insertions lists the substitutions and variables of a word that accepts the
+// known text before them. Outside double quotes they do not count: there the
+// shell splits a value into several arguments.
+func insertions(w *syntax.Word, accepts func(lead string) bool) []syntax.WordPart {
+	var out []syntax.WordPart
+	lead := ""
 	for _, part := range w.Parts {
 		switch p := part.(type) {
 		case *syntax.Lit:
@@ -118,15 +128,15 @@ func substitution(w *syntax.Word) (lead string, s *syntax.CmdSubst) {
 				switch q := inner.(type) {
 				case *syntax.Lit:
 					lead += q.Value
-				case *syntax.CmdSubst:
-					return lead, q
+				case *syntax.CmdSubst, *syntax.ParamExp:
+					if accepts(lead) {
+						out = append(out, q)
+					}
 				}
 			}
-		case *syntax.CmdSubst:
-			return "", nil
 		}
 	}
-	return "", nil
+	return out
 }
 
 // onlyManager reports whether a substitution runs a secret manager and
