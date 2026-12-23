@@ -171,7 +171,7 @@ The default level adds protection without changing how the agent works. `--stric
 
 ## What is refused
 
-- reading a protected file with the agent's tools or any command: `cat .env`, `grep KEY .env`, `bash -c "cat .env"`, `python3 -c "open('.env')"`, `cat $(echo .env)`, a symlink to it;
+- reading a protected file with the agent's tools or any command: `cat .env`, `grep KEY .env`, `bash -c "cat .env"`, `python3 -c "open('.env')"`, `cat $(echo .env)`, a symlink to it, a path through variables (`cat "$HOME/.aws/credentials"`, `f=.env; cat $f`) or back and forth (`cat docs/../docs/../.env`);
 - copying it elsewhere: `cp .env /tmp/x`, redirects;
 - printing the environment: `env`, `printenv`, `export -p`, `set`, `echo $GITHUB_TOKEN`;
 - secret managers: `op read`, `vault read`, `kubectl get secret`, `security find-generic-password -w`;

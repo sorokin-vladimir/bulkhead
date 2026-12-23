@@ -171,7 +171,7 @@ bulkhead doctor
 
 ## Что отклоняется
 
-- чтение защищённого файла инструментами агента или любой командой: `cat .env`, `grep KEY .env`, `bash -c "cat .env"`, `python3 -c "open('.env')"`, `cat $(echo .env)`, symlink на него;
+- чтение защищённого файла инструментами агента или любой командой: `cat .env`, `grep KEY .env`, `bash -c "cat .env"`, `python3 -c "open('.env')"`, `cat $(echo .env)`, symlink на него, путь через переменные (`cat "$HOME/.aws/credentials"`, `f=.env; cat $f`) или кругами (`cat docs/../docs/../.env`);
 - копирование в другое место: `cp .env /tmp/x`, перенаправления;
 - вывод окружения: `env`, `printenv`, `export -p`, `set`, `echo $GITHUB_TOKEN`;
 - менеджеры секретов: `op read`, `vault read`, `kubectl get secret`, `security find-generic-password -w`;

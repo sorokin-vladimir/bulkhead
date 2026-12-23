@@ -11,8 +11,10 @@
 package rules
 
 import (
+	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -330,27 +332,47 @@ func match(pattern, name string) bool {
 }
 
 // variants is the cleaned path plus its symlink-resolved form when that differs.
+//
+// The path must come as it was written: after a link, ".." leads to the
+// folder of the link's target, so link/../x is another file than x.
 func variants(p string) []string {
 	clean := filepath.Clean(p)
 	out := []string{clean}
-	if real, err := filepath.EvalSymlinks(clean); err == nil && real != clean {
-		out = append(out, real)
-	} else if err != nil {
-		// The file may not exist yet, nor its folder; resolve the nearest one
-		// that does, so /var and /private/var style aliases still line up.
-		for dir := filepath.Dir(clean); ; dir = filepath.Dir(dir) {
-			if real, err := filepath.EvalSymlinks(dir); err == nil {
-				if rest, err := filepath.Rel(dir, clean); err == nil && real != dir {
-					out = append(out, filepath.Join(real, rest))
-				}
-				break
-			}
-			if filepath.Dir(dir) == dir {
-				break
+	add := func(v string) {
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	add(resolve(clean))
+	if p != clean {
+		add(resolve(p))
+	}
+	if runtime.GOOS == "darwin" {
+		// The same files under a second name, which is no link.
+		for _, v := range out {
+			if rest, ok := strings.CutPrefix(v, "/System/Volumes/Data/"); ok {
+				add("/" + rest)
 			}
 		}
 	}
 	return out
+}
+
+// resolve is p with its links resolved. The file may not exist yet, nor its
+// folder: then the nearest one that does is resolved, so /var and
+// /private/var style aliases still line up.
+func resolve(p string) string {
+	rest := ""
+	for dir := p; ; {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(real, rest)
+		}
+		parent, name := filepath.Split(strings.TrimRightFunc(dir, func(r rune) bool { return r < 0x80 && os.IsPathSeparator(uint8(r)) }))
+		if parent == "" || parent == dir {
+			return filepath.Clean(p)
+		}
+		dir, rest = parent, filepath.Join(name, rest)
+	}
 }
 
 func toRules(patterns []string, source string) []Rule {

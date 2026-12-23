@@ -29,6 +29,8 @@ type Context struct {
 	// dirs are the directories the command line has moved to so far; an empty
 	// one stands for a directory that cannot be told from the text.
 	dirs []string
+	// vars is set while a command line is judged.
+	vars *variables
 }
 
 // Decision is the module's own verdict on one tool call; Module turns it
@@ -43,6 +45,7 @@ const maxDepth = 8
 
 // Command decides whether a shell command may run.
 func Command(cmd string, c Context) Decision {
+	c.vars = &variables{assigned: map[string][]string{}, shown: map[string]string{}}
 	return c.command(cmd, 0)
 }
 
@@ -62,20 +65,36 @@ func (c Context) command(cmd string, depth int) Decision {
 		}
 		switch x := n.(type) {
 		case *syntax.Redirect:
-			s, ok := literal(x.Word)
-			if !ok {
-				break
+			for _, s := range c.expand(x.Word) {
+				if strings.Contains(s, unknown) && !partialPath(s) {
+					continue
+				}
+				if x.Op == syntax.RdrIn || x.Op == syntax.RdrInOut {
+					d = c.path(s)
+				}
+				if !d.Deny && writeRedirects[x.Op] {
+					d = c.writePath(s, false)
+				}
+				if d.Deny {
+					break
+				}
 			}
-			if x.Op == syntax.RdrIn || x.Op == syntax.RdrInOut {
-				d = c.path(s)
-			}
-			if !d.Deny && writeRedirects[x.Op] {
-				d = c.writePath(s, false)
+		case *syntax.ForClause:
+			if loop, ok := x.Loop.(*syntax.WordIter); ok && loop.Name != nil {
+				for _, item := range loop.Items {
+					c.set(loop.Name.Value, c.expand(item))
+				}
 			}
 		case *syntax.CallExpr:
+			for _, a := range x.Assigns {
+				c.assign(a)
+			}
 			d = c.call(x, depth)
 			c.dirs = c.moved(x)
 		case *syntax.DeclClause:
+			for _, a := range x.Args {
+				c.assign(a)
+			}
 			d = declaration(x)
 		}
 		return true
@@ -106,20 +125,30 @@ func declaration(x *syntax.DeclClause) Decision {
 	return deny(x.Variant.Value + " prints every exported variable, secrets included")
 }
 
-type arg struct {
-	text string
-	lit  bool
-}
-
 func (c Context) call(x *syntax.CallExpr, depth int) Decision {
-	var args []arg
 	var vars []string
 	for _, w := range x.Args {
-		s, ok := literal(w)
-		args = append(args, arg{s, ok})
 		vars = append(vars, params(w)...)
 	}
-	return c.args(args, vars, depth)
+	for _, args := range c.readings(x.Args) {
+		if d := c.args(args, vars, depth); d.Deny {
+			return d
+		}
+	}
+	return Decision{}
+}
+
+// commandOf is the name of the command args start. When only the folder of
+// it is unknown, as in "$(brew --prefix)/bin/x", the name still counts; an
+// unknown name is empty.
+func commandOf(args []arg) string {
+	if args[0].lit {
+		return commandName(args[0].text)
+	}
+	if name := commandName(args[0].partial); !strings.Contains(name, unknown) {
+		return name
+	}
+	return ""
 }
 
 // Commands that only look at a file's name or metadata, never its content.
@@ -153,19 +182,19 @@ var secretManagers = [][]string{
 }
 
 func (c Context) args(args []arg, vars []string, depth int) Decision {
-	if len(args) == 0 || !args[0].lit {
+	if len(args) == 0 {
 		return Decision{}
 	}
-	name := commandName(args[0].text)
+	name := commandOf(args)
 	for wrappers[name] || name == "timeout" {
 		args = args[1:]
 		if name == "timeout" && len(args) > 0 {
 			args = args[1:]
 		}
-		if len(args) == 0 || !args[0].lit {
+		if len(args) == 0 {
 			return Decision{}
 		}
-		name = commandName(args[0].text)
+		name = commandOf(args)
 	}
 	rest := args[1:]
 
@@ -183,7 +212,7 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 		}
 		for _, a := range names {
 			if rules.SecretName.MatchString(a.text) {
-				return deny(fmt.Sprintf("printenv %s prints a secret", a.text))
+				return deny(fmt.Sprintf("printenv %s prints a secret", c.show(a.text)))
 			}
 		}
 	case name == "set" && len(rest) == 0:
@@ -235,11 +264,19 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 		return Decision{}
 	}
 	strict := takesCommand(name, rest)
+	printer := name == "echo" || name == "printf" || name == "print"
 	for _, a := range rest {
-		if !a.lit {
+		text := a.text
+		switch {
+		case printer && a.expanded:
+			// It prints the path in the variable, not the file.
+			continue
+		case !a.lit && partialPath(a.partial):
+			text = a.partial
+		case !a.lit:
 			continue
 		}
-		for _, cand := range c.candidates(a.text, name) {
+		for _, cand := range c.candidates(text, name) {
 			if !strict && c.freeText(cand) {
 				continue
 			}
@@ -265,7 +302,7 @@ func (c Context) code(src string) Decision {
 	}
 	for _, m := range envInCode.FindAllStringSubmatch(src, -1) {
 		if rules.SecretName.MatchString(m[1]) {
-			return deny(fmt.Sprintf("the program reads the secret variable %s", m[1]))
+			return deny(fmt.Sprintf("the program reads the secret variable %s", c.show(m[1])))
 		}
 	}
 	return Decision{}
@@ -340,7 +377,7 @@ func (c Context) path(p string) Decision {
 	}
 	if rule, ok := c.Set.Match(c.abs(p)); ok {
 		return denyBy(rule.Pattern, fmt.Sprintf("%s is protected by %q (%s); key names without values: bulkhead keys %s",
-			p, rule.Pattern, rule.Source, p))
+			c.show(p), rule.Pattern, rule.Source, c.show(p)))
 	}
 	return Decision{}
 }
@@ -357,10 +394,10 @@ func (c Context) writePath(p string, tree bool) Decision {
 	}
 	if rule.Source == rules.GuardSource {
 		return denyBy(rule.Pattern, fmt.Sprintf("%s holds bulkhead's protection (%q): read it, but do not change it; ask the person to edit it",
-			p, rule.Pattern))
+			c.show(p), rule.Pattern))
 	}
 	return denyBy(rule.Pattern, fmt.Sprintf("%s is read-only by %q (%s): read it, but do not change it; ask the person to edit it",
-		p, rule.Pattern, rule.Source))
+		c.show(p), rule.Pattern, rule.Source))
 }
 
 // editPath checks a file an edit tool would change: it must be neither
@@ -372,14 +409,16 @@ func (c Context) editPath(p string) Decision {
 	return c.path(p)
 }
 
+// abs is p from the root on. It is not cleaned: whether a ".." can be folded
+// depends on the links before it, which the rules look at.
 func (c Context) abs(p string) string {
-	if strings.HasPrefix(p, "~/") {
-		return filepath.Join(c.Home, p[2:])
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		return c.Home + p[1:]
 	}
 	if filepath.IsAbs(p) {
 		return p
 	}
-	return filepath.Join(c.Cwd, p)
+	return c.Cwd + string(filepath.Separator) + p
 }
 
 // words is the fallback for a command the parser rejects: each word is

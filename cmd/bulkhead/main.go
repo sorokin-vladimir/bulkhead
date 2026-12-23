@@ -192,11 +192,12 @@ func describe(set *rules.Set, p, abs string) (line string, protected bool) {
 func absPath(e env, p string) string {
 	switch {
 	case strings.HasPrefix(p, "~/"):
-		return filepath.Join(e.home, p[2:])
+		return e.home + p[1:]
 	case filepath.IsAbs(p):
 		return p
 	}
-	return filepath.Join(e.cwd, p)
+	// Not cleaned: after a link, ".." leads elsewhere than the text says.
+	return e.cwd + string(filepath.Separator) + p
 }
 
 func listKeys(args []string, e env) (string, error) {

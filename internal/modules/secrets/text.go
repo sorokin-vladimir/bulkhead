@@ -61,23 +61,28 @@ func (c Context) moved(x *syntax.CallExpr) []string {
 	if name, ok := literal(x.Args[0]); !ok || (name != "cd" && name != "pushd") {
 		return c.dirs
 	}
-	dir := ""
-	if len(x.Args) == 2 {
-		target, ok := literal(x.Args[1])
+	if len(x.Args) != 2 {
+		return append(slices.Clone(c.dirs), "")
+	}
+	out := slices.Clone(c.dirs)
+	for _, target := range c.expand(x.Args[1]) {
+		dir := ""
 		// "-" and "~user" need the shell's state to resolve.
 		known := strings.HasPrefix(target, "~/") || !strings.HasPrefix(target, "~") && !strings.HasPrefix(target, "-")
-		if ok && target != "" && known {
+		if target != "" && known && !strings.Contains(target, unknown) {
 			dir = c.from(target)
 		}
+		out = append(out, dir)
 	}
-	return append(slices.Clone(c.dirs), dir)
+	return out
 }
 
 // from resolves a cd target against the directory the line is in by now; it
 // is empty when that directory is unknown.
 func (c Context) from(target string) string {
 	if len(c.dirs) == 0 || filepath.IsAbs(target) || strings.HasPrefix(target, "~/") {
-		return c.abs(target)
+		// Unlike other commands, cd folds ".." in the text of the path.
+		return filepath.Clean(c.abs(target))
 	}
 	last := c.dirs[len(c.dirs)-1]
 	if last == "" {
