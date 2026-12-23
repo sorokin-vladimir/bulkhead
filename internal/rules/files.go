@@ -100,7 +100,7 @@ func expand(pattern string) (files []string, ok bool) {
 			}
 			return nil
 		}
-		if named := filepath.Join(base, rel); match(pattern, filepath.ToSlash(named)) {
+		if named := filepath.Join(base, rel); match(pattern, Fold(filepath.ToSlash(named))) {
 			files = append(files, named)
 		}
 		return nil

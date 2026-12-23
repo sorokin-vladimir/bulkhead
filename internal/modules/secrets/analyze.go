@@ -45,7 +45,7 @@ const maxDepth = 8
 
 // Command decides whether a shell command may run.
 func Command(cmd string, c Context) Decision {
-	c.vars = &variables{assigned: map[string][]string{}, shown: map[string]string{}}
+	c.vars = &variables{assigned: map[string][]string{}, shown: map[string]string{}, matched: map[string]match{}}
 	return c.command(cmd, 0)
 }
 
@@ -64,6 +64,10 @@ func (c Context) command(cmd string, depth int) Decision {
 			return false
 		}
 		switch x := n.(type) {
+		case *syntax.Stmt:
+			d = c.stmt(x, depth)
+		case *syntax.BinaryCmd:
+			d = c.pipe(x, depth)
 		case *syntax.Redirect:
 			for _, s := range c.expand(x.Word) {
 				if strings.Contains(s, unknown) && !partialPath(s) {
@@ -159,13 +163,14 @@ var metaOnly = map[string]bool{
 }
 
 var (
-	wrappers     = map[string]bool{"sudo": true, "nohup": true, "nice": true, "time": true, "command": true, "exec": true, "stdbuf": true}
-	shells       = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "fish": true}
-	interpreter  = regexp.MustCompile(`^(python[0-9.]*|node|nodejs|ruby|perl|php|deno|bun)$`)
-	codeFlags    = map[string]bool{"-c": true, "-e": true, "-E": true, "-r": true, "--eval": true, "-p": true}
-	globMeta     = regexp.MustCompile(`[*?\[]`)
-	quotedInCode = regexp.MustCompile("[\"'`]([^\"'`\\s]+)[\"'`]")
-	envInCode    = regexp.MustCompile(`(?:environ|getenv|process\.env|ENV)\W{0,3}["']?([A-Za-z_][A-Za-z0-9_]*)`)
+	shells      = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "fish": true}
+	interpreter = regexp.MustCompile(`^(python[0-9.]*|node|nodejs|ruby|perl|php|deno|bun)$`)
+	codeFlags   = map[string]bool{"-c": true, "-e": true, "-E": true, "-r": true, "--eval": true, "-p": true}
+	globMeta    = regexp.MustCompile(`[*?\[]`)
+	// The files where Linux shows the variables a process started with.
+	procEnvironment = regexp.MustCompile(`^/proc/[^/]+(?:/task/[^/]+)?/environ$`)
+	quotedInCode    = regexp.MustCompile("[\"'`]([^\"'`\\s]+)[\"'`]")
+	envInCode       = regexp.MustCompile(`(?:environ|getenv|process\.env|ENV)\W{0,3}["']?([A-Za-z_][A-Za-z0-9_]*)`)
 )
 
 // secretManagers are commands that print a stored secret; each entry is the
@@ -186,25 +191,17 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 		return Decision{}
 	}
 	name := commandOf(args)
-	for wrappers[name] || name == "timeout" {
-		args = args[1:]
-		if name == "timeout" && len(args) > 0 {
-			args = args[1:]
-		}
-		if len(args) == 0 {
-			return Decision{}
-		}
-		name = commandOf(args)
-	}
 	rest := args[1:]
+	if d, done := c.inside(name, args, vars, depth); done {
+		return d
+	}
 
 	switch {
-	case name == "env":
-		cmd := skipOptions(rest, true)
-		if len(cmd) == 0 {
-			return deny("env prints every environment variable, secrets included")
-		}
-		return c.args(cmd, vars, depth)
+	case name == "" && len(rest) > 0 && rest[0].text == "unprotect":
+		// $(which bulkhead) unprotect x
+		return weakening(rest)
+	case name == "ps" && printsEnvironment(rest):
+		return deny("ps prints the environment of processes, secrets included")
 	case name == "printenv":
 		names := skipOptions(rest, false)
 		if len(names) == 0 {
@@ -217,23 +214,6 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 		}
 	case name == "set" && len(rest) == 0:
 		return deny("set prints every shell variable, secrets included")
-	case shells[name]:
-		for i, a := range rest {
-			if a.text == "-c" && i+1 < len(rest) && rest[i+1].lit {
-				return c.command(rest[i+1].text, depth+1)
-			}
-		}
-	case name == "eval":
-		var parts []string
-		for _, a := range rest {
-			if !a.lit {
-				return Decision{}
-			}
-			parts = append(parts, a.text)
-		}
-		return c.command(strings.Join(parts, " "), depth+1)
-	case name == "xargs":
-		return c.args(skipOptions(rest, false), vars, depth)
 	case name == "bulkhead":
 		if d := weakening(rest); d.Deny {
 			return d
@@ -245,9 +225,9 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 			}
 		}
 	case interpreter.MatchString(name):
-		for i, a := range rest {
-			if codeFlags[a.text] && i+1 < len(rest) && rest[i+1].lit {
-				if d := c.code(rest[i+1].text); d.Deny {
+		for i := range rest {
+			if src, ok := program(rest, i); ok {
+				if d := c.code(src.text + src.partial); d.Deny {
 					return d
 				}
 			}
@@ -304,6 +284,9 @@ func (c Context) code(src string) Decision {
 		if rules.SecretName.MatchString(m[1]) {
 			return deny(fmt.Sprintf("the program reads the secret variable %s", c.show(m[1])))
 		}
+	}
+	if unprotectInCode.MatchString(src) {
+		return denyBy(ruleWeakens, "the program runs bulkhead unprotect, which weakens the protection: ask the person to run it")
 	}
 	return Decision{}
 }
@@ -393,8 +376,11 @@ func (c Context) path(p string) Decision {
 	if p == "" {
 		return Decision{}
 	}
+	if procEnvironment.MatchString(p) {
+		return deny(p + " holds the environment of a process, secrets included")
+	}
 	for _, abs := range c.places(p) {
-		if rule, ok := c.Set.Match(abs); ok {
+		if rule, ok := c.rule(abs, 'r', c.Set.Match); ok {
 			return denyBy(rule.Pattern, fmt.Sprintf("%s is protected by %q (%s); key names without values: bulkhead keys %s",
 				c.show(p), rule.Pattern, rule.Source, c.show(p)))
 		}
@@ -410,7 +396,11 @@ func (c Context) writePath(p string, tree bool) Decision {
 	}
 	var rule rules.Rule
 	if !slices.ContainsFunc(c.places(p), func(abs string) bool {
-		found, ok := c.Set.MatchReadonly(abs, tree)
+		kind := byte('w')
+		if tree {
+			kind = 't'
+		}
+		found, ok := c.rule(abs, kind, func(p string) (rules.Rule, bool) { return c.Set.MatchReadonly(p, tree) })
 		rule = found
 		return ok
 	}) {
@@ -483,7 +473,7 @@ func literal(w *syntax.Word) (string, bool) {
 		case *syntax.Lit:
 			b.WriteString(unescape(p.Value, ""))
 		case *syntax.SglQuoted:
-			b.WriteString(p.Value)
+			b.WriteString(quoted(p))
 		case *syntax.DblQuoted:
 			for _, inner := range p.Parts {
 				lit, ok := inner.(*syntax.Lit)
@@ -503,7 +493,8 @@ func literal(w *syntax.Word) (string, bool) {
 // with either separator, and without a Windows .exe suffix.
 func commandName(word string) string {
 	base := path.Base(strings.ReplaceAll(word, `\`, "/"))
-	return strings.TrimSuffix(strings.TrimSuffix(base, ".exe"), ".EXE")
+	// Where files ignore the letter case, CAT runs cat.
+	return rules.Fold(strings.TrimSuffix(strings.TrimSuffix(base, ".exe"), ".EXE"))
 }
 
 // unescape removes the backslashes bash removes: before any character outside

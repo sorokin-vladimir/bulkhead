@@ -38,18 +38,32 @@ type Set struct {
 	protect  []Rule
 	allow    []Rule
 	readonly []Rule
+	// foldedRoots and foldedHomes are roots and homes after Fold: they are
+	// compared with every file of the project.
+	foldedRoots []string
+	foldedHomes []string
+}
+
+func foldAll(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = Fold(p)
+	}
+	return out
 }
 
 // New builds a set for the project at root, with home as the home directory.
 // The set always carries the self-protection read-only rules.
 func New(root, home string, protect, allow []Rule) *Set {
-	return &Set{
+	s := &Set{
 		roots:    variants(root),
 		homes:    variants(home),
 		protect:  append([]Rule(nil), protect...),
 		allow:    append([]Rule(nil), allow...),
 		readonly: toRules(guardReadonly, GuardSource),
 	}
+	s.foldedRoots, s.foldedHomes = foldAll(s.roots), foldAll(s.homes)
+	return s
 }
 
 // With returns the set extended by protect and allow patterns from one source.
@@ -83,6 +97,7 @@ func (s *Set) WithRoots(roots ...string) *Set {
 	for _, r := range roots {
 		out.roots = append(out.roots, variants(r)...)
 	}
+	out.foldedRoots = foldAll(out.roots)
 	return &out
 }
 
@@ -183,7 +198,7 @@ func (s *Set) bases(rule Rule) []string {
 
 // within reports whether p is dir or lies inside it.
 func within(p, dir string) bool {
-	rel, err := filepath.Rel(dir, p)
+	rel, err := filepath.Rel(Fold(dir), Fold(p))
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
@@ -239,7 +254,7 @@ func (s *Set) Allowed(p string) bool {
 // MatchesRule reports whether rule alone covers the absolute path p.
 func (s *Set) MatchesRule(rule Rule, p string) bool {
 	for _, candidate := range variants(p) {
-		if s.matches(rule.Pattern, candidate) {
+		if s.matches(rule.Pattern, Fold(candidate)) {
 			return true
 		}
 	}
@@ -266,6 +281,7 @@ func (s *Set) Named(p string) bool {
 }
 
 func (s *Set) find(rules []Rule, p string) (Rule, bool) {
+	p = Fold(p)
 	for _, rule := range rules {
 		if s.matches(rule.Pattern, p) {
 			return rule, true
@@ -274,11 +290,12 @@ func (s *Set) find(rules []Rule, p string) (Rule, bool) {
 	return Rule{}, false
 }
 
+// matches compares p, which went through Fold, with a pattern.
 func (s *Set) matches(pattern, p string) bool {
 	slashed := filepath.ToSlash(p)
 	switch KindOf(pattern) {
 	case Home:
-		for _, home := range s.homes {
+		for _, home := range s.foldedHomes {
 			if match(path.Join(filepath.ToSlash(home), pattern[2:]), slashed) {
 				return true
 			}
@@ -294,7 +311,7 @@ func (s *Set) matches(pattern, p string) bool {
 	case Basename:
 		return match(pattern, path.Base(slashed))
 	default:
-		for _, root := range s.roots {
+		for _, root := range s.foldedRoots {
 			rel, err := filepath.Rel(root, p)
 			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 				continue
@@ -326,8 +343,9 @@ func resolvedPattern(pat string) string {
 	return filepath.ToSlash(real) + pat[len(dir):]
 }
 
+// match compares a name, which went through Fold, with a whole pattern.
 func match(pattern, name string) bool {
-	ok, err := doublestar.Match(pattern, name)
+	ok, err := doublestar.Match(Fold(pattern), name)
 	return err == nil && ok
 }
 

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
 
 const (
@@ -25,6 +27,45 @@ type variables struct {
 	// shown maps values taken from the environment to their names. A denial
 	// quotes the path it is about, and such a value may be a secret.
 	shown map[string]string
+	// steps counts the commands judged so far.
+	steps int
+	// matched keeps what the rules said about a path: the same few come up
+	// again and again on a line, and each look resolves links on the disk.
+	matched map[string]match
+}
+
+type match struct {
+	rule rules.Rule
+	ok   bool
+}
+
+// rule asks the rules about a path, once per command line and kind of
+// question.
+func (c Context) rule(abs string, kind byte, ask func(string) (rules.Rule, bool)) (rules.Rule, bool) {
+	if c.vars == nil {
+		return ask(abs)
+	}
+	key := string(kind) + abs
+	m, known := c.vars.matched[key]
+	if !known {
+		m.rule, m.ok = ask(abs)
+		c.vars.matched[key] = m
+	}
+	return m.rule, m.ok
+}
+
+// maxSteps is how many commands are judged on one line, each reading of a
+// nested one counted. The readings multiply with the nesting, and a line made
+// for it could keep the hook busy until the host gives up on it.
+const maxSteps = 2000
+
+// tired counts one more command and reports whether it is one too many.
+func (c Context) tired() bool {
+	if c.vars == nil {
+		return false
+	}
+	c.vars.steps++
+	return c.vars.steps > maxSteps
 }
 
 // expand lists the values a word may have. A part that cannot be told is
@@ -46,7 +87,7 @@ func (c Context) expandParts(parts []syntax.WordPart, escapable string) []string
 		case *syntax.Lit:
 			values = []string{unescape(p.Value, escapable)}
 		case *syntax.SglQuoted:
-			values = []string{p.Value}
+			values = []string{quoted(p)}
 		case *syntax.DblQuoted:
 			values = c.expandParts(p.Parts, "\"\\$`\n")
 		case *syntax.ParamExp:
@@ -188,6 +229,7 @@ type arg struct {
 // readings lists the ways to read the arguments of a call: one, unless a
 // variable in it has several values.
 func (c Context) readings(words []*syntax.Word) [][]arg {
+	words = braces(words)
 	n := 1
 	values := make([][]string, len(words))
 	for i, w := range words {

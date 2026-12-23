@@ -256,8 +256,9 @@ func (e env) roots() []string {
 	main := projectRoot(e.sessionDir)
 	out := []string{main}
 	top, dir := resolved(main), resolved(e.cwd)
-	inside := dir == top || strings.HasPrefix(dir, strings.TrimSuffix(top, string(filepath.Separator))+string(filepath.Separator))
-	for d := dir; d != top; d = filepath.Dir(d) {
+	below := rules.Fold(strings.TrimSuffix(top, string(filepath.Separator)) + string(filepath.Separator))
+	inside := strings.HasPrefix(rules.Fold(dir)+string(filepath.Separator), below)
+	for d := dir; rules.Fold(d) != rules.Fold(top); d = filepath.Dir(d) {
 		if isProject(d) {
 			out = append(out, d)
 			if !inside {
