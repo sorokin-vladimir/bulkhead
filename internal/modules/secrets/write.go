@@ -49,6 +49,10 @@ func (c Context) writes(name string, rest []arg) Decision {
 		targets = downloads(name, rest)
 	case name == "git":
 		return movesHooks(rest)
+	case name == "go":
+		targets = c.goBuilds(rest)
+	case name == "brew":
+		return unlinks(rest)
 	case inPlaceEditors[name] && inPlace(rest):
 		targets = operands(rest)
 	case name == "dd":

@@ -42,6 +42,7 @@ type Set struct {
 	// compared with every file of the project.
 	foldedRoots []string
 	foldedHomes []string
+	programs    []program
 }
 
 func foldAll(paths []string) []string {
@@ -155,6 +156,9 @@ func (s *Set) Match(p string) (Rule, bool) {
 func (s *Set) MatchReadonly(p string, tree bool) (Rule, bool) {
 	for _, candidate := range variants(p) {
 		if rule, ok := s.find(s.readonly, candidate); ok {
+			return rule, true
+		}
+		if rule, ok := s.matchProgram(candidate, tree); ok {
 			return rule, true
 		}
 		if !tree {

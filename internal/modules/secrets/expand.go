@@ -92,6 +92,11 @@ func (c Context) expandParts(parts []syntax.WordPart, escapable string) []string
 			values = c.expandParts(p.Parts, "\"\\$`\n")
 		case *syntax.ParamExp:
 			values = c.param(p)
+		case *syntax.CmdSubst:
+			values = []string{unknown}
+			if file, ok := c.located(p); ok {
+				values = []string{file}
+			}
 		default:
 			values = []string{unknown}
 		}
@@ -154,13 +159,11 @@ func (c Context) value(name string) (values []string, known bool) {
 	if first := name[0]; first != '_' && (first < 'A' || first > 'Z') && (first < 'a' || first > 'z') {
 		return []string{unknown}, true // $1, $@, $?
 	}
-	for _, kv := range slices.Backward(c.Environ) {
-		if n, v, _ := strings.Cut(kv, "="); n == name {
-			if c.vars != nil {
-				c.vars.shown[v] = name
-			}
-			return []string{v}, true
+	if v, ok := c.environment(name); ok {
+		if c.vars != nil {
+			c.vars.shown[v] = name
 		}
+		return []string{v}, true
 	}
 	return []string{unknown, ""}, false
 }

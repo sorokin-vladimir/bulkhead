@@ -31,7 +31,9 @@ type env struct {
 	// stateDir holds what bulkhead keeps for itself, the journal: by default
 	// ~/.local/state.
 	stateDir string
-	environ  []string
+	// executable is the file of this very program.
+	executable string
+	environ    []string
 	// tty tells whether a person sits at the terminal: then install may ask
 	// on prompt and read the answer from in.
 	tty    bool
@@ -59,7 +61,9 @@ func main() {
 	if codexHome == "" {
 		codexHome = filepath.Join(home, ".codex")
 	}
-	e := env{cwd: cwd, home: home, codexHome: codexHome, stateDir: os.Getenv("XDG_STATE_HOME"), environ: os.Environ(),
+	// Without it only the places in PATH are guarded.
+	executable, _ := os.Executable()
+	e := env{cwd: cwd, home: home, codexHome: codexHome, executable: executable, stateDir: os.Getenv("XDG_STATE_HOME"), environ: os.Environ(),
 		tty: isTerminal(os.Stdin) && isTerminal(os.Stderr), in: os.Stdin, prompt: os.Stderr}
 	os.Exit(runWithInput(os.Args[1:], e, os.Stdin, os.Stdout, os.Stderr))
 }
@@ -240,7 +244,7 @@ func load(e env) (*rules.Set, config.Config, error) {
 		return nil, config.Config{}, err
 	}
 	if !cfg.SecretsEnabled {
-		return rules.New(roots[0], e.home, nil, nil).WithRoots(roots[1:]...), cfg, nil
+		return rules.New(roots[0], e.home, nil, nil).WithRoots(roots[1:]...).WithPrograms(e.hookPrograms()...), cfg, nil
 	}
 	return ruleSet(e, cfg), cfg, nil
 }
@@ -293,7 +297,7 @@ func ruleSet(e env, cfg config.Config) *rules.Set {
 	for _, entry := range cfg.Allow {
 		allow = append(allow, rules.Rule{Pattern: entry.Pattern, Source: entry.Source})
 	}
-	set := rules.New(roots[0], e.home, protect, allow).WithRoots(roots[1:]...)
+	set := rules.New(roots[0], e.home, protect, allow).WithRoots(roots[1:]...).WithPrograms(e.hookPrograms()...)
 	for _, entry := range cfg.Readonly {
 		set = set.WithReadonly([]string{entry.Pattern}, entry.Source)
 	}

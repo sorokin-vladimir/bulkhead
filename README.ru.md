@@ -177,6 +177,7 @@ bulkhead doctor
 - вывод окружения: `env`, `printenv`, `export -p`, `set`, `ps eww`, `echo $GITHUB_TOKEN`;
 - менеджеры секретов: `op read`, `vault read`, `kubectl get secret`, `security find-generic-password -w`;
 - изменение самой защиты инструментами агента или командой (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`, `ln`, `rsync`, `curl -o`, `wget -O`), в том числе в составе целой папки или после `cd`: `.bulkhead.toml`, `~/.config/bulkhead/`, `.claude/settings.json`, `.claude/settings.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. Читать эти файлы агент может. Убрать их из списка не может никакой конфиг;
+- подмена или удаление самой программы `bulkhead` или другой `bulkhead`, поставленный раньше неё в `PATH`: хуки запускают тот, что найдётся первым;
 - изменение твоих собственных [файлов только для чтения](#файлы-только-для-чтения) теми же способами.
 
 В отказе агент видит, какое правило сработало, и подсказку про `bulkhead keys`.

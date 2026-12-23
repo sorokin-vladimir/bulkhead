@@ -177,6 +177,7 @@ The default level adds protection without changing how the agent works. `--stric
 - printing the environment: `env`, `printenv`, `export -p`, `set`, `ps eww`, `echo $GITHUB_TOKEN`;
 - secret managers: `op read`, `vault read`, `kubectl get secret`, `security find-generic-password -w`;
 - changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`, `ln`, `rsync`, `curl -o`, `wget -O`), also as part of a whole folder or after `cd`: `.bulkhead.toml`, `~/.config/bulkhead/`, `.claude/settings.json`, `.claude/settings.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. The agent may still read these files. No config can take them off the list;
+- replacing or removing the `bulkhead` program, or putting another one before it in `PATH`, since the hooks run whichever comes first;
 - changing a [read-only file](#read-only-files) of your own, in the same ways.
 
 The refusal tells the agent which rule matched and points it to `bulkhead keys`.
