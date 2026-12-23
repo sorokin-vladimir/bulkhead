@@ -259,6 +259,10 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 				continue
 			}
 			if d := c.path(cand); d.Deny {
+				// Git reads history, where a folder missing here may exist.
+				if name != "git" && c.onlyWord(cand, d) || cloudCLIs[name] && bareWord(cand) && selects(rest, []string{cand}) {
+					continue
+				}
 				return d
 			}
 		}
@@ -270,7 +274,7 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 // string literals and for reads of secret-looking environment variables.
 func (c Context) code(src string) Decision {
 	for _, m := range quotedInCode.FindAllStringSubmatch(src, -1) {
-		if d := c.path(m[1]); d.Deny {
+		if d := c.path(m[1]); d.Deny && !c.onlyWord(m[1], d) {
 			return d
 		}
 		// Reads and writes look alike in a program: any mention counts.

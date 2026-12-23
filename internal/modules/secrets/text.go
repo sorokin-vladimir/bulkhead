@@ -47,6 +47,28 @@ func (c Context) freeText(s string) bool {
 	return true
 }
 
+// cloudCLIs name their subcommands like folders, as in gcloud secrets list.
+// Their first word is never a file.
+var cloudCLIs = map[string]bool{
+	"gcloud": true, "aws": true, "az": true, "doppler": true, "supabase": true,
+	"fly": true, "flyctl": true, "heroku": true, "vault": true, "gh": true,
+}
+
+// bareWord reports whether s has nothing of a path in it but a name.
+func bareWord(s string) bool {
+	return !strings.HasPrefix(s, ".") && !strings.ContainsAny(s, `/\~`+unknown) && !globMeta.MatchString(s)
+}
+
+// onlyWord reports whether s, refused by d, is a word that happens to read
+// like a protected folder: the rule covers a folder's content, and there is
+// no such folder in any directory the command may run in.
+func (c Context) onlyWord(s string, d Decision) bool {
+	if !strings.HasSuffix(d.Rule, "/**") || !bareWord(s) || slices.Contains(c.dirs, "") {
+		return false
+	}
+	return !slices.ContainsFunc(c.places(s), mayExist)
+}
+
 // mayExist is true also for a file that permissions hide.
 func mayExist(p string) bool {
 	_, err := os.Lstat(p)
