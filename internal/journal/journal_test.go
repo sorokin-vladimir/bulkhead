@@ -111,6 +111,40 @@ func TestAllowedCountsWithoutDetails(t *testing.T) {
 	}
 }
 
+// The count and the records start with the first allowed and the first refused
+// call, which seldom fall into one minute.
+func TestAllowedCallsAreFoundWhateverMinuteTheyStartIn(t *testing.T) {
+	deny := core.Decision{Verdict: core.Deny, Module: "secrets"}
+	for name, denied := range map[string]time.Duration{"after": 5 * time.Minute, "before": -5 * time.Minute} {
+		dir := t.TempDir()
+		at := func(d time.Duration, session string) Journal { return Open(dir, "claude", session, clock(t0.Add(d))) }
+		for i := range 3 {
+			if err := at(time.Duration(i)*time.Minute, "s").Allowed(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := at(denied, "s").Decision(core.Action{}, deny, core.Deny, "x", "c"); err != nil {
+			t.Fatal(err)
+		}
+		if err := at(0, "other").Allowed(); err != nil {
+			t.Fatal(err)
+		}
+		sessions, err := Sessions(dir)
+		if err != nil || len(sessions) != 2 {
+			t.Fatalf("denied %s: got %+v %v", name, sessions, err)
+		}
+		for _, s := range sessions {
+			want, started := 3, min(0, denied)
+			if s.ID == "other" {
+				want, started = 1, 0
+			}
+			if s.Allowed != want || !s.Started.Equal(t0.Add(started)) {
+				t.Errorf("denied %s: %s has %d allowed since %v, want %d since %v", name, s.ID, s.Allowed, s.Started, want, t0.Add(started))
+			}
+		}
+	}
+}
+
 func TestNoSessionIDGoesToADailyFile(t *testing.T) {
 	dir := t.TempDir()
 	if err := Open(dir, "claude", "", clock(t0)).Ignored([]string{"x"}); err != nil {

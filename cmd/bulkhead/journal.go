@@ -131,9 +131,11 @@ func logCmd(args []string, e env) (string, error) {
 			return "", fmt.Errorf("no session %q in the journal; bulkhead log --list shows them", fs.Arg(0))
 		}
 	}
-	records, err := journal.Read(s.Path)
-	if err != nil {
-		return "", err
+	var records []journal.Record
+	if s.Path != "" {
+		if records, err = journal.Read(s.Path); err != nil {
+			return "", err
+		}
 	}
 	return renderSession(s, records, *verbose), nil
 }

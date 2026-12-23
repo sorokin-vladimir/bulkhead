@@ -70,6 +70,20 @@ func TestSessionStartRecordsIgnoredEntries(t *testing.T) {
 	}
 }
 
+func TestLogShowsASessionWithNothingRefused(t *testing.T) {
+	e, root := setup(t)
+	for _, id := range []string{"t1", "t2"} {
+		hookEvent(t, e, map[string]any{"hook_event_name": "PreToolUse", "session_id": "quiet", "tool_use_id": id,
+			"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}, "cwd": root})
+	}
+	if out := call(e, "log"); out.code != 0 || !strings.Contains(out.stdout, "session quiet") || !strings.Contains(out.stdout, "2 allowed, 0 asked, 0 denied") {
+		t.Errorf("got %+v", out)
+	}
+	if out := call(e, "log", "--list"); !strings.Contains(out.stdout, "quiet  2 allowed") {
+		t.Errorf("got %+v", out)
+	}
+}
+
 func TestEmptyJournal(t *testing.T) {
 	e, _ := setup(t)
 	if out := call(e, "log"); out.code != 0 || !strings.Contains(out.stdout, "empty") {

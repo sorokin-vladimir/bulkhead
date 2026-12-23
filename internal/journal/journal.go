@@ -201,8 +201,10 @@ func (j Journal) Verbose(tool, call string, d Details) error {
 	return j.append(Record{Event: "details", Tool: tool, Call: call, Details: &d})
 }
 
-// Session is one session file.
+// Session is what the journal holds of one session.
 type Session struct {
+	// Path is the file with the records, empty when only allowed calls were
+	// counted.
 	Path    string
 	Host    string
 	ID      string
@@ -211,9 +213,11 @@ type Session struct {
 	Allowed int
 }
 
-var sessionName = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}T\d{4})-([a-z]+)-(.+)\.jsonl$`)
+var sessionName = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}T\d{4})-([a-z]+)-(.+)\.(jsonl|allow)$`)
 
-// Sessions lists the session files, newest change first.
+// Sessions lists the sessions, newest change first. The files of a session
+// are named by the minute each was started in, so only the host and the id
+// tell that they belong together.
 func Sessions(dir string) ([]Session, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -223,6 +227,8 @@ func Sessions(dir string) ([]Session, error) {
 		return nil, err
 	}
 	var out []Session
+	index := map[[2]string]int{}
+	// The entries come sorted by name, so the earliest file is the first.
 	for _, e := range entries {
 		m := sessionName.FindStringSubmatch(e.Name())
 		if m == nil {
@@ -232,15 +238,23 @@ func Sessions(dir string) ([]Session, error) {
 		if err != nil {
 			continue
 		}
-		started, _ := time.Parse("2006-01-02T1504", m[1])
-		s := Session{Path: filepath.Join(dir, e.Name()), Host: m[2], ID: m[3], Started: started, Changed: info.ModTime()}
-		if a, err := os.Stat(strings.TrimSuffix(s.Path, ".jsonl") + ".allow"); err == nil {
-			s.Allowed = int(a.Size())
-			if a.ModTime().After(s.Changed) {
-				s.Changed = a.ModTime()
-			}
+		key := [2]string{m[2], m[3]}
+		i, ok := index[key]
+		if !ok {
+			started, _ := time.Parse("2006-01-02T1504", m[1])
+			i = len(out)
+			index[key] = i
+			out = append(out, Session{Host: m[2], ID: m[3], Started: started})
 		}
-		out = append(out, s)
+		s := &out[i]
+		if m[4] == "allow" {
+			s.Allowed += int(info.Size())
+		} else if s.Path == "" {
+			s.Path = filepath.Join(dir, e.Name())
+		}
+		if info.ModTime().After(s.Changed) {
+			s.Changed = info.ModTime()
+		}
 	}
 	sort.Slice(out, func(i, k int) bool { return out[i].Changed.After(out[k].Changed) })
 	return out, nil
