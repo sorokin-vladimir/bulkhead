@@ -19,6 +19,7 @@ mise run check     # всё, что ниже, как в CI
 | Задача | Что проверяет |
 |---|---|
 | `vet`, `lint`, `test` | `go vet`, golangci-lint, тесты |
+| `perf` | хук, который запускается на каждый вызов инструмента, укладывается в пороги времени (`cmd/bulkhead/perf_test.go`) |
 | `test-windows-build` | тесты компилируются под Windows |
 | `actions` | workflows GitHub Actions (jactionlint) |
 | `secrets` | секреты в истории git (betterleaks) |
@@ -26,7 +27,7 @@ mise run check     # всё, что ниже, как в CI
 | `shellcheck` | скрипты в `scripts/` |
 | `release-config` | `.goreleaser.yaml` |
 
-CI гоняет тесты на Linux, macOS и Windows.
+CI гоняет тесты на Linux, macOS и Windows. `perf` туда не входит: пороги подобраны под одну машину, а раннеры слишком разные.
 
 ## Релиз
 

@@ -17,6 +17,10 @@ run = "go build -o ./bin/bulkhead ./cmd/bulkhead/"
 description = "Run all tests"
 run = "go test ./..."
 
+[tasks.perf]
+description = "Time the hook on typical events and fail when one is over its limit"
+run = "go test -tags perf -run '^TestHookTime$' -count=1 -v ./cmd/bulkhead"
+
 [tasks.lint]
 description = "Run golangci-lint"
 run = "golangci-lint run ./..."
@@ -58,11 +62,12 @@ description = "Preview the notes of the next release"
 run = "git cliff --unreleased --strip header"
 
 [tasks.check]
-description = "Full check: vet, lint, test, Windows build, actions, secrets, typos, scripts, release config"
+description = "Full check: vet, lint, test, hook time, Windows build, actions, secrets, typos, scripts, release config"
 run = [
   "go vet ./...",
   "golangci-lint run ./...",
   "go test ./...",
+  { task = "perf" },
   { task = "test-windows-build" },
   { task = "actions" },
   { task = "secrets" },
