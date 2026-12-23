@@ -3,6 +3,7 @@ package install
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 
@@ -105,6 +106,43 @@ func MissingCodex(config []byte, plan native.Plan) (missing []string, ok bool, e
 		}
 	}
 	return missing, true, nil
+}
+
+// StaleCodex lists the paths bulkhead's block in a project's Codex config.toml
+// holds that plan no longer has, sorted. Only the block is read: what stands
+// outside it is the person's.
+func StaleCodex(config []byte, plan native.Plan) ([]string, error) {
+	var cfg struct {
+		Permissions map[string]struct {
+			Filesystem map[string]any `toml:"filesystem"`
+		} `toml:"permissions"`
+	}
+	if _, err := toml.Decode(ownBlock(string(config)), &cfg); err != nil {
+		return nil, fmt.Errorf("the bulkhead block is not valid TOML: %w", err)
+	}
+	roots, _ := cfg.Permissions[profileName].Filesystem[":workspace_roots"].(map[string]any)
+	var stale []string
+	for path := range roots {
+		if !slices.ContainsFunc(plan.Codex, func(e native.Entry) bool { return e.Path == path }) {
+			stale = append(stale, path)
+		}
+	}
+	slices.Sort(stale)
+	return stale, nil
+}
+
+// ownBlock is the text of bulkhead's block in a Codex config, empty when
+// there is none.
+func ownBlock(s string) string {
+	_, rest, ok := strings.Cut(s, blockBegin)
+	if !ok {
+		return ""
+	}
+	text, _, ok := strings.Cut(rest, blockEnd)
+	if !ok {
+		return ""
+	}
+	return text
 }
 
 func stringList(obj *ojson.Object, key string) []string {

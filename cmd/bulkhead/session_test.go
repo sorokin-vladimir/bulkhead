@@ -228,3 +228,67 @@ func TestSessionStartCodexUpdatesTheProfileOnly(t *testing.T) {
 		t.Error("hooks.json is not rewritten: Codex would skip the changed hook until trusted")
 	}
 }
+
+func TestSessionStartCodexDropsPathsTheConfigLost(t *testing.T) {
+	e, root := setup(t)
+	projectConfig(t, root, "[secrets]\nprotect = [\"config/vault.dat\"]\n")
+	call(e, "install", "--host", "codex")
+	p := filepath.Join(root, ".codex/config.toml")
+	if !strings.Contains(read(t, p), "config/vault.dat") {
+		t.Fatal("the profile holds the path before the config drops it")
+	}
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\n")
+	projectConfig(t, root, "[secrets]\n")
+	msg := startSession(t, e, root, "codex", "startup")
+	if !strings.Contains(msg, ".codex/config.toml") || !strings.Contains(msg, "1 old path") {
+		t.Errorf("got %q", msg)
+	}
+	if strings.Contains(read(t, p), "config/vault.dat") {
+		t.Error("a path the config dropped leaves the profile")
+	}
+	if msg := startSession(t, e, root, "codex", "resume"); msg != "" {
+		t.Errorf("up to date: nothing to say, got %q", msg)
+	}
+}
+
+func TestCodexPathsTheConfigLostAreReported(t *testing.T) {
+	e, root := setup(t)
+	projectConfig(t, root, "[secrets]\nprotect = [\"config/vault.dat\"]\n")
+	call(e, "install", "--host", "codex")
+	p := filepath.Join(root, ".codex/config.toml")
+	before := read(t, p)
+	projectConfig(t, root, "[secrets]\n")
+	msg := startSession(t, e, root, "codex", "startup")
+	if !strings.Contains(msg, "1 old path") || !strings.Contains(msg, "bulkhead install --host codex") {
+		t.Errorf("got %q", msg)
+	}
+	if read(t, p) != before {
+		t.Error("report mode writes nothing")
+	}
+	r := call(e, "doctor")
+	if r.code == 0 || !strings.Contains(r.stdout, "no longer in the config (config/vault.dat)") {
+		t.Errorf("doctor names the path: exit %d\n%s", r.code, r.stdout)
+	}
+	call(e, "install", "--host", "codex")
+	if r := call(e, "doctor"); strings.Contains(r.stdout, "no longer in the config") {
+		t.Errorf("install clears it:\n%s", r.stdout)
+	}
+}
+
+func TestCodexEntriesOutsideTheBlockAreNotStale(t *testing.T) {
+	e, root := setup(t)
+	p := filepath.Join(root, ".codex/config.toml")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("model = \"o4\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	call(e, "install", "--host", "codex")
+	if msg := startSession(t, e, root, "codex", "startup"); msg != "" {
+		t.Errorf("the person's own settings are not judged: %q", msg)
+	}
+	if r := call(e, "doctor"); strings.Contains(r.stdout, "no longer in the config") {
+		t.Errorf("the person's own settings are not judged:\n%s", r.stdout)
+	}
+}

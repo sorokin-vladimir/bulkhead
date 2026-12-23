@@ -136,11 +136,15 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 	var lines []string
 	if data, err := host.ReadFile(p.Root, ConfigRel); err == nil && data != nil {
 		missing, ok, err := install.MissingCodex(data, plan)
-		paths := host.Changes(len(missing), "path", 0, 0, false)
+		var stale []string
+		if err == nil {
+			stale, err = install.StaleCodex(data, plan)
+		}
+		paths := host.Changes(len(missing), "path", 0, len(stale), false)
 		switch {
 		case err != nil:
 			lines = append(lines, "bulkhead: "+ConfigRel+" is not valid TOML; rules not checked")
-		case !ok || len(missing) == 0:
+		case !ok || len(missing)+len(stale) == 0:
 		case !update:
 			lines = append(lines, fmt.Sprintf("bulkhead: %s needs %s; run bulkhead install --host codex", ConfigRel, paths))
 		default:
@@ -190,11 +194,19 @@ func (a Adapter) check(p host.Project) []host.Finding {
 	if err != nil {
 		return []host.Finding{{Status: host.Fail, Check: CheckCodex, Detail: ConfigRel + " is not valid TOML"}}
 	}
+	stale, err := install.StaleCodex(data, plan)
+	if err != nil {
+		return []host.Finding{{Status: host.Fail, Check: CheckCodex, Detail: ConfigRel + " is not valid TOML"}}
+	}
 	var out []host.Finding
-	if len(missing) > 0 {
+	switch {
+	case len(missing) > 0:
 		out = append(out, host.Finding{Status: host.Fail, Check: CheckCodex, Detail: fmt.Sprintf("%d paths missing in %s (%s): run bulkhead install --host codex",
 			len(missing), ConfigRel, host.List(missing))})
-	} else {
+	case len(stale) > 0:
+		out = append(out, host.Finding{Status: host.Fail, Check: CheckCodex, Detail: fmt.Sprintf("%d paths in the bulkhead profile of %s are no longer in the config (%s): run bulkhead install --host codex",
+			len(stale), ConfigRel, host.List(stale))})
+	default:
 		msg := fmt.Sprintf("%d paths in the bulkhead profile of %s", len(plan.Codex), ConfigRel)
 		if len(plan.SkippedForCodex) > 0 {
 			msg += "; outside the project, only the hook holds " + host.List(plan.SkippedForCodex)
