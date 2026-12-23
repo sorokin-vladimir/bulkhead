@@ -19,7 +19,7 @@ bulkhead is built from modules, each with its own promise. A module judges what 
 Each module works through layers, and each layer holds a different part of the promise:
 
 - **host rules**: the host refuses on its own, before any hook, but only the simple forms;
-- **hooks**: every call is parsed and judged, nested shells and interpreters included; they fall short against an agent set on getting past them;
+- **hooks**: every call of the host's own tools is parsed and judged, nested shells and interpreters included; they do not check MCP tools before they run, and fall short against an agent set on getting past them;
 - **output masking**: what got through anyway reaches the agent with the values replaced;
 - **the OS sandbox** (`--strict`): the only layer that holds against a hostile agent, at the cost of tools that need exceptions.
 
@@ -158,8 +158,6 @@ A new version or a change to your config can add rules. When a session starts, b
 
 In Codex only the profile in `.codex/config.toml` is updated, from the next session. A changed hook in `.codex/hooks.json` runs only after you trust it in `/hooks`, so for that the line tells you to run `install`.
 
-Projects set up before version 0.3.0 have no session-start hook yet: run `install` there once more.
-
 ## Levels
 
 | | Default | `--strict` |
@@ -177,7 +175,7 @@ The default level adds protection without changing how the agent works. `--stric
 - the same inside other commands: `bash -lc "..."`, a heredoc or `echo "..." | sh`, `find -exec`, `docker exec app sh -c "..."`, `sudo -u root ...`;
 - printing the environment: `env`, `printenv`, `export -p`, `set`, `ps eww`, `echo $GITHUB_TOKEN`;
 - secret managers and tokens: `op read`, `vault read`, `kubectl get secret`, `aws ssm get-parameter --with-decryption`, `gcloud auth print-access-token`, `security find-generic-password -w`. One use passes, since the agent does not see the value: `curl -H "Authorization: Bearer $(gh auth token)" ...`, also in `-u "name:$(...)"`, `--oauth2-bearer` and `-d`, unless `curl` shows what it sends (`-v`, `--trace`). A variable with a secret name works too (`TOKEN=$(gh auth token); curl -H "... $TOKEN"`) while nothing else on the line uses it;
-- changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`, `ln`, `rsync`, `curl -o`, `wget -O`), also as part of a whole folder or after `cd`: `.bulkhead.toml`, `~/.config/bulkhead/`, `.claude/settings.json`, `.claude/settings.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. The agent may still read these files. No config can take them off the list;
+- changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`, `ln`, `rsync`, `curl -o`, `wget -O`), also as part of a whole folder or after `cd`: `.bulkhead.toml`, `~/.config/bulkhead/`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/bulkhead.json`, `.claude/bulkhead.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. The agent may still read these files. No config can take them off the list;
 - replacing or removing the `bulkhead` program, or putting another one before it in `PATH`, since the hooks run whichever comes first;
 - changing a [read-only file](#read-only-files) of your own, in the same ways.
 
@@ -259,7 +257,7 @@ In Claude Code the rules of the project the session started in hold for the whol
 
 Entries that weaken the protection have no effect in `.bulkhead.toml`: `install`, the session start line and `doctor` name them, since a repository that tries to open itself up is worth a look. A key bulkhead does not know is an error in either file, so a typo never leaves a file unprotected without a word.
 
-Rules from your user config are yours, not the project's, so they stay out of the files you commit. In Claude Code they go into `.claude/settings.local.json`; when git does not ignore that file yet, `install` adds it to the repository's own `.git/info/exclude`, and it never writes your rules into a file git tracks. The committed Codex profile leaves them out; there the hook holds them. Rules that an earlier version put into `.claude/settings.json` move to the local file at the next `install` or session start.
+Rules from your user config are yours, not the project's, so they stay out of the files you commit. In Claude Code they go into `.claude/settings.local.json`; when git does not ignore that file yet, `install` adds it to the repository's own `.git/info/exclude`, and it never writes your rules into a file git tracks. The committed Codex profile leaves them out; there the hook holds them. Rules of yours that secret-guard put into `.claude/settings.json` move to the local file at the next `install` or session start.
 
 Neither host can ban a glob minus an exception. When your `protect` glob covers an allowed file, `install` writes the files it protects now one by one, and `doctor` tells you when new files need another `install`. Rules for your home folder never go into the committed Codex config, since they would carry your username.
 
@@ -272,7 +270,7 @@ Some files the agent should read but never change, such as a tool's config that 
 readonly = ["~/.config/tele/config.yml"]
 ```
 
-Patterns work as in `protect`; a whole folder takes `/**`. Global and project lists add up, and they add to the built-in self-protection, never replace it. `allow` does not apply to them. A path in both `protect` and `readonly` stays protected.
+Patterns work as in `protect`; a whole folder takes `/**`. The lists of the user and the project config add up, and they add to the built-in self-protection, never replace it. `allow` does not apply to them. A path in both `protect` and `readonly` stays protected.
 
 In Claude Code a read-only file gets an `Edit` deny rule, which the sandbox also applies to commands; in Codex, read access in the profile. Codex takes read access only for an exact path or a whole folder, so its profile holds neither globs nor files in subfolders that match by name alone. Read-only paths in your home folder stay out of it too, as above. All of these the hook alone holds, and `doctor` names them. `bulkhead check` reports a read-only path and exits 0, since reading it is allowed.
 

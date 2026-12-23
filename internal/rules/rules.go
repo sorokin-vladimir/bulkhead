@@ -23,7 +23,7 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 )
 
-// Rule is one pattern and where it came from (default, global, project).
+// Rule is one pattern and where it came from (default, user, project).
 type Rule struct {
 	Pattern string
 	Source  string
