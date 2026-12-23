@@ -229,7 +229,7 @@ EOF
 
 A file protected by the built-in list or by a wider glob can only be opened by an `allow` in your user config, and the command adds it there. The agent may run `unprotect` and show you the command, but the hook refuses it the command itself. Compare what the agent shows with what you asked for, or run `unprotect` yourself.
 
-Both files add up. `bulkhead check <path>` tells whether a path is protected and by which rule. After changing the config, run `install` again, or let the next session start [bring the rules up to date](#keeping-the-rules-current).
+Both files add up. `bulkhead check <path>` tells whether a path is protected and by which rule, and what each module decides about reading and changing it. After changing the config, run `install` again, or let the next session start [bring the rules up to date](#keeping-the-rules-current).
 
 **The project config only tightens.** It comes with the repository, also with one you cloned from someone else, so it cannot lift the protection it is under. Only the user config may:
 

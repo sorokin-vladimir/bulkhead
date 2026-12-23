@@ -92,10 +92,12 @@ Examples:
 		synopsis: "check <path>... | check -- <command>",
 		summary:  "tell what the protection would do with a path or a command",
 		details: `With paths: tells for each whether it is protected or read-only, and by
-which rule. With -- and a command: shows what each enabled module decides
-about running it, as the hook would.
+which rule, then what each enabled module decides about reading and changing
+it. With -- and a command: shows what each module decides about running it.
+Both as the hook would.
 
-Exit code 1 when a path is protected or a module refuses the command.
+Exit code 1 when a path may not be read or a module refuses the command. A
+read-only path exits 0.
 
 Examples:
   bulkhead check .env config/vault.dat

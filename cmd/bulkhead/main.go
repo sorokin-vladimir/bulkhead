@@ -140,20 +140,44 @@ func check(paths []string, e env) (string, int, error) {
 	if len(paths) == 0 {
 		return "", 0, errors.New("check needs at least one path, or -- and a command")
 	}
-	set, err := loadSet(e)
+	set, cfg, err := load(e)
 	if err != nil {
 		return "", 0, err
 	}
+	engine := modules.Engine(set, e.home, enabled(cfg))
 	var b strings.Builder
 	code := 0
 	for _, p := range paths {
-		line, protected := describe(set, p, absPath(e, p))
-		b.WriteString(line + "\n")
+		line, protected := checkPath(engine, set, p, e)
+		b.WriteString(line)
 		if protected {
 			code = 1
 		}
 	}
 	return b.String(), code, nil
+}
+
+// checkPath says which rule covers p, and under it what each module decides
+// about reading and changing it, as the hook would. closed is true when p
+// may not be read.
+func checkPath(engine core.Engine, set *rules.Set, p string, e env) (text string, closed bool) {
+	head, protected := describe(set, p, absPath(e, p))
+	a := core.Action{Kind: core.Read, Paths: []string{p}, Cwd: e.cwd, Env: e.environ}
+	reads := engine.DecideEach(a)
+	a.Kind = core.Write
+	changes := engine.DecideEach(a)
+	var b strings.Builder
+	for i, d := range reads {
+		fmt.Fprintf(&b, "  %s: read %s, change %s\n", d.Module, d.Verdict, changes[i].Verdict)
+	}
+	if d := core.Strictest(reads...); d.Verdict != core.Allow {
+		closed = true
+		if !protected {
+			// No path rule covers it: only the module can tell why.
+			head = d.Reason
+		}
+	}
+	return head + "\n" + b.String(), closed || protected
 }
 
 // checkCommand shows what each enabled module decides about running cmd in
@@ -226,12 +250,6 @@ func listKeys(args []string, e env) (string, error) {
 func isTerminal(f *os.File) bool {
 	info, err := f.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
-}
-
-// loadSet builds the rule set for the project that contains e.cwd.
-func loadSet(e env) (*rules.Set, error) {
-	set, _, err := load(e)
-	return set, err
 }
 
 // load reads the config for the project of e and builds its rule set. With

@@ -57,6 +57,26 @@ func TestVersionAndDocs(t *testing.T) {
 	}
 }
 
+func TestCheckPathShowsEachModule(t *testing.T) {
+	e, root := setup(t)
+	e.cwd = root
+	projectConfig(t, root, "[secrets]\nreadonly = [\"policy.yml\"]\n")
+	for _, tc := range []struct {
+		path, out string
+		code      int
+	}{
+		{".env", ".env: protected by \".env\" (default)\n  secrets: read deny, change deny\n", 1},
+		{"policy.yml", "policy.yml: read-only by \"policy.yml\" (project)\n  secrets: read allow, change deny\n", 0},
+		{"src/app.go", "src/app.go: not protected\n  secrets: read allow, change allow\n", 0},
+		// No rule names it, yet the hook refuses to show it.
+		{"/proc/self/environ", "bulkhead: /proc/self/environ holds the environment of a process, secrets included\n  secrets: read deny, change deny\n", 1},
+	} {
+		if r := call(e, "check", tc.path); r.code != tc.code || r.stdout != tc.out {
+			t.Errorf("%s: want exit %d and\n%sgot %+v", tc.path, tc.code, tc.out, r)
+		}
+	}
+}
+
 func TestCheckCommandShowsEachModule(t *testing.T) {
 	e, root := setup(t)
 	e.cwd = root
