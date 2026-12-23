@@ -271,7 +271,7 @@ readonly = ["~/.config/tele/config.yml"]
 
 Patterns work as in `protect`; a whole folder takes `/**`. Global and project lists add up, and they add to the built-in self-protection, never replace it. `allow` does not apply to them. A path in both `protect` and `readonly` stays protected.
 
-In Claude Code a read-only file gets an `Edit` deny rule, which the sandbox also applies to commands; in Codex, read access in the profile. Read-only paths in your home folder stay out of the Codex profile, as above: there the hook alone holds them, and `doctor` says so. `bulkhead check` reports a read-only path and exits 0, since reading it is allowed.
+In Claude Code a read-only file gets an `Edit` deny rule, which the sandbox also applies to commands; in Codex, read access in the profile. Codex takes read access only for an exact path or a whole folder, so its profile holds neither globs nor files in subfolders that match by name alone. Read-only paths in your home folder stay out of it too, as above. All of these the hook alone holds, and `doctor` names them. `bulkhead check` reports a read-only path and exits 0, since reading it is allowed.
 
 ### Documentation next to secrets
 

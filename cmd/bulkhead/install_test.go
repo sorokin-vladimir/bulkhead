@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 )
 
 func read(t *testing.T, p string) string {
@@ -120,6 +122,47 @@ func TestInstallReportsSkippedHomePatternsForCodex(t *testing.T) {
 	r := call(e, "install", "--host", "codex", "--dry-run")
 	if !strings.Contains(r.stdout, "~/.aws/credentials") {
 		t.Errorf("home patterns left out of the project profile are listed: %q", r.stdout)
+	}
+}
+
+// Codex refuses the whole config over one read entry with a glob.
+func TestInstallCodexLeavesReadonlyGlobsToTheHook(t *testing.T) {
+	e, root := setup(t)
+	projectConfig(t, root, "[secrets]\nreadonly = [\"policy.toml\", \"*.lock\", \"deploy/*.json\", \"ci/{a,b}.yml\", \"infra/**\"]\n")
+	r := call(e, "install", "--host", "codex")
+	if r.code != 0 {
+		t.Fatalf("got %+v", r)
+	}
+	var cfg struct {
+		Permissions map[string]struct {
+			Filesystem map[string]map[string]string `toml:"filesystem"`
+		} `toml:"permissions"`
+	}
+	if _, err := toml.Decode(read(t, filepath.Join(root, ".codex/config.toml")), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	profile := cfg.Permissions["bulkhead"].Filesystem[":workspace_roots"]
+	for path, access := range profile {
+		if access == "read" && strings.ContainsAny(path, "*?[{") {
+			t.Errorf("Codex takes read access only for an exact path: %q", path)
+		}
+	}
+	for _, path := range []string{"policy.toml", "infra", ".bulkhead.toml"} {
+		if profile[path] != "read" {
+			t.Errorf("%s stays read-only in the profile, got %q", path, profile[path])
+		}
+	}
+	doctor := call(e, "doctor").stdout
+	for _, glob := range []string{"**/policy.toml", "**/*.lock", "deploy/*.json", "ci/{a,b}.yml"} {
+		if !strings.Contains(r.stdout, glob) {
+			t.Errorf("install names %s, which only the hook holds: %q", glob, r.stdout)
+		}
+		if !strings.Contains(doctor, glob) {
+			t.Errorf("doctor names %s, which only the hook holds:\n%s", glob, doctor)
+		}
+	}
+	if strings.Contains(r.stdout, "**/.bulkhead.toml") {
+		t.Errorf("self-protection is not reported as left out: %q", r.stdout)
 	}
 }
 

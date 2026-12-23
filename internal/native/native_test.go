@@ -128,10 +128,11 @@ func TestReadonlyTranslatesEachPatternForm(t *testing.T) {
 			t.Errorf("missing %s in denyWrite %v", want, plan.Claude.DenyWrite)
 		}
 	}
-	for _, want := range []Entry{{"deploy/*.json", "read"}, {"policy.toml", "read"}, {"**/policy.toml", "read"}} {
-		if !slices.Contains(plan.Codex, want) {
-			t.Errorf("missing %+v in %+v", want, plan.Codex)
-		}
+	if want := (Entry{"policy.toml", "read"}); !slices.Contains(plan.Codex, want) {
+		t.Errorf("missing %+v in %+v", want, plan.Codex)
+	}
+	if want := []string{"deploy/*.json", "**/policy.toml"}; !slices.Equal(plan.ReadonlyGlobs, want) {
+		t.Errorf("left to the hook in Codex: got %v, want %v", plan.ReadonlyGlobs, want)
 	}
 	for _, want := range []string{"~/.config/tele/config.yml", "/etc/app.conf"} {
 		if !slices.Contains(plan.SkippedForCodex, want) {

@@ -99,6 +99,10 @@ func (a Adapter) Install(p host.Project, o host.Options) (string, error) {
 		fmt.Fprintf(&report, "left out of the project profile, which is committed and must hold neither absolute paths nor your own rules; the hook holds them: %s\n",
 			strings.Join(plan.SkippedForCodex, ", "))
 	}
+	if len(plan.ReadonlyGlobs) > 0 {
+		fmt.Fprintf(&report, "read-only globs left out of the project profile, since Codex takes read access only for an exact path or a whole folder; the hook holds them: %s\n",
+			strings.Join(plan.ReadonlyGlobs, ", "))
+	}
 	if !install.Trusted(user, host.RootVariants(p.Root)...) {
 		report.WriteString("this project is not trusted in Codex: until it is, Codex ignores the project's .codex/config.toml and hooks, and only your global settings apply\n")
 	}
@@ -220,6 +224,9 @@ func (a Adapter) check(p host.Project) []host.Finding {
 		msg := fmt.Sprintf("%d paths in the bulkhead profile of %s", len(plan.Codex), ConfigRel)
 		if len(plan.SkippedForCodex) > 0 {
 			msg += "; outside the project, only the hook holds " + host.List(plan.SkippedForCodex)
+		}
+		if len(plan.ReadonlyGlobs) > 0 {
+			msg += "; read-only globs only the hook holds: " + host.List(plan.ReadonlyGlobs)
 		}
 		out = append(out, host.Finding{Status: host.OK, Check: CheckCodex, Detail: msg})
 	}

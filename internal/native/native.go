@@ -34,6 +34,9 @@ type Plan struct {
 	Codex           []Entry
 	Expanded        []core.Expansion
 	SkippedForCodex []string
+	// ReadonlyGlobs are read-only patterns the Codex profile cannot hold, as
+	// it takes read access only for an exact path; the hook holds them.
+	ReadonlyGlobs []string
 }
 
 // claudeFor is the Claude settings a rule goes into.
@@ -129,7 +132,8 @@ func without(items, shared []string) []string {
 // addReadonly bans changes to read-only files and keeps reads open: an Edit
 // rule alone in Claude Code, which its sandbox also applies to commands, and
 // read access in the Codex profile. A path the profile already denies stays
-// denied: the ban wins.
+// denied: the ban wins. Codex refuses the whole config over a glob with read
+// access, so globs stay out of the profile.
 func (p *Plan) addReadonly(paths []core.PathRule) {
 	denied := map[string]bool{}
 	for _, e := range p.Codex {
@@ -141,17 +145,22 @@ func (p *Plan) addReadonly(paths []core.PathRule) {
 		}
 		pat := rule.Pattern
 		c := p.claudeFor(rule)
-		read := func(paths ...string) {
-			for _, path := range paths {
-				if !denied[path] {
-					p.codex(rule, Entry{path, "read"})
-				}
+		read := func(path string) {
+			switch {
+			case denied[path]:
+			case rule.Personal || !hasGlob(path):
+				p.codex(rule, Entry{path, "read"})
+			case !rule.Guard && !slices.Contains(p.ReadonlyGlobs, path):
+				p.ReadonlyGlobs = append(p.ReadonlyGlobs, path)
 			}
 		}
 		switch rules.KindOf(pat) {
 		case rules.Basename:
 			c.Deny = append(c.Deny, "Edit(**/"+pat+")")
-			read(pat, "**/"+pat)
+			if !hasGlob(pat) {
+				read(pat)
+			}
+			read("**/" + pat)
 		case rules.Anchored:
 			c.Deny = append(c.Deny, "Edit(/"+pat+")")
 			read(strings.TrimSuffix(pat, "/**"))
@@ -172,12 +181,16 @@ func (p *Plan) addReadonly(paths []core.PathRule) {
 	}
 }
 
+// hasGlob reports a pattern that is more than an exact path. Codex reads
+// braces as part of the name, so for it they would match nothing.
+func hasGlob(pat string) bool { return strings.ContainsAny(pat, "*?[{") }
+
 // sandboxPath is a pattern in the form of Claude Code sandbox paths: a file,
 // or a directory for a trailing /**. Other globs have none; the Edit rule
 // still reaches the sandbox.
 func sandboxPath(pat string) (string, bool) {
 	pat = strings.TrimSuffix(pat, "/**")
-	if strings.ContainsAny(pat, "*?[{") {
+	if hasGlob(pat) {
 		return "", false
 	}
 	switch rules.KindOf(pat) {
