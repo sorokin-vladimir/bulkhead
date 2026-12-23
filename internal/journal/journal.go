@@ -27,7 +27,7 @@ type Record struct {
 	Time    time.Time `json:"ts"`
 	Host    string    `json:"host"`
 	Session string    `json:"session"`
-	// Event is "deny", "ask", "ask-outcome" or "ignored".
+	// Event is "deny", "ask", "ask-outcome", "ignored" or "details".
 	Event  string `json:"event"`
 	Module string `json:"module,omitempty"`
 	Rule   string `json:"rule,omitempty"`
@@ -44,6 +44,20 @@ type Record struct {
 	Outcome string `json:"outcome,omitempty"`
 	// Keys of project config entries that had no effect.
 	Keys []string `json:"keys,omitempty"`
+	// Details is set in the "details" records of the verbose journal.
+	Details *Details `json:"details,omitempty"`
+}
+
+// Details is how one hook call went. Like core.Trace, it never holds anything
+// from the content of a file, a command or an output.
+type Details struct {
+	Hook     string          `json:"hook"`
+	TookMS   float64         `json:"took_ms"`
+	Replaced []core.Replaced `json:"replaced,omitempty"`
+	// Files is given only when it differs from the last one of the session.
+	Files []core.Source `json:"files,omitempty"`
+	// Problem is a fixed code, never an error text: that may quote content.
+	Problem string `json:"problem,omitempty"`
 }
 
 // Journal writes the records of one session.
@@ -163,6 +177,28 @@ func (j Journal) Ignored(keys []string) error {
 		return nil
 	}
 	return j.append(Record{Event: "ignored", Keys: keys})
+}
+
+// Verbose records how one hook call went. The list of files is the same on
+// most calls, so it is written only when it changed: a mark next to the
+// session file remembers the last one.
+func (j Journal) Verbose(tool, call string, d Details) error {
+	if len(d.Files) > 0 {
+		list, err := json.Marshal(d.Files)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(list)
+		mark, path := hex.EncodeToString(sum[:]), j.path(".files")
+		if last, err := os.ReadFile(path); err == nil && string(last) == mark {
+			d.Files = nil
+		} else if err := os.MkdirAll(j.dir, 0o700); err != nil {
+			return err
+		} else if err := os.WriteFile(path, []byte(mark), 0o600); err != nil {
+			return err
+		}
+	}
+	return j.append(Record{Event: "details", Tool: tool, Call: call, Details: &d})
 }
 
 // Session is one session file.

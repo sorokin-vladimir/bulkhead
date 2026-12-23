@@ -132,7 +132,7 @@ func TestValuesFeedMaskingOnly(t *testing.T) {
 	}
 	for name, src := range cases {
 		got := map[string][]string{}
-		for _, v := range Values(name, []byte(src)) {
+		for _, v := range values(name, []byte(src)) {
 			got[v.Name] = append(got[v.Name], v.Text)
 		}
 		if !reflect.DeepEqual(got, want[name]) {

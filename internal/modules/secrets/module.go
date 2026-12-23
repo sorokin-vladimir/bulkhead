@@ -95,7 +95,7 @@ func (m *Module) Decide(a core.Action) core.Decision {
 	if rule == "" {
 		rule = ruleCommand
 	}
-	return core.Decision{Verdict: core.Deny, Module: Name, Rule: rule, Reason: d.Reason}
+	return core.Decision{Verdict: core.Deny, Module: Name, Rule: rule, Reason: d.Reason, Private: rule == ruleKeys}
 }
 
 // Filter implements core.OutputFilter: it masks the values of protected
@@ -105,11 +105,16 @@ func (m *Module) Filter(a core.Action, out any) (any, bool, error) {
 	if out == nil || m.guardOnly {
 		return out, false, nil
 	}
-	secrets, err := Secrets(m.set, m.maskDocs)
+	secrets, err := Secrets(m.set, m.maskDocs, a.Trace)
 	if err != nil {
 		return nil, false, err
 	}
-	masked, changed := MaskValue(out, append(secrets, EnvSecrets(a.Env)...))
+	mask := newMasker(append(secrets, EnvSecrets(a.Env)...))
+	if a.Trace != nil {
+		mask.replaced = map[core.Replaced]int{}
+		defer mask.report(a.Trace)
+	}
+	masked, changed := mask.value(out)
 	return masked, changed, nil
 }
 

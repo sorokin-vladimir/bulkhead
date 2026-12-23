@@ -39,6 +39,18 @@ type Value struct {
 	Kind Kind
 	Name string
 	Text string
+	// Guess is true when the text only looks like a secret.
+	Guess bool
+}
+
+// Content is what Read took from a file.
+type Content struct {
+	Format Format
+	Values []Value
+	// Guessed is true when the format is not known or the file does not
+	// follow it.
+	Guessed bool
+	Binary  bool
 }
 
 // Format is a secrets file format.
@@ -59,6 +71,10 @@ const (
 	GitCredentials
 	Npmrc
 )
+
+func (f Format) String() string {
+	return [...]string{"unknown", "dotenv", "json", "toml", "ini", "yaml", "netrc", "pgpass", "git-credentials", "npmrc"}[f]
+}
 
 // ErrNoNames is the error for a file without key names to show.
 var ErrNoNames = errors.New("no key names in this file, or its format is not known")
@@ -141,15 +157,19 @@ func Parse(name string, data []byte) ([]Key, error) {
 	return out, nil
 }
 
-// Values lists the non-empty values of data. When the format is not known or
+// Read takes the non-empty values of data. When the format is not known or
 // the file does not follow it, pieces of the text that look like a secret
 // are added to what could be read. Only for masking.
-func Values(name string, data []byte) []Value {
+func Read(name string, data []byte) Content {
+	c := Content{Format: FormatOf(name)}
 	if bytes.IndexByte(data, 0) >= 0 {
-		return nil
+		c.Binary = true
+		return c
 	}
 	entries, err := parse(name, data)
-	var out []Value
+	if c.Format == Unknown && err == nil {
+		c.Format = Dotenv
+	}
 	seen := map[string]bool{}
 	for _, e := range entries {
 		if e.plain {
@@ -164,21 +184,22 @@ func Values(name string, data []byte) []Value {
 		}
 		for _, v := range e.values {
 			if v != "" {
-				out = append(out, Value{kind, label, v})
+				c.Values = append(c.Values, Value{Kind: kind, Name: label, Text: v})
 				seen[v] = true
 			}
 		}
 	}
 	if err == nil {
-		return out
+		return c
 	}
+	c.Guessed = true
 	for _, v := range guess(normal(data)) {
 		if !seen[v] {
 			seen[v] = true
-			out = append(out, Value{Kind: File, Text: v})
+			c.Values = append(c.Values, Value{Kind: File, Text: v, Guess: true})
 		}
 	}
-	return out
+	return c
 }
 
 // parse returns what could be read also next to an error.

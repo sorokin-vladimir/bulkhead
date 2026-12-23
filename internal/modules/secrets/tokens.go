@@ -42,18 +42,19 @@ var tokenFormats = []struct {
 // maskTokens replaces every token of a known format in s with
 // a stub that names the format. Keys that end in EXAMPLE are the ones the AWS
 // docs use.
-func maskTokens(s string) (string, bool) {
+func (m *masker) maskTokens(s string) (string, bool) {
 	changed := false
 	for _, f := range tokenFormats {
 		if !slices.ContainsFunc(f.hints, func(h string) bool { return strings.Contains(s, h) }) {
 			continue
 		}
-		s = f.re.ReplaceAllStringFunc(s, func(m string) string {
-			if strings.HasSuffix(m, "EXAMPLE") {
-				return m
+		s = f.re.ReplaceAllStringFunc(s, func(token string) string {
+			if strings.HasSuffix(token, "EXAMPLE") {
+				return token
 			}
 			changed = true
-			return f.re.FindStringSubmatch(m)[1] + stub(kindFormat, f.kind)
+			m.count(Secret{Kind: kindFormat, Name: f.kind})
+			return f.re.FindStringSubmatch(token)[1] + stub(kindFormat, f.kind)
 		})
 	}
 	return s, changed

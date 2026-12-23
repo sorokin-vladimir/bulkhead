@@ -8,6 +8,27 @@ import (
 	"testing"
 )
 
+func values(name string, data []byte) []Value { return Read(name, data).Values }
+
+func TestReadTellsHowItWent(t *testing.T) {
+	for _, tc := range []struct {
+		name, src       string
+		format          string
+		guessed, binary bool
+	}{
+		{"a.yml", "a: b\n", "yaml", false, false},
+		{"a.yml", "a: [\n", "yaml", true, false},
+		{"prod", "A=b\n", "dotenv", false, false},
+		{"prod", "just words\n", "unknown", true, false},
+		{"x.p12", "\x00", "unknown", false, true},
+	} {
+		got := Read(tc.name, []byte(tc.src))
+		if got.Format.String() != tc.format || got.Guessed != tc.guessed || got.Binary != tc.binary {
+			t.Errorf("%s %q: got %+v", tc.name, tc.src, got)
+		}
+	}
+}
+
 // flat writes values as "KIND name=text" lines, for comparing.
 func flat(values []Value) []string {
 	var out []string
@@ -42,7 +63,7 @@ func TestValuesOfKnownFormats(t *testing.T) {
 		{"home/.aws/credentials", "[default]\naws_secret_access_key = hunter2\n",
 			[]string{"KEY default.aws_secret_access_key=hunter2"}},
 	} {
-		if got := flat(Values(tc.name, []byte(tc.src))); !slices.Equal(got, tc.want) {
+		if got := flat(values(tc.name, []byte(tc.src))); !slices.Equal(got, tc.want) {
 			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
 		}
 	}
@@ -64,7 +85,7 @@ func TestValuesGuessedInUnknownFormats(t *testing.T) {
 		{"words and short pieces", "nothing-to-see here abc123\n", nil},
 		{"only the password of a URL", "db is postgres://app01:Kx92mfPq@db01.internal:5432/app01 now\n", []string{"FILE =Kx92mfPq"}},
 	} {
-		if got := flat(Values("secrets/x", []byte(tc.src))); !slices.Equal(got, tc.want) {
+		if got := flat(values("secrets/x", []byte(tc.src))); !slices.Equal(got, tc.want) {
 			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
 		}
 	}
@@ -72,7 +93,7 @@ func TestValuesGuessedInUnknownFormats(t *testing.T) {
 
 func TestBrokenFileFallsBackToTheGuess(t *testing.T) {
 	for _, name := range []string{"x.json", "x.yml", "x.toml", ".pgpass", ".git-credentials"} {
-		got := flat(Values(name, []byte("{{ if }} \"token\": \"Kx92mfPq71Lz\"\n\t- [\n")))
+		got := flat(values(name, []byte("{{ if }} \"token\": \"Kx92mfPq71Lz\"\n\t- [\n")))
 		if !slices.Contains(got, "FILE =Kx92mfPq71Lz") {
 			t.Errorf("%s: got %q", name, got)
 		}
@@ -84,14 +105,14 @@ func TestPrivateKeyIsOneValueAndACertificateNone(t *testing.T) {
 	block := func(kind string) string {
 		return "-----BEGIN " + kind + "-----\n" + body[:64] + "\n" + body[64:128] + "\n-----END " + kind + "-----"
 	}
-	got := Values("x.pem", []byte(block("CERTIFICATE")+"\n"+block("PRIVATE KEY")+"\n"))
+	got := values("x.pem", []byte(block("CERTIFICATE")+"\n"+block("PRIVATE KEY")+"\n"))
 	if len(got) != 1 || got[0].Text != block("PRIVATE KEY") || got[0].Kind != File {
 		t.Errorf("got %q", flat(got))
 	}
 }
 
 func TestBinaryFileHasNoValues(t *testing.T) {
-	if got := Values("x.p12", []byte("Kx92mfPq71Lz\x00 Kx92mfPq71La")); got != nil {
+	if got := values("x.p12", []byte("Kx92mfPq71Lz\x00 Kx92mfPq71La")); got != nil {
 		t.Errorf("got %q", flat(got))
 	}
 }

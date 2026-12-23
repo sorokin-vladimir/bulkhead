@@ -104,9 +104,9 @@ func TestPrivateKeyFileMasksWholeAndByLine(t *testing.T) {
 
 func TestOverlappingValuesLeaveNoRest(t *testing.T) {
 	secrets := []Secret{
-		{keys.KeyName, "A", "one-two"},
-		{keys.KeyName, "B", "two-three-four"},
-		{keys.KeyName, "C", "KEY:A]"},
+		{Kind: keys.KeyName, Name: "A", Value: "one-two"},
+		{Kind: keys.KeyName, Name: "B", Value: "two-three-four"},
+		{Kind: keys.KeyName, Name: "C", Value: "KEY:A]"},
 	}
 	if got, _ := Mask("x one-two-three-four y", secrets); got != "x [REDACTED:KEY:B] y" {
 		t.Errorf("got %q", got)

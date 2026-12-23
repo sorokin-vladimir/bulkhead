@@ -44,7 +44,7 @@ func TestMaskedValueStandsAlone(t *testing.T) {
 		{"-key-abc", "-key-", "[R]abc"},
 		{"hunter2", "hunter2", "[R]"},
 	} {
-		got, changed := Mask(tc.text, []Secret{{keys.KeyName, "K", tc.value}})
+		got, changed := Mask(tc.text, []Secret{{Kind: keys.KeyName, Name: "K", Value: tc.value}})
 		got = strings.ReplaceAll(got, "[REDACTED:KEY:K]", "[R]")
 		if got != tc.want || changed != (got != tc.text) {
 			t.Errorf("%q in %q: got %q %v, want %q", tc.value, tc.text, got, changed, tc.want)
@@ -60,7 +60,7 @@ func TestOrdinaryWordsInProtectedFilesStayReadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := rules.New(root, t.TempDir(), rules.DefaultProtect(), rules.DefaultAllow())
-	secrets, err := Secrets(set, false)
+	secrets, err := Secrets(set, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

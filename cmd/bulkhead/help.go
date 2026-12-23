@@ -94,9 +94,9 @@ Examples:
 		name: "keys", group: groupCheck,
 		synopsis: "keys <file>",
 		summary:  "list the key names in a secrets file, without values",
-		details: `Prints the key names of a dotenv, JSON, TOML or INI file and whether each
-has a value. Values are never shown. Inside a sandbox the agent's own call is
-answered by the hook from outside it.
+		details: `Prints the key names of a dotenv, JSON, YAML, TOML or INI file and whether
+each has a value; for .netrc and the like, the hosts. Values are never shown.
+Inside a sandbox the agent's own call is answered by the hook from outside it.
 
 Example:
   bulkhead keys .env`,
@@ -113,7 +113,7 @@ Exit code 1 when a check fails, so it can gate CI.`,
 	},
 	{
 		name: "log", group: groupCheck,
-		synopsis: "log [--list] [session]",
+		synopsis: "log [--list] [--verbose] [session]",
 		summary:  "show what the protection asked and denied in a session",
 		details: `Shows the journal of the latest session: each ask and denial with its
 module, rule and reason, whether you allowed an ask, and how many calls went
@@ -124,9 +124,14 @@ The journal keeps one file per session in ~/.local/state/bulkhead/log
 ($XDG_STATE_HOME when set) for 30 days or up to 50 MB in all; [log] in your
 user config changes both.
 
+  --verbose  also show each hook call: how long it took, how many values were
+             masked and from which file, and how each protected file was read.
+             Recorded only with verbose = true under [log]
+
 Examples:
   bulkhead log
   bulkhead log --list
+  bulkhead log --verbose
   bulkhead log 3f2a`,
 	},
 	{

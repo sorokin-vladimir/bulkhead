@@ -33,6 +33,13 @@ func guess(text string) []string {
 		}
 		return "\n"
 	})
+	return append(out, Pieces(text)...)
+}
+
+// Pieces returns the long pieces of text with letters and digits that are
+// neither paths nor file names, and the passwords of URLs.
+func Pieces(text string) []string {
+	var out []string
 	for _, word := range strings.Fields(text) {
 		word = strings.Trim(word, "\"'`<>()[]{},;")
 		if strings.Contains(word, "://") {

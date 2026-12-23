@@ -232,6 +232,11 @@ func load(e env) (*rules.Set, config.Config, error) {
 	if !cfg.SecretsEnabled {
 		return rules.New(root, e.home, nil, nil), cfg, nil
 	}
+	return ruleSet(e, root, cfg), cfg, nil
+}
+
+// ruleSet is every rule of cfg, whether the secrets module is on or not.
+func ruleSet(e env, root string, cfg config.Config) *rules.Set {
 	var protect, allow []rules.Rule
 	if cfg.UseDefaults {
 		protect, allow = rules.DefaultProtect(), rules.DefaultAllow()
@@ -246,7 +251,7 @@ func load(e env) (*rules.Set, config.Config, error) {
 	for _, entry := range cfg.Readonly {
 		set = set.WithReadonly([]string{entry.Pattern}, entry.Source)
 	}
-	return set, cfg, nil
+	return set
 }
 
 // projectRoot is the nearest directory up from dir holding .git or the project

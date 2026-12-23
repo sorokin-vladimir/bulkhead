@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"net/url"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/sorokin-vladimir/bulkhead/internal/core"
 	"github.com/sorokin-vladimir/bulkhead/internal/keys"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
@@ -26,6 +28,10 @@ type Secret struct {
 	Kind  keys.Kind
 	Name  string
 	Value string
+	// File is the protected file the value is from, if any.
+	File string
+	// Guess is true when the value only looks like a secret.
+	Guess bool
 }
 
 // stub is what the agent sees in place of a value.
@@ -81,14 +87,28 @@ func worthMasking(v string) bool {
 	return classes >= 2
 }
 
+// Codes for why a protected file gave no values.
+const (
+	skippedDocs       = "documentation"
+	skippedUnreadable = "unreadable"
+	skippedTooLarge   = "too-large"
+	skippedBinary     = "binary"
+)
+
 // docExts are the files read as documentation. A .txt is not one: next to
 // secrets it is more likely to hold them.
 var docExts = map[string]bool{".md": true, ".markdown": true, ".rst": true, ".adoc": true}
 
 // Secrets collects the values of the protected files in the project. What a
 // document shows is mostly examples, so documents count only with docs, or
-// when a rule names the file itself instead of covering it with a glob.
-func Secrets(set *rules.Set, docs bool) ([]Secret, error) {
+// when a rule names the file itself instead of covering it with a glob. trace,
+// when not nil, takes a line per file.
+func Secrets(set *rules.Set, docs bool, trace *core.Trace) ([]Secret, error) {
+	note := func(s core.Source) {
+		if trace != nil {
+			trace.Sources = append(trace.Sources, s)
+		}
+	}
 	files, err := rules.Files(set.Root())
 	if err != nil {
 		return nil, err
@@ -100,25 +120,42 @@ func Secrets(set *rules.Set, docs bool) ([]Secret, error) {
 			continue
 		}
 		if !docs && docExts[strings.ToLower(filepath.Ext(rel))] && !set.Named(abs) {
+			note(core.Source{File: rel, Skipped: skippedDocs})
 			continue
 		}
 		info, err := os.Stat(abs)
-		if err != nil || info.Size() > maxSecretFile {
+		if err != nil {
+			note(core.Source{File: rel, Skipped: skippedUnreadable})
+			continue
+		}
+		if info.Size() > maxSecretFile {
+			note(core.Source{File: rel, Skipped: skippedTooLarge})
 			continue
 		}
 		data, err := os.ReadFile(abs)
 		if err != nil {
+			note(core.Source{File: rel, Skipped: skippedUnreadable})
 			continue
 		}
-		for _, v := range keys.Values(rel, data) {
+		content := keys.Read(rel, data)
+		source := core.Source{File: rel, Format: content.Format.String(), Guess: content.Guessed}
+		if content.Binary {
+			source.Skipped = skippedBinary
+		}
+		for _, v := range content.Values {
 			name := v.Name
 			if v.Kind == keys.File {
 				name = rel
 			}
-			for _, form := range forms(v.Text) {
-				out = append(out, Secret{v.Kind, name, form})
+			found := forms(v.Text)
+			for _, form := range found {
+				out = append(out, Secret{Kind: v.Kind, Name: name, Value: form, File: rel, Guess: v.Guess})
+			}
+			if len(found) > 0 {
+				source.Values++
 			}
 		}
+		note(source)
 	}
 	return out, nil
 }
@@ -195,7 +232,7 @@ func EnvSecrets(environ []string) []Secret {
 			continue
 		}
 		for _, form := range forms(value) {
-			out = append(out, Secret{kindEnv, name, form})
+			out = append(out, Secret{Kind: kindEnv, Name: name, Value: form})
 		}
 	}
 	return out
@@ -214,6 +251,47 @@ type masker struct {
 	starts [1 << 16]bool
 	// byStart holds the values by their first two bytes, longest first.
 	byStart map[uint16][]Secret
+	// replaced, when not nil, counts what mask replaced.
+	replaced map[core.Replaced]int
+}
+
+// count notes one replacement by its kind and source, never by the name of
+// the key: a name comes from the content of the file.
+func (m *masker) count(s Secret) {
+	if m.replaced == nil {
+		return
+	}
+	source := s.File
+	if source == "" {
+		source = s.Name
+	}
+	m.replaced[core.Replaced{Kind: string(s.Kind), Source: source, Guess: s.Guess}]++
+}
+
+// sourceName is a file or variable name as the journal may keep it. One that
+// holds a secret value is left out whole: a stub in it would name a key.
+func (m *masker) sourceName(name string) string {
+	if _, changed := m.mask(name); changed {
+		return "(name hidden)"
+	}
+	return name
+}
+
+// report puts the counts into trace.
+func (m *masker) report(trace *core.Trace) {
+	counts := m.replaced
+	m.replaced = nil
+	for r, n := range counts {
+		r.Source = m.sourceName(r.Source)
+		r.Count = n
+		trace.Replaced = append(trace.Replaced, r)
+	}
+	slices.SortFunc(trace.Replaced, func(a, b core.Replaced) int {
+		return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.Kind, b.Kind))
+	})
+	for i := range trace.Sources {
+		trace.Sources[i].File = m.sourceName(trace.Sources[i].File)
+	}
 }
 
 func newMasker(secrets []Secret) *masker {
@@ -248,6 +326,7 @@ func (m *masker) mask(s string) (string, bool) {
 		if from >= 0 {
 			b.WriteString(s[done:from])
 			b.WriteString(stub(best.Kind, best.Name))
+			m.count(best)
 			done = to
 		}
 	}
@@ -274,11 +353,11 @@ func (m *masker) mask(s string) (string, bool) {
 		}
 	}
 	if from < 0 {
-		return maskTokens(s)
+		return m.maskTokens(s)
 	}
 	flush()
 	b.WriteString(s[done:])
-	out, _ := maskTokens(b.String())
+	out, _ := m.maskTokens(b.String())
 	return out, true
 }
 
@@ -297,6 +376,29 @@ func standsAlone(s string, from, to int) bool {
 // wordRune is a letter or digit; utf8.RuneError, for no neighbour, is not.
 func wordRune(r rune) bool {
 	return r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r))
+}
+
+// ForJournal masks text that is kept on disk. It is stricter than the masking
+// of output: a stub names the file and never the key or host, since a name
+// comes from the content of the file and may be a secret itself, and every
+// piece that looks like a secret is hidden, known or not.
+func (m *Module) ForJournal(a core.Action, text string) (string, error) {
+	secrets, err := Secrets(m.set, true, nil)
+	if err != nil {
+		return "", err
+	}
+	secrets = append(secrets, EnvSecrets(a.Env)...)
+	known := newMasker(secrets)
+	for i, s := range secrets {
+		if s.File != "" {
+			secrets[i].Name = known.sourceName(s.File)
+		}
+	}
+	for _, p := range keys.Pieces(text) {
+		secrets = append(secrets, Secret{Kind: kindFormat, Name: "looks-secret", Value: p, Guess: true})
+	}
+	out, _ := Mask(text, secrets)
+	return out, nil
 }
 
 // MaskValue masks every string inside a decoded JSON value.

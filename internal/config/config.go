@@ -80,6 +80,8 @@ type Config struct {
 
 	LogMaxAgeDays int
 	LogMaxSizeMB  int
+	// LogVerbose adds a record of how masking went to every hook call.
+	LogVerbose bool
 
 	// Ignored lists the project entries that had no effect.
 	Ignored []Ignored
@@ -101,6 +103,7 @@ type file struct {
 	Log struct {
 		MaxAgeDays *int `toml:"max_age_days"`
 		MaxSizeMB  *int `toml:"max_size_mb"`
+		Verbose    bool `toml:"verbose"`
 	} `toml:"log"`
 }
 
@@ -236,6 +239,7 @@ func (cfg *Config) apply(f file, user bool, md toml.MetaData) error {
 		ignore("log", reasonPersonal)
 		return nil
 	}
+	cfg.LogVerbose = f.Log.Verbose
 	for _, v := range []struct {
 		key string
 		val *int

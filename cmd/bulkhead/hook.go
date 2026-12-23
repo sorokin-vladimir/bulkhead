@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"time"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/core"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
@@ -13,6 +14,7 @@ import (
 // hookCmd answers one hook event read from stdin. Any error exits 2, which
 // both hosts treat as a refusal, so a broken hook blocks instead of passing.
 func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
+	start := time.Now()
 	fs := flag.NewFlagSet("hook", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	name := fs.String("host", "", "claude or codex")
@@ -40,9 +42,16 @@ func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
 		return sessionStart(e, a, ev, set, cfg)
 	}
 	engine := modules.Engine(set, e.home, enabled(cfg))
+	rec := newRecorder(e, a, ev, cfg)
+	if cfg.LogVerbose {
+		engine.Trace = &core.Trace{}
+	}
 	out, err := host.Handle(a, ev, e.environ, func(string) (core.Engine, error) {
 		return engine, nil
-	}, newRecorder(e, a, ev, engine))
+	}, rec)
+	if cfg.LogVerbose {
+		rec.details(engine.Trace, time.Since(start), err)
+	}
 	if err != nil {
 		return "", err
 	}

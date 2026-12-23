@@ -33,6 +33,9 @@ type Decision struct {
 	Module  string
 	Rule    string
 	Reason  string
+	// Private marks a Reason that quotes a file's content, such as a list of
+	// key names: it goes to the agent and stays out of the journal.
+	Private bool
 }
 
 // Strictest returns the decision with the highest verdict. Among equally
@@ -78,6 +81,8 @@ type Action struct {
 	Env       []string
 	SessionID string
 	Session   SessionState
+	// Trace, when not nil, takes what a filter did.
+	Trace *Trace
 }
 
 // Module is one independently enabled part of the protection.
@@ -95,6 +100,8 @@ type OutputFilter interface {
 // Engine runs the enabled modules.
 type Engine struct {
 	Modules []Module
+	// Trace, when not nil, is handed to the filters with every action.
+	Trace *Trace
 }
 
 // Decide asks every module and returns the strictest decision.
@@ -119,6 +126,9 @@ func (e Engine) DecideEach(a Action) []Decision {
 // Filter passes a tool's output through every module that filters output,
 // in module order.
 func (e Engine) Filter(a Action, out any) (any, bool, error) {
+	if e.Trace != nil {
+		a.Trace = e.Trace
+	}
 	changed := false
 	for _, m := range e.Modules {
 		f, ok := m.(OutputFilter)
