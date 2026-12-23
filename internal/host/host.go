@@ -88,12 +88,16 @@ func (h Host) Action(ev Event, env []string) core.Action {
 	switch ev.ToolName {
 	case "Bash", "PowerShell":
 		a.Kind, a.Command = core.Command, str("command")
-	case "Read", "NotebookRead":
+	case "Read":
 		a.Kind, a.Paths = core.Read, nonEmpty(str("file_path"))
+	case "NotebookRead":
+		a.Kind, a.Paths = core.Read, nonEmpty(str("notebook_path"))
 	case "Grep", "Glob":
 		a.Kind, a.Paths = core.Read, nonEmpty(str("path"))
-	case "Edit", "Write", "NotebookEdit", "MultiEdit":
+	case "Edit", "Write", "MultiEdit":
 		a.Kind, a.Paths = core.Write, nonEmpty(str("file_path"))
+	case "NotebookEdit":
+		a.Kind, a.Paths = core.Write, nonEmpty(str("notebook_path"))
 	case "apply_patch":
 		a.Kind = core.Write
 		for _, v := range ev.ToolInput {

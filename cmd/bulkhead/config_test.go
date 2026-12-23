@@ -79,6 +79,22 @@ func TestSecretsOffKeepsSelfProtection(t *testing.T) {
 	}
 }
 
+// The input is what Claude Code sends: a notebook has its own path field.
+func TestNotebookEditIsChecked(t *testing.T) {
+	e, root := setup(t)
+	projectConfig(t, root, "[secrets]\nprotect = [\"private/**\"]\nreadonly = [\"report.ipynb\"]\n")
+	for name, want := range map[string]string{
+		"private/keys.ipynb": "deny",
+		"report.ipynb":       "deny",
+		"draft.ipynb":        "allow",
+	} {
+		input := map[string]any{"notebook_path": filepath.Join(root, name), "cell_id": "c1", "new_source": "2"}
+		if d := preDecision(t, e, root, "NotebookEdit", input); d != want {
+			t.Errorf("%s: got %s, want %s", name, d, want)
+		}
+	}
+}
+
 func TestUnknownConfigKeyStopsTheHook(t *testing.T) {
 	e, root := setup(t)
 	projectConfig(t, root, "[secrets]\nprotcet = [\"vault.dat\"]\n")
