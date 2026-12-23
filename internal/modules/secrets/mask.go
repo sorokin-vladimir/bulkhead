@@ -419,14 +419,18 @@ func (m *masker) mask(s string) (string, bool) {
 
 // standsAlone reports whether s[from:to] is a word of its own: on a side where
 // it ends in a letter or digit, the text next to it must not be one, so a
-// value is not cut out of a longer word. A side ending in another character,
-// such as the = of base64 padding, has no condition.
+// value is not cut out of a longer word. An escape such as a color code before
+// it is no such word. A side ending in another character, such as the = of
+// base64 padding, has no condition.
 func standsAlone(s string, from, to int) bool {
 	first, _ := utf8.DecodeRuneInString(s[from:to])
 	last, _ := utf8.DecodeLastRuneInString(s[from:to])
 	before, _ := utf8.DecodeLastRuneInString(s[:from])
 	after, _ := utf8.DecodeRuneInString(s[to:])
-	return (!wordRune(first) || !wordRune(before)) && (!wordRune(last) || !wordRune(after))
+	if wordRune(last) && wordRune(after) {
+		return false
+	}
+	return !wordRune(first) || !wordRune(before) || endsInEscape.MatchString(s[max(0, from-maxEscape):from])
 }
 
 // wordRune is a letter or digit; utf8.RuneError, for no neighbour, is not.

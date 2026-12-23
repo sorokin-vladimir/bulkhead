@@ -6,10 +6,19 @@ import (
 	"strings"
 )
 
+// escape is a sequence whose last letter or digit belongs to it and not to
+// the word that follows: a terminal code, as it is or spelled out, an escaped
+// character of JSON and the like, an encoded one of a URL.
+const escape = `(?:\x1b|\\(?:x1[bB]|u001[bB]|033|e))\[[0-9;?]*[A-Za-z]|\\[abefnrtv]|\\u[0-9A-Fa-f]{4}|\\x[0-9A-Fa-f]{2}|%[0-9A-Fa-f]{2}`
+
 // before is what may stand in front of a token. A letter may not, so that
-// "task-..." is not taken for "sk-...", unless it ends an escaped line break
-// or a terminal color code.
-const before = `(^|[^A-Za-z0-9]|\\[nrt]|\x1b\[[0-9;]*m)`
+// "task-..." is not taken for "sk-...", unless it ends an escape.
+const before = `(^|[^A-Za-z0-9]|` + escape + `)`
+
+// maxEscape is longer than any escape worth looking back for.
+const maxEscape = 40
+
+var endsInEscape = regexp.MustCompile(`(?:` + escape + `)$`)
 
 // pemMark is the line that opens or closes a private key block.
 func pemMark(edge string) string {

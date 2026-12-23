@@ -52,6 +52,32 @@ func TestMaskedValueStandsAlone(t *testing.T) {
 	}
 }
 
+// The last character of an escape sequence is a letter or digit, but not a
+// part of the word after it.
+func TestValueRightAfterAnEscapeIsMasked(t *testing.T) {
+	token := "ghp_" + fill(36)
+	secrets := []Secret{{Kind: keys.KeyName, Name: "K", Value: "hunter2"}}
+	for _, before := range []string{
+		"\x1b[31m", "\x1b[0;1;38;5;196m", "\x1b[2K", // terminal codes
+		`\x1b[31m`, `\u001b[31m`, `\u001B[1m`, `\033[31m`, `\e[31m`, // the same, spelled out
+		`\n`, `\t`, `\r`, `line\n`, // inside JSON
+		`\u0026`, `\u003d`, `\x3d`,
+		"password%3D", "%3a", // inside a URL
+	} {
+		if got, _ := Mask("a "+before+"hunter2 b", secrets); got != "a "+before+"[REDACTED:KEY:K] b" {
+			t.Errorf("%q: got %q", before, got)
+		}
+		if got, _ := Mask("a "+before+token+" b", nil); got != "a "+before+"[REDACTED:FORMAT:github-token] b" {
+			t.Errorf("%q before a token: got %q", before, got)
+		}
+	}
+	for _, text := range []string{"31mhunter2", "[31mhunter2", "nhunter2", "3Dhunter2", "u0026hunter2", "100% ahunter2", `\nahunter2`} {
+		if got, changed := Mask(text, secrets); changed {
+			t.Errorf("%q changed to %q", text, got)
+		}
+	}
+}
+
 // The cases that opened the issue: placeholder values garbled ordinary text.
 func TestOrdinaryWordsInProtectedFilesStayReadable(t *testing.T) {
 	root := t.TempDir()
