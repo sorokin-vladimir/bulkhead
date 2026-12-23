@@ -364,8 +364,26 @@ func (c Context) candidates(a, cmd string) []string {
 		}
 	}
 	if globMeta.MatchString(a) {
-		if matches, err := filepath.Glob(c.abs(a)); err == nil {
-			out = append(out, matches...)
+		for _, abs := range c.places(a) {
+			if matches, err := filepath.Glob(abs); err == nil {
+				out = append(out, matches...)
+			}
+		}
+	}
+	return out
+}
+
+// places are the files p may be: a relative path counts from the working
+// directory and from every directory the line moved to, since a cd may
+// depend on a condition or end with a subshell.
+func (c Context) places(p string) []string {
+	out := []string{c.abs(p)}
+	if filepath.IsAbs(p) || p == "~" || strings.HasPrefix(p, "~/") {
+		return out
+	}
+	for _, dir := range c.dirs {
+		if dir != "" {
+			out = append(out, dir+string(filepath.Separator)+p)
 		}
 	}
 	return out
@@ -375,9 +393,11 @@ func (c Context) path(p string) Decision {
 	if p == "" {
 		return Decision{}
 	}
-	if rule, ok := c.Set.Match(c.abs(p)); ok {
-		return denyBy(rule.Pattern, fmt.Sprintf("%s is protected by %q (%s); key names without values: bulkhead keys %s",
-			c.show(p), rule.Pattern, rule.Source, c.show(p)))
+	for _, abs := range c.places(p) {
+		if rule, ok := c.Set.Match(abs); ok {
+			return denyBy(rule.Pattern, fmt.Sprintf("%s is protected by %q (%s); key names without values: bulkhead keys %s",
+				c.show(p), rule.Pattern, rule.Source, c.show(p)))
+		}
 	}
 	return Decision{}
 }
@@ -388,8 +408,12 @@ func (c Context) writePath(p string, tree bool) Decision {
 	if p == "" {
 		return Decision{}
 	}
-	rule, ok := c.Set.MatchReadonly(c.abs(p), tree)
-	if !ok {
+	var rule rules.Rule
+	if !slices.ContainsFunc(c.places(p), func(abs string) bool {
+		found, ok := c.Set.MatchReadonly(abs, tree)
+		rule = found
+		return ok
+	}) {
 		return Decision{}
 	}
 	if rule.Source == rules.GuardSource {

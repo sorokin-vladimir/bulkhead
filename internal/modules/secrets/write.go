@@ -1,7 +1,6 @@
 package secrets
 
 import (
-	"path/filepath"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -21,7 +20,7 @@ var (
 		"tee": true, "truncate": true, "touch": true, "sponge": true,
 		"chmod": true, "chown": true, "chgrp": true, "chflags": true, "xattr": true,
 	}
-	removers = map[string]bool{"rm": true, "rmdir": true, "unlink": true, "shred": true, "mv": true}
+	removers = map[string]bool{"rm": true, "rmdir": true, "unlink": true, "shred": true}
 	// These change only their destination: the last operand, or -t DIR.
 	copiers = map[string]bool{"cp": true, "install": true, "ln": true, "rsync": true, "ditto": true}
 	// These change their file operands only with -i.
@@ -37,8 +36,19 @@ func (c Context) writes(name string, rest []arg) Decision {
 		targets, tree = operands(rest), true
 	case changesOperands[name]:
 		targets = operands(rest)
+	case name == "mv":
+		// The sources go away, folders with all they hold.
+		targets, _ = copyOperands(rest)
+		tree = true
+		if d := c.copies(name, rest); d.Deny {
+			return d
+		}
 	case copiers[name]:
-		targets = copyTargets(rest)
+		return c.copies(name, rest)
+	case name == "curl" || name == "wget":
+		targets = downloads(name, rest)
+	case name == "git":
+		return movesHooks(rest)
 	case inPlaceEditors[name] && inPlace(rest):
 		targets = operands(rest)
 	case name == "dd":
@@ -74,35 +84,6 @@ func operands(args []arg) []string {
 			continue
 		}
 		out = append(out, a.text)
-	}
-	return out
-}
-
-// copyTargets are the paths a cp-like command writes: the destination, and
-// the destination joined with each source's name for when it is a directory.
-func copyTargets(args []arg) []string {
-	var dir string
-	for i, a := range args {
-		switch {
-		case (a.text == "-t" || a.text == "--target-directory") && i+1 < len(args):
-			dir = args[i+1].text
-		case strings.HasPrefix(a.text, "--target-directory="):
-			dir = strings.TrimPrefix(a.text, "--target-directory=")
-		}
-	}
-	ops := operands(args)
-	sources := ops
-	if dir == "" {
-		if len(ops) == 0 {
-			return nil
-		}
-		dir, sources = ops[len(ops)-1], ops[:len(ops)-1]
-	} else if len(ops) > 0 && ops[0] == dir {
-		sources = ops[1:]
-	}
-	out := []string{dir}
-	for _, s := range sources {
-		out = append(out, filepath.Join(dir, filepath.Base(s)))
 	}
 	return out
 }

@@ -175,7 +175,7 @@ The default level adds protection without changing how the agent works. `--stric
 - copying it elsewhere: `cp .env /tmp/x`, redirects;
 - printing the environment: `env`, `printenv`, `export -p`, `set`, `echo $GITHUB_TOKEN`;
 - secret managers: `op read`, `vault read`, `kubectl get secret`, `security find-generic-password -w`;
-- changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`): `.bulkhead.toml`, `~/.config/bulkhead/`, `.claude/settings.json`, `.claude/settings.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. The agent may still read these files. No config can take them off the list;
+- changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`, `ln`, `rsync`, `curl -o`, `wget -O`), also as part of a whole folder or after `cd`: `.bulkhead.toml`, `~/.config/bulkhead/`, `.claude/settings.json`, `.claude/settings.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. The agent may still read these files. No config can take them off the list;
 - changing a [read-only file](#read-only-files) of your own, in the same ways.
 
 The refusal tells the agent which rule matched and points it to `bulkhead keys`.
@@ -294,7 +294,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 ## Limits
 
 - **No defense against a hostile agent.** At the default level, an agent set on it can transform a value before printing it (base64, one character at a time) and get past masking. Against that, use `--strict`, or run the agent as another user or in a container.
-- **Writes are caught by the command, not by the file.** At the default level the hook knows the usual ways to write a file. A program that writes on its own, such as a script the agent saved first or `git clean`, gets past it.
+- **Writes are caught by the command, not by the file.** At the default level the hook knows the usual ways to write a file. A program that writes on its own, such as a script the agent saved first, `git clean`, `git checkout` or an unpacked archive (`tar`, `unzip`), gets past it.
 - **Exported variables are not files.** An agent started from your shell inherits them. Masking hides the values of secret-looking names wherever they show up, `~/.zshenv` included, but a secret under another name without a well-known format, or a program that uses the variable on the agent's behalf, gets past it. See below.
 - **Values that look like ordinary words are not masked.** A value from a protected file is masked when it has two kinds of characters (letters and digits, say) or 16 characters at least, and only as a word of its own. So `password` or `development` in a `.env` does not garble every text that uses the word; reading the file stays denied. Such a value is a weak secret anyway.
 - **In a file of an unknown format masking guesses.** A password without digits, or shorter than 12 characters, is missed there unless it is the only word in the file or stands in a `KEY=value` line. An ordinary name with digits may get masked: if nothing in the file is secret, open it with `bulkhead unprotect <path>`.

@@ -61,12 +61,27 @@ func (c Context) moved(x *syntax.CallExpr) []string {
 	if name, ok := literal(x.Args[0]); !ok || (name != "cd" && name != "pushd") {
 		return c.dirs
 	}
-	if len(x.Args) != 2 {
-		return append(slices.Clone(c.dirs), "")
+	words := x.Args[1:]
+	for len(words) > 0 {
+		if option, ok := literal(words[0]); !ok || option != "--" && option != "-P" && option != "-L" {
+			break
+		}
+		words = words[1:]
 	}
 	out := slices.Clone(c.dirs)
-	for _, target := range c.expand(x.Args[1]) {
+	targets := []string{"~"}
+	switch len(words) {
+	case 0:
+	case 1:
+		targets = c.expand(words[0])
+	default:
+		return append(out, "")
+	}
+	for _, target := range targets {
 		dir := ""
+		if target == "~" {
+			out = append(out, c.Home)
+		}
 		// "-" and "~user" need the shell's state to resolve.
 		known := strings.HasPrefix(target, "~/") || !strings.HasPrefix(target, "~") && !strings.HasPrefix(target, "-")
 		if target != "" && known && !strings.Contains(target, unknown) {
