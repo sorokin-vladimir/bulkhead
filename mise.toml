@@ -19,7 +19,9 @@ run = "go test ./..."
 
 [tasks.perf]
 description = "Time the hook on typical events and fail when one is over its limit"
-run = "go test -tags perf -run '^TestHookTime$' -count=1 -v ./cmd/bulkhead"
+# Run inside the package: only then does go test show what a passing test prints.
+dir = "{{config_root}}/cmd/bulkhead"
+run = "go test -tags perf -run '^TestHookTime$' -count=1"
 
 [tasks.lint]
 description = "Run golangci-lint"

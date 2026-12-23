@@ -107,16 +107,31 @@ func TestHookTime(t *testing.T) {
 		{"post: 20000 files", hook, event("PostToolUse", manyFiles, "ls", line), 650 * time.Millisecond},
 		{"post: 200 secrets files", hook, event("PostToolUse", manySecrets, "ls", line), 15 * time.Millisecond},
 		{"post: 200 secrets files, 1 MB output", hook, event("PostToolUse", manySecrets, "ls", big), 22 * time.Millisecond},
+		{"post: 200 secrets files, verbose journal", hook, event("PostToolUse", manySecrets, "ls", line), 20 * time.Millisecond},
 	}
-	var table strings.Builder
-	table.WriteString("| case | median | slowest | limit |\n|---|---|---|---|\n")
-	ms := func(d time.Duration) string { return fmt.Sprintf("%.1f ms", float64(d.Microseconds())/1000) }
+	verboseHome := t.TempDir()
+	settings := filepath.Join(verboseHome, ".config", "bulkhead", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte("[log]\nverbose = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Printed as it goes, past the test log, which would indent it.
+	const row = "  %-42s %9s %9s %9s %6s\n"
+	fmt.Printf("\nHook time over %d runs, in ms\n\n"+row+"  %s\n", perfRuns,
+		"case", "median", "slowest", "limit", "used", strings.Repeat("-", 79))
+	ms := func(d time.Duration) string { return fmt.Sprintf("%.1f", float64(d.Microseconds())/1000) }
 	for _, c := range cases {
 		var times []time.Duration
 		// The first run warms the file cache and does not count.
 		for i := range perfRuns + 1 {
 			cmd := exec.Command(bin, c.args...)
 			cmd.Env = environ
+			if strings.Contains(c.name, "verbose") {
+				cmd.Env = append(slices.Clone(environ), "HOME="+verboseHome, "USERPROFILE="+verboseHome)
+			}
 			cmd.Stdin = bytes.NewReader(c.input)
 			start := time.Now()
 			out, err := cmd.CombinedOutput()
@@ -130,10 +145,12 @@ func TestHookTime(t *testing.T) {
 		}
 		slices.Sort(times)
 		median := times[len(times)/2]
-		fmt.Fprintf(&table, "| %s | %s | %s | %s |\n", c.name, ms(median), ms(times[len(times)-1]), ms(c.limit))
+		used := fmt.Sprintf("%d%%", 100*median/c.limit)
 		if median > c.limit {
-			t.Errorf("%s: median %s is over the limit of %s", c.name, ms(median), ms(c.limit))
+			used = "OVER"
+			t.Errorf("%s: median %s ms is over the limit of %s ms", c.name, ms(median), ms(c.limit))
 		}
+		fmt.Printf(row, c.name, ms(median), ms(times[len(times)-1]), ms(c.limit), used)
 	}
-	t.Log("\n" + table.String())
+	fmt.Println()
 }
