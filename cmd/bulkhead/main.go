@@ -22,9 +22,12 @@ var version = "dev"
 
 // env is what the commands read from the outside world, so tests can set it.
 type env struct {
-	cwd       string
-	home      string
-	codexHome string
+	cwd string
+	// sessionDir is where the agent's session started, when a hook runs in
+	// one and the host tells.
+	sessionDir string
+	home       string
+	codexHome  string
 	// stateDir holds what bulkhead keeps for itself, the journal: by default
 	// ~/.local/state.
 	stateDir string
@@ -226,23 +229,58 @@ func loadSet(e env) (*rules.Set, error) {
 	return set, err
 }
 
-// load reads the config for the project that contains e.cwd and builds its
-// rule set. With the secrets module off, the set holds only the
-// self-protection, which no config can take away.
+// load reads the config for the project of e and builds its rule set. With
+// the secrets module off, the set holds only the self-protection, which no
+// config can take away.
 func load(e env) (*rules.Set, config.Config, error) {
-	root := projectRoot(e.cwd)
-	cfg, err := config.Load(e.home, root)
+	roots := e.roots()
+	cfg, err := config.Load(e.home, roots...)
 	if err != nil {
 		return nil, config.Config{}, err
 	}
 	if !cfg.SecretsEnabled {
-		return rules.New(root, e.home, nil, nil), cfg, nil
+		return rules.New(roots[0], e.home, nil, nil).WithRoots(roots[1:]...), cfg, nil
 	}
-	return ruleSet(e, root, cfg), cfg, nil
+	return ruleSet(e, cfg), cfg, nil
+}
+
+// roots are the projects whose rules hold: the one that contains e.cwd. In a
+// session it is the one the session started in, whatever directory the agent
+// moved to, and then every repository it moved into: a cd must not take any
+// rule away.
+func (e env) roots() []string {
+	if e.sessionDir == "" {
+		return []string{projectRoot(e.cwd)}
+	}
+	main := projectRoot(e.sessionDir)
+	out := []string{main}
+	top, dir := resolved(main), resolved(e.cwd)
+	inside := dir == top || strings.HasPrefix(dir, strings.TrimSuffix(top, string(filepath.Separator))+string(filepath.Separator))
+	for d := dir; d != top; d = filepath.Dir(d) {
+		if isProject(d) {
+			out = append(out, d)
+			if !inside {
+				break
+			}
+		}
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	return out
+}
+
+// resolved is dir with its links resolved, or dir itself when it is gone.
+func resolved(dir string) string {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		return real
+	}
+	return filepath.Clean(dir)
 }
 
 // ruleSet is every rule of cfg, whether the secrets module is on or not.
-func ruleSet(e env, root string, cfg config.Config) *rules.Set {
+func ruleSet(e env, cfg config.Config) *rules.Set {
+	roots := e.roots()
 	var protect, allow []rules.Rule
 	if cfg.UseDefaults {
 		protect, allow = rules.DefaultProtect(), rules.DefaultAllow()
@@ -253,7 +291,7 @@ func ruleSet(e env, root string, cfg config.Config) *rules.Set {
 	for _, entry := range cfg.Allow {
 		allow = append(allow, rules.Rule{Pattern: entry.Pattern, Source: entry.Source})
 	}
-	set := rules.New(root, e.home, protect, allow)
+	set := rules.New(roots[0], e.home, protect, allow).WithRoots(roots[1:]...)
 	for _, entry := range cfg.Readonly {
 		set = set.WithReadonly([]string{entry.Pattern}, entry.Source)
 	}
@@ -264,13 +302,20 @@ func ruleSet(e env, root string, cfg config.Config) *rules.Set {
 // config; dir itself when there is none.
 func projectRoot(dir string) string {
 	for d := dir; ; d = filepath.Dir(d) {
-		for _, marker := range []string{".git", ".bulkhead.toml"} {
-			if _, err := os.Stat(filepath.Join(d, marker)); err == nil {
-				return d
-			}
+		if isProject(d) {
+			return d
 		}
 		if filepath.Dir(d) == d {
 			return dir
 		}
 	}
+}
+
+func isProject(dir string) bool {
+	for _, marker := range []string{".git", ".bulkhead.toml"} {
+		if _, err := os.Stat(filepath.Join(dir, marker)); err == nil {
+			return true
+		}
+	}
+	return false
 }

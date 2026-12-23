@@ -38,7 +38,7 @@ type recorder struct {
 func newRecorder(e env, a host.Adapter, ev host.Event, cfg config.Config) recorder {
 	return recorder{
 		j:      journal.Open(journalDir(e), a.Name(), ev.SessionID, nil),
-		masker: secrets.New(ruleSet(e, projectRoot(e.cwd), cfg), e.home),
+		masker: secrets.New(ruleSet(e, cfg), e.home),
 		ev:     ev,
 	}
 }

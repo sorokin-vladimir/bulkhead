@@ -88,6 +88,15 @@ func answer(e env, name string, ev host.Event) (string, error) {
 	if e.home == "" {
 		return "", errors.New("the home directory is not known")
 	}
+	plain, err := adapterNamed(e, config.Config{}, name)
+	if err != nil {
+		return "", errors.New("hook " + err.Error())
+	}
+	e.sessionDir = plain.SessionDir(e.environ)
+	if ev.HookEventName == "SessionStart" && e.sessionDir != "" {
+		// Host files are brought up to date for the session's project only.
+		e.cwd = e.sessionDir
+	}
 	set, cfg, err := load(e)
 	if err != nil {
 		return "", err

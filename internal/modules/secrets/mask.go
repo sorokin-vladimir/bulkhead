@@ -127,6 +127,19 @@ func Secrets(set *rules.Set, docs bool, trace *core.Trace) ([]Secret, error) {
 		}
 	}
 	outside, unlisted := set.OutsideFiles()
+	for _, root := range set.Elsewhere() {
+		// It may be gone by now, unlike the project itself.
+		files, hidden, _ := rules.Files(root)
+		for _, rel := range files {
+			abs := filepath.Join(root, rel)
+			if _, ok := set.Match(abs); ok && !slices.Contains(outside, abs) {
+				outside = append(outside, abs)
+			}
+		}
+		for _, folder := range hidden {
+			unreadable = append(unreadable, set.Short(filepath.Join(root, folder)))
+		}
+	}
 	for _, abs := range outside {
 		name := set.Short(abs)
 		if gnupgPublic(name) {

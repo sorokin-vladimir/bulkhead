@@ -237,6 +237,8 @@ max_size_mb = 50
 # verbose = true             # see "Journal"
 ```
 
+In Claude Code the rules of the project the session started in hold for the whole session, wherever the agent moves with `cd`. When it moves into another repository, a nested one or a worktree, the rules of that one hold as well.
+
 Entries that weaken the protection have no effect in `.bulkhead.toml`: `install`, the session start line and `doctor` name them, since a repository that tries to open itself up is worth a look. A key bulkhead does not know is an error in either file, so a typo never leaves a file unprotected without a word.
 
 Rules from your user config are yours, not the project's, so they stay out of the files you commit. In Claude Code they go into `.claude/settings.local.json`; when git does not ignore that file yet, `install` adds it to the repository's own `.git/info/exclude`, and it never writes your rules into a file git tracks. The committed Codex profile leaves them out; there the hook holds them. Rules that an earlier version put into `.claude/settings.json` move to the local file at the next `install` or session start.

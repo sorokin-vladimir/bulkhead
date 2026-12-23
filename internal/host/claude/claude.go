@@ -35,6 +35,23 @@ func (Adapter) Title() string { return "Claude Code" }
 // Committed implements host.Adapter.
 func (Adapter) Committed() []string { return []string{SettingsRel, LedgerRel} }
 
+// SessionDir implements host.Adapter. The cwd of an event follows the agent's
+// cd; this variable stays.
+func (Adapter) SessionDir(environ []string) string {
+	return variable(environ, "CLAUDE_PROJECT_DIR")
+}
+
+// variable is the value of name in environ, the last one when it repeats.
+func variable(environ []string, name string) string {
+	out := ""
+	for _, kv := range environ {
+		if n, value, _ := strings.Cut(kv, "="); n == name {
+			out = value
+		}
+	}
+	return out
+}
+
 // file is one settings file with its ledger.
 type file struct {
 	rel, ledgerRel string

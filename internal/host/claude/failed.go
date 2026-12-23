@@ -25,12 +25,7 @@ func (Adapter) Begin(environ []string, maskFailed bool) error {
 	if !maskFailed || runtime.GOOS == "windows" {
 		return nil
 	}
-	path := ""
-	for _, kv := range environ {
-		if name, value, _ := strings.Cut(kv, "="); name == envFile {
-			path = value
-		}
-	}
+	path := variable(environ, envFile)
 	if path == "" {
 		return errors.New(envFile + " is not set")
 	}

@@ -55,6 +55,9 @@ func (Adapter) Title() string { return "Codex" }
 // Committed implements host.Adapter.
 func (Adapter) Committed() []string { return []string{ConfigRel} }
 
+// SessionDir implements host.Adapter. Codex does not tell.
+func (Adapter) SessionDir([]string) string { return "" }
+
 // Begin implements host.Adapter. Codex needs nothing set up that is known.
 func (Adapter) Begin([]string, bool) error { return nil }
 

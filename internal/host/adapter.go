@@ -35,6 +35,9 @@ type Adapter interface {
 	// session starts, when write is true, or tells what to run. It returns
 	// one line for the person, or nothing.
 	Sync(p Project, write bool) string
+	// SessionDir is the directory the session started in, from the hook's
+	// environment, or nothing when the host does not tell.
+	SessionDir(environ []string) string
 	// Begin sets up a session of the host. With maskFailed it makes sure the
 	// output of failed commands gets masked too, where the host needs that.
 	Begin(environ []string, maskFailed bool) error

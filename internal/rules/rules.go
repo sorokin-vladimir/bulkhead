@@ -13,6 +13,7 @@ package rules
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -26,7 +27,11 @@ type Rule struct {
 
 // Set holds the protect, allow and read-only rules for one project.
 type Set struct {
-	roots    []string
+	// roots are the directories anchored patterns start from, the project's
+	// own first, each also with its links resolved.
+	roots []string
+	// more are the roots added to the project's own.
+	more     []string
 	homes    []string
 	protect  []Rule
 	allow    []Rule
@@ -66,6 +71,44 @@ func (s *Set) Readonly() []Rule { return append([]Rule(nil), s.readonly...) }
 
 // Root is the project root the set was built for.
 func (s *Set) Root() string { return s.roots[0] }
+
+// WithRoots returns the set whose anchored patterns, self-protection
+// included, hold from more roots too.
+func (s *Set) WithRoots(roots ...string) *Set {
+	out := *s
+	out.roots = append([]string(nil), s.roots...)
+	out.more = append(append([]string(nil), s.more...), roots...)
+	for _, r := range roots {
+		out.roots = append(out.roots, variants(r)...)
+	}
+	return &out
+}
+
+// Elsewhere are the added roots whose files lie outside the project and may
+// be listed: a repository that holds the home folder is too large for that.
+func (s *Set) Elsewhere() []string {
+	var out []string
+	for _, r := range s.more {
+		aroundHome := slices.ContainsFunc(s.homes, func(home string) bool { return within(home, r) })
+		if !s.inProject(r) && !aroundHome {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// inProject reports whether p lies in the project, whichever way both are
+// spelled.
+func (s *Set) inProject(p string) bool {
+	for _, root := range variants(s.Root()) {
+		for _, v := range variants(p) {
+			if within(v, root) {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 // MatchFrom resolves p against base when it is relative, then calls Match.
 func (s *Set) MatchFrom(base, p string) (Rule, bool) {
@@ -293,11 +336,17 @@ func variants(p string) []string {
 	if real, err := filepath.EvalSymlinks(clean); err == nil && real != clean {
 		out = append(out, real)
 	} else if err != nil {
-		// The file may not exist yet; resolve its directory so /var and
-		// /private/var style aliases still line up.
-		if dir, derr := filepath.EvalSymlinks(filepath.Dir(clean)); derr == nil {
-			if alt := filepath.Join(dir, filepath.Base(clean)); alt != clean {
-				out = append(out, alt)
+		// The file may not exist yet, nor its folder; resolve the nearest one
+		// that does, so /var and /private/var style aliases still line up.
+		for dir := filepath.Dir(clean); ; dir = filepath.Dir(dir) {
+			if real, err := filepath.EvalSymlinks(dir); err == nil {
+				if rest, err := filepath.Rel(dir, clean); err == nil && real != dir {
+					out = append(out, filepath.Join(real, rest))
+				}
+				break
+			}
+			if filepath.Dir(dir) == dir {
+				break
 			}
 		}
 	}

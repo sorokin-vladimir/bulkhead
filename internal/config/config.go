@@ -124,7 +124,10 @@ func ProjectPath(root string) string {
 // Load merges the user and the project config. A missing file is fine; a
 // broken one, or one with a key bulkhead does not know, is an error, so a
 // typo never leaves a file unprotected without a word.
-func Load(home, root string) (Config, error) {
+//
+// Several roots are projects that hold at once; as each may only tighten,
+// their configs add up too.
+func Load(home string, roots ...string) (Config, error) {
 	cfg := Config{
 		RulesUpdate:    RulesReport,
 		SecretsEnabled: true,
@@ -134,13 +137,15 @@ func Load(home, root string) (Config, error) {
 		LogMaxAgeDays:  DefaultLogMaxAgeDays,
 		LogMaxSizeMB:   DefaultLogMaxSizeMB,
 	}
-	for _, layer := range []struct {
+	type layer struct {
 		path string
 		user bool
-	}{
-		{UserPath(home), true},
-		{ProjectPath(root), false},
-	} {
+	}
+	layers := []layer{{UserPath(home), true}}
+	for _, root := range roots {
+		layers = append(layers, layer{ProjectPath(root), false})
+	}
+	for _, layer := range layers {
 		var f file
 		md, err := toml.DecodeFile(layer.path, &f)
 		if errors.Is(err, fs.ErrNotExist) {
