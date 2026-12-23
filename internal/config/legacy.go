@@ -122,7 +122,8 @@ func LegacyProject(home, root string) (l Legacy, ok bool, err error) {
 			"; to keep it for this project, add to [secrets] in "+UserPath(home)+": allow = "+renderList(here))
 	}
 	if sg.UseDefaults != nil && !*sg.UseDefaults && cfg.UseDefaults {
-		l.NotMoved = append(l.NotMoved, "not moved: use_defaults = false; only your user config may drop the built-in list, and there it applies to every project")
+		l.NotMoved = append(l.NotMoved, "not moved, since a project config may not weaken the protection: use_defaults = false"+
+			"; it cannot be kept for this project alone: to drop the built-in list in every project, add to [secrets] in "+UserPath(home)+": use_defaults = false")
 	}
 	return l, true, nil
 }

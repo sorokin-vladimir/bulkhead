@@ -90,6 +90,26 @@ func TestAdviceOnAllowGoesOnceItIsFollowed(t *testing.T) {
 	}
 }
 
+func TestAdviceOnUseDefaultsGivesTheLineToAdd(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, "app")
+	write(t, LegacyProjectPath(root), "[secret_guard]\nuse_defaults = false\n")
+	lines, err := MigrateProject(home, root)
+	if err != nil || len(lines) != 1 {
+		t.Fatalf("got %v %v", lines, err)
+	}
+	if want := "add to [secrets] in " + UserPath(home) + ": use_defaults = false"; !strings.HasSuffix(lines[0], want) {
+		t.Errorf("the line to paste comes last, want %q: %s", want, lines[0])
+	}
+	if !strings.Contains(lines[0], "every project") {
+		t.Errorf("it cannot be bound to one project, and the advice says so: %s", lines[0])
+	}
+	write(t, UserPath(home), "[secrets]\nuse_defaults = false\n")
+	if lines, err := MigrateProject(home, root); err != nil || len(lines) != 0 {
+		t.Errorf("followed advice goes: %v %v", lines, err)
+	}
+}
+
 func TestMigrateProjectLeavesWeakeningOut(t *testing.T) {
 	home := t.TempDir()
 	root := filepath.Join(home, "work", "app")
