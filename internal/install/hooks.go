@@ -27,12 +27,13 @@ var (
 	codexCommand  = hookCommand("codex")
 )
 
-// SessionStart sources bulkhead needs. In Claude Code all of them: each may
-// be a new session, whose shell has to be set up again. The rules are brought
-// up to date only on startup and resume.
+// SessionStart sources bulkhead needs, which are all of them: each names the
+// project config entries that had no effect, and in Claude Code each may be a
+// new session, whose shell has to be set up again. The rules are brought up
+// to date only on startup and resume.
 const (
 	claudeStartMatcher = "startup|resume|clear|compact|fork"
-	codexStartMatcher  = "^(startup|resume)$"
+	codexStartMatcher  = "^(startup|resume|clear|compact|fork)$"
 )
 
 var startMatchers = map[string]string{"claude": claudeStartMatcher, "codex": codexStartMatcher}

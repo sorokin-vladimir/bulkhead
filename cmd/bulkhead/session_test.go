@@ -33,8 +33,10 @@ func startSession(t *testing.T, e env, root, host, source string) string {
 	if len(v) != 1 || msg == "" {
 		t.Fatalf("only a message for the person, nothing for the model: %s", out.String())
 	}
-	if strings.Contains(msg, "\n") || len(msg) > 140 {
-		t.Errorf("one short line: %q", msg)
+	for _, part := range strings.Split(msg, " | ") {
+		if strings.Contains(part, "\n") || len(part) > 140 {
+			t.Errorf("one line of short notes: %q", part)
+		}
 	}
 	return msg
 }

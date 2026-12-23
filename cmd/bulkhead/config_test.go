@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -91,6 +92,37 @@ func TestNotebookEditIsChecked(t *testing.T) {
 		input := map[string]any{"notebook_path": filepath.Join(root, name), "cell_id": "c1", "new_source": "2"}
 		if d := preDecision(t, e, root, "NotebookEdit", input); d != want {
 			t.Errorf("%s: got %s, want %s", name, d, want)
+		}
+	}
+}
+
+// The attempt is named at every start, also where the rules are not checked
+// again, and the installed hook has to run there.
+func TestEverySessionStartNamesIgnoredEntries(t *testing.T) {
+	for host, file := range map[string]string{"claude": ".claude/settings.json", "codex": ".codex/hooks.json"} {
+		e, root := setup(t)
+		call(e, "install", "--host", host)
+		var hooks struct {
+			Hooks struct{ SessionStart []struct{ Matcher string } }
+		}
+		if err := json.Unmarshal([]byte(read(t, filepath.Join(root, file))), &hooks); err != nil || len(hooks.Hooks.SessionStart) != 1 {
+			t.Fatalf("%s: %v %+v", host, err, hooks)
+		}
+		matcher := regexp.MustCompile("^(?:" + hooks.Hooks.SessionStart[0].Matcher + ")$")
+
+		projectConfig(t, root, "[secrets]\nallow = [\".env\"]\nreadonly = [\"policy.yml\"]\n")
+		for _, source := range []string{"startup", "resume", "clear", "compact", "fork"} {
+			if !matcher.MatchString(source) {
+				t.Errorf("%s: the installed hook does not run on %s", host, source)
+			}
+			msg := startSession(t, e, root, host, source)
+			if !strings.Contains(msg, "ignored secrets.allow") {
+				t.Errorf("%s: %s does not name the entry: %q", host, source, msg)
+			}
+			checked := source == "startup" || source == "resume"
+			if strings.Contains(msg, "bulkhead install") != checked {
+				t.Errorf("%s: %s checks the rules = %v, want %v: %q", host, source, !checked, checked, msg)
+			}
 		}
 	}
 }
