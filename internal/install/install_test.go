@@ -1,6 +1,7 @@
 package install
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -159,18 +160,70 @@ func TestCodexKeepsUserContentAndReplacesItsBlock(t *testing.T) {
 		t.Fatalf("changed=%v err=%v", changed, err)
 	}
 	s := string(second)
-	if strings.Count(s, blockBegin) != 1 || strings.Contains(s, `".env" = "deny"`) {
+	if strings.Count(s, "default_permissions") != 1 || strings.Contains(s, `".env" = "deny"`) {
 		t.Errorf("the old block must be replaced, not kept:\n%s", s)
 	}
-	if !strings.Contains(s, `model = "gpt-5"`) || !strings.Contains(s, "[mcp_servers.docs]") {
-		t.Errorf("lost user content:\n%s", s)
+	expectCodexConfig(t, s, map[string]any{"secrets/**": "deny"})
+}
+
+// expectCodexConfig checks what the config means to a TOML reader: the
+// person's keys stand where they wrote them, and the profile holds only roots.
+func expectCodexConfig(t *testing.T, s string, roots map[string]any) {
+	t.Helper()
+	var got map[string]any
+	if _, err := toml.Decode(s, &got); err != nil {
+		t.Fatalf("not valid TOML: %v\n%s", err, s)
 	}
-	if !strings.HasPrefix(s, blockBegin) {
-		t.Errorf("the block must come first, before any table:\n%s", s)
+	want := map[string]any{
+		"model":               "gpt-5",
+		"mcp_servers":         map[string]any{"docs": map[string]any{"command": "docs-mcp"}},
+		"default_permissions": "bulkhead",
+		"permissions": map[string]any{"bulkhead": map[string]any{
+			"extends":    ":workspace",
+			"filesystem": map[string]any{":workspace_roots": roots},
+		}},
 	}
-	var cfg map[string]any
-	if _, err := toml.Decode(s, &cfg); err != nil {
-		t.Fatalf("not valid TOML: %v", err)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %v\nwant %v\n%s", got, want, s)
+	}
+}
+
+// oneBlockConfig is what install wrote before the profile moved below the
+// person's settings: their top-level keys landed in its last table.
+const oneBlockConfig = `# >>> bulkhead: managed block, edits are overwritten >>>
+default_permissions = "bulkhead"
+
+[permissions.bulkhead]
+extends = ":workspace"
+
+[permissions.bulkhead.filesystem.":workspace_roots"]
+".env" = "deny"
+# <<< bulkhead <<<
+
+model = "gpt-5"
+
+[mcp_servers.docs]
+command = "docs-mcp"
+`
+
+func TestCodexRepairsTheOneBlockLayout(t *testing.T) {
+	p := plan()
+	p.Codex = []native.Entry{{Path: ".env", Access: "deny"}}
+	out, changed, err := Codex([]byte(oneBlockConfig), p)
+	if err != nil || !changed {
+		t.Fatalf("changed=%v err=%v", changed, err)
+	}
+	expectCodexConfig(t, string(out), map[string]any{".env": "deny"})
+}
+
+func TestCodexKeepsTheFileWhenABlockHasNoEnd(t *testing.T) {
+	full, _, err := Codex([]byte("model = \"gpt-5\"\n"), plan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := strings.Replace(string(full), blockEnd+"\n", "", 1)
+	if out, _, err := Codex([]byte(broken), plan()); err == nil {
+		t.Errorf("a lost end marker must not take the person's settings along:\n%s", out)
 	}
 }
 

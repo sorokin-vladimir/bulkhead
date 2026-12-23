@@ -1,9 +1,10 @@
 // Package install writes a native.Plan into the hosts' config files. It never
 // drops what is already there: Claude Code settings are merged key by key,
-// and the Codex profile lives in one marked block that is replaced whole.
+// and the Codex profile lives in marked blocks that are replaced whole.
 package install
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -90,27 +91,31 @@ func encode(obj *ojson.Object, before []byte) ([]byte, bool, error) {
 	return out, string(out) != string(before), nil
 }
 
-// The marked block bulkhead owns in a Codex config.toml.
+// The markers of the two blocks bulkhead owns in a Codex config.toml. The key
+// that picks the profile stands at the top, before any table, and the profile
+// at the end: a key below a table belongs to that table in TOML, so a profile
+// above the person's settings would take them in.
 const (
 	blockBegin  = "# >>> bulkhead: managed block, edits are overwritten >>>"
 	blockEnd    = "# <<< bulkhead <<<"
 	profileName = "bulkhead"
 )
 
-// Codex writes plan as a permission profile at the top of a Codex config.toml,
-// replacing an earlier bulkhead block. data may be empty.
+// Codex writes plan as a permission profile into a Codex config.toml, around
+// the person's settings, replacing earlier bulkhead blocks. data may be empty.
 func Codex(data []byte, plan native.Plan) ([]byte, bool, error) {
-	rest, err := withoutBlock(string(data))
+	rest, err := withoutBlocks(string(data))
 	if err != nil {
 		return nil, false, err
 	}
 	if err := checkConflicts(rest); err != nil {
 		return nil, false, err
 	}
-	out := block(plan)
-	if trimmed := strings.TrimLeft(rest, "\n"); trimmed != "" {
-		out += "\n" + trimmed
+	out := block(fmt.Sprintf("default_permissions = %q\n", profileName)) + "\n"
+	if own := strings.Trim(rest, "\n"); own != "" {
+		out += own + "\n\n"
 	}
+	out += block(profile(plan))
 	var check map[string]any
 	if _, err := toml.Decode(out, &check); err != nil {
 		return nil, false, fmt.Errorf("the merged config would not be valid TOML: %w", err)
@@ -118,10 +123,12 @@ func Codex(data []byte, plan native.Plan) ([]byte, bool, error) {
 	return []byte(out), out != string(data), nil
 }
 
-func block(plan native.Plan) string {
+func block(text string) string {
+	return blockBegin + "\n" + text + blockEnd + "\n"
+}
+
+func profile(plan native.Plan) string {
 	var b strings.Builder
-	b.WriteString(blockBegin + "\n")
-	fmt.Fprintf(&b, "default_permissions = %q\n\n", profileName)
 	fmt.Fprintf(&b, "[permissions.%s]\n", profileName)
 	b.WriteString("extends = \":workspace\"\n\n")
 	fmt.Fprintf(&b, "[permissions.%s.filesystem.\":workspace_roots\"]\n", profileName)
@@ -133,7 +140,6 @@ func block(plan native.Plan) string {
 		seen[e] = true
 		fmt.Fprintf(&b, "%s = %s\n", strconv.Quote(e.Path), strconv.Quote(e.Access))
 	}
-	b.WriteString(blockEnd + "\n")
 	return b.String()
 }
 
@@ -144,24 +150,33 @@ const (
 	legacyBlockEnd   = "# <<< secret-guard <<<"
 )
 
-// withoutBlock drops bulkhead's block and secret-guard's from a Codex config.
-func withoutBlock(s string) (string, error) {
-	for _, m := range [][2]string{{blockBegin, blockEnd}, {legacyBlockBegin, legacyBlockEnd}} {
-		start := strings.Index(s, m[0])
-		if start < 0 {
-			continue
-		}
-		end := strings.Index(s[start:], m[1])
-		if end < 0 {
-			return "", fmt.Errorf("the block %q has no end marker; fix the file by hand", m[0])
-		}
-		end += start + len(m[1])
-		if end < len(s) && s[end] == '\n' {
-			end++
-		}
-		s = s[:start] + s[end:]
+// withoutBlocks drops bulkhead's blocks and secret-guard's from a Codex config.
+func withoutBlocks(s string) (string, error) {
+	rest, _, err := cutBlocks(s, blockBegin, blockEnd)
+	if err != nil {
+		return "", err
 	}
-	return s, nil
+	rest, _, err = cutBlocks(rest, legacyBlockBegin, legacyBlockEnd)
+	return rest, err
+}
+
+// cutBlocks splits s into the text of the blocks between begin and end and
+// the rest. A block without its own end is an error: going on to the end of
+// the next one would take in what the person wrote between them.
+func cutBlocks(s, begin, end string) (rest string, blocks []string, err error) {
+	for {
+		before, after, ok := strings.Cut(s, begin)
+		rest += before
+		if !ok {
+			return rest, blocks, nil
+		}
+		text, after, ok := strings.Cut(after, end)
+		if !ok || strings.Contains(text, begin) {
+			return "", nil, errors.New("a managed block has no end marker; fix the file by hand")
+		}
+		blocks = append(blocks, text)
+		s = strings.TrimPrefix(after, "\n")
+	}
 }
 
 // HasLegacyBlock reports secret-guard's block in a Codex config.

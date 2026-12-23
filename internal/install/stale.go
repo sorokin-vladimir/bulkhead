@@ -108,17 +108,21 @@ func MissingCodex(config []byte, plan native.Plan) (missing []string, ok bool, e
 	return missing, true, nil
 }
 
-// StaleCodex lists the paths bulkhead's block in a project's Codex config.toml
-// holds that plan no longer has, sorted. Only the block is read: what stands
-// outside it is the person's.
+// StaleCodex lists the paths bulkhead's blocks in a project's Codex config.toml
+// hold that plan no longer has, sorted. Only the blocks are read: what stands
+// outside them is the person's.
 func StaleCodex(config []byte, plan native.Plan) ([]string, error) {
+	_, blocks, err := cutBlocks(string(config), blockBegin, blockEnd)
+	if err != nil {
+		return nil, err
+	}
 	var cfg struct {
 		Permissions map[string]struct {
 			Filesystem map[string]any `toml:"filesystem"`
 		} `toml:"permissions"`
 	}
-	if _, err := toml.Decode(ownBlock(string(config)), &cfg); err != nil {
-		return nil, fmt.Errorf("the bulkhead block is not valid TOML: %w", err)
+	if _, err := toml.Decode(strings.Join(blocks, ""), &cfg); err != nil {
+		return nil, fmt.Errorf("the bulkhead blocks are not valid TOML: %w", err)
 	}
 	roots, _ := cfg.Permissions[profileName].Filesystem[":workspace_roots"].(map[string]any)
 	var stale []string
@@ -131,18 +135,11 @@ func StaleCodex(config []byte, plan native.Plan) ([]string, error) {
 	return stale, nil
 }
 
-// ownBlock is the text of bulkhead's block in a Codex config, empty when
-// there is none.
-func ownBlock(s string) string {
-	_, rest, ok := strings.Cut(s, blockBegin)
-	if !ok {
-		return ""
-	}
-	text, _, ok := strings.Cut(rest, blockEnd)
-	if !ok {
-		return ""
-	}
-	return text
+// OneBlock reports a Codex config in the layout of earlier builds: one block
+// at the top, whose last table takes in the person's own keys below it.
+func OneBlock(config []byte) bool {
+	_, blocks, err := cutBlocks(string(config), blockBegin, blockEnd)
+	return err == nil && len(blocks) == 1
 }
 
 func stringList(obj *ojson.Object, key string) []string {

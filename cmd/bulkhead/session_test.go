@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BurntSushi/toml"
+
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
 )
 
@@ -272,6 +274,56 @@ func TestCodexPathsTheConfigLostAreReported(t *testing.T) {
 	call(e, "install", "--host", "codex")
 	if r := call(e, "doctor"); strings.Contains(r.stdout, "no longer in the config") {
 		t.Errorf("install clears it:\n%s", r.stdout)
+	}
+}
+
+// oneBlock turns a Codex config install wrote into the layout of earlier
+// builds: one block at the top, whose last table takes in the keys below it.
+func oneBlock(t *testing.T, s, below string) string {
+	t.Helper()
+	const begin, end = "# >>> bulkhead: managed block, edits are overwritten >>>\n", "# <<< bulkhead <<<\n"
+	joined := strings.Replace(s, end+"\n"+begin, "\n", 1)
+	if joined == s {
+		t.Fatalf("no two blocks in a row:\n%s", s)
+	}
+	return joined + "\n" + below
+}
+
+func TestCodexOneBlockLayoutIsRepaired(t *testing.T) {
+	e, root := setup(t)
+	call(e, "install", "--host", "codex")
+	p := filepath.Join(root, ".codex/config.toml")
+	old := oneBlock(t, read(t, p), "model = \"o4\"\n")
+	if err := os.WriteFile(p, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	msg := startSession(t, e, root, "codex", "startup")
+	if !strings.Contains(msg, "new layout") || !strings.Contains(msg, "bulkhead install --host codex") {
+		t.Errorf("report mode says what to run: %q", msg)
+	}
+	if read(t, p) != old {
+		t.Error("report mode writes nothing")
+	}
+	if r := call(e, "doctor"); r.code == 0 || !strings.Contains(r.stdout, "your own settings below it") {
+		t.Errorf("doctor says what is wrong: exit %d\n%s", r.code, r.stdout)
+	}
+
+	globalConfig(t, e, "rules_update = \"install\"\n[secrets]\n")
+	if msg := startSession(t, e, root, "codex", "startup"); !strings.Contains(msg, "updated .codex/config.toml") {
+		t.Errorf("got %q", msg)
+	}
+	var cfg struct {
+		Model string `toml:"model"`
+	}
+	if _, err := toml.Decode(read(t, p), &cfg); err != nil || cfg.Model != "o4" {
+		t.Errorf("the person's model counts again: %q %v", cfg.Model, err)
+	}
+	if msg := startSession(t, e, root, "codex", "resume"); msg != "" {
+		t.Errorf("up to date: nothing to say, got %q", msg)
+	}
+	if r := call(e, "doctor"); strings.Contains(r.stdout, "your own settings below it") {
+		t.Errorf("repaired:\n%s", r.stdout)
 	}
 }
 

@@ -1,5 +1,5 @@
 // Package codex is the Codex adapter: hook protocol, a permission profile in
-// a managed block of .codex/config.toml, and .codex/hooks.json.
+// managed blocks of .codex/config.toml, and .codex/hooks.json.
 package codex
 
 import (
@@ -136,17 +136,24 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 	var lines []string
 	if data, err := host.ReadFile(p.Root, ConfigRel); err == nil && data != nil {
 		missing, ok, err := install.MissingCodex(data, plan)
-		var stale []string
-		if err == nil {
-			stale, err = install.StaleCodex(data, plan)
+		stale, staleErr := install.StaleCodex(data, plan)
+		var needs []string
+		if paths := host.Changes(len(missing), "path", 0, len(stale), false); paths != "" {
+			needs = append(needs, paths)
 		}
-		paths := host.Changes(len(missing), "path", 0, len(stale), false)
+		if install.OneBlock(data) {
+			needs = append(needs, "a new layout")
+		}
+		changes := strings.Join(needs, " and ")
 		switch {
 		case err != nil:
 			lines = append(lines, "bulkhead: "+ConfigRel+" is not valid TOML; rules not checked")
-		case !ok || len(missing)+len(stale) == 0:
+		case !ok:
+		case staleErr != nil:
+			lines = append(lines, fmt.Sprintf("bulkhead: %s: %v", ConfigRel, staleErr))
+		case len(needs) == 0:
 		case !update:
-			lines = append(lines, fmt.Sprintf("bulkhead: %s needs %s; run bulkhead install --host codex", ConfigRel, paths))
+			lines = append(lines, fmt.Sprintf("bulkhead: %s needs %s; run bulkhead install --host codex", ConfigRel, changes))
 		default:
 			out, _, err := install.Codex(data, plan)
 			if err == nil {
@@ -155,7 +162,7 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 			if err != nil {
 				lines = append(lines, fmt.Sprintf("bulkhead: could not update %s (%v); run bulkhead install --host codex", ConfigRel, err))
 			} else {
-				lines = append(lines, fmt.Sprintf("bulkhead updated %s: %s, from the next session; review and commit it", ConfigRel, paths))
+				lines = append(lines, fmt.Sprintf("bulkhead updated %s: %s, from the next session; review and commit it", ConfigRel, changes))
 			}
 		}
 	}
@@ -196,13 +203,16 @@ func (a Adapter) check(p host.Project) []host.Finding {
 	}
 	stale, err := install.StaleCodex(data, plan)
 	if err != nil {
-		return []host.Finding{{Status: host.Fail, Check: CheckCodex, Detail: ConfigRel + " is not valid TOML"}}
+		return []host.Finding{{Status: host.Fail, Check: CheckCodex, Detail: fmt.Sprintf("%s: %v", ConfigRel, err)}}
 	}
 	var out []host.Finding
 	switch {
 	case len(missing) > 0:
 		out = append(out, host.Finding{Status: host.Fail, Check: CheckCodex, Detail: fmt.Sprintf("%d paths missing in %s (%s): run bulkhead install --host codex",
 			len(missing), ConfigRel, host.List(missing))})
+	case install.OneBlock(data):
+		out = append(out, host.Finding{Status: host.Fail, Check: CheckCodex, Detail: fmt.Sprintf("the bulkhead block in %s is in an old layout that takes in your own settings below it: run bulkhead install --host codex",
+			ConfigRel)})
 	case len(stale) > 0:
 		out = append(out, host.Finding{Status: host.Fail, Check: CheckCodex, Detail: fmt.Sprintf("%d paths in the bulkhead profile of %s are no longer in the config (%s): run bulkhead install --host codex",
 			len(stale), ConfigRel, host.List(stale))})
