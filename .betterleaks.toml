@@ -1,23 +1,25 @@
 # Secret scan for bulkhead. The default rules stay on. Not loaded on its
 # own: pass `-c .betterleaks.toml` (mise run secrets does).
+
+# Placeholders the tests use as fake secret values: a finding is dropped when
+# the filter is true. Listed by value rather than by path, so a real secret in
+# the same files still fails.
+filter = '''
+finding.secret in [
+  "hunter2",
+  "hunter2pass",
+  "password",
+  "admin",
+  "tok-123",
+  "%",
+  "p%40ss1",
+  "p%40ss%2Fw0rd",
+  "Kx92mfPq",
+  "ZG9ja2VyLVBhc3Mz",
+  "word-Pass2",
+  "word-Pass2\\n",
+]
+'''
+
 [extend]
 useDefault = true
-
-# Placeholders the tests use as fake secret values. Listed by value rather
-# than by path, so a real secret in the same files still fails.
-[[allowlists]]
-description = "test placeholders"
-regexTarget = "secret"
-regexes = [
-  '''^hunter2$''',
-  '''^hunter2pass$''',
-  '''^password$''',
-  '''^admin$''',
-  '''^tok-123$''',
-  '''^%$''',
-  '''^p%40ss1$''',
-  '''^p%40ss%2Fw0rd$''',
-  '''^Kx92mfPq$''',
-  '''^ZG9ja2VyLVBhc3Mz$''',
-  '''^word-Pass2(\\n)?$''',
-]

@@ -24,7 +24,7 @@ mise run check     # всё, что ниже, как в CI
 | `vet`, `lint`, `test` | `go vet`, golangci-lint, тесты |
 | `perf` | хук, который запускается на каждый вызов инструмента, укладывается в пороги времени (`cmd/bulkhead/perf_test.go`) |
 | `test-windows-build` | тесты компилируются под Windows |
-| `actions` | workflows GitHub Actions (jactionlint) |
+| `actions` | workflows GitHub Actions (arbitre) |
 | `secrets` | секреты в истории git (betterleaks) |
 | `typos` | опечатки в коде и документации |
 | `shellcheck` | скрипты в `scripts/` |
