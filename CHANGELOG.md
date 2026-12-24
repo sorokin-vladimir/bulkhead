@@ -1,3 +1,33 @@
 # Changelog
 
 bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
+
+## 0.1.0 - 2026-12-24
+
+### Coming from secret-guard
+
+Run `bulkhead install` in each project. It replaces the hooks and the Codex profile of secret-guard, takes over the rules it wrote, and moves your settings to `~/.config/bulkhead/config.toml` and `.bulkhead.toml`. In Codex, trust the new hooks in `/hooks` afterwards.
+
+A project config can no longer open a file (`allow`) or drop the built-in list (`use_defaults = false`), since it comes with the repository. `install` prints the line to put into your user config instead.
+
+Keep secret-guard installed until every project has moved: without the program its hooks refuse every command. The [README](https://github.com/sorokin-vladimir/bulkhead#coming-from-secret-guard) has the details.
+
+### Features
+
+- Remove rules the config no longer yields
+- Let only the user config weaken protection
+- Add protect, unprotect, help and docs
+- Replace secret-guard in place on install
+- Keep a journal of asks and denials
+- Teach the skill to protect and check files
+- Mask secrets in YAML, netrc and other files
+- Add a verbose journal of masking
+- Mask values of protected home files
+- Mask the output of failed commands
+- Let unprotect print the change to make
+- Let curl send a token it does not show
+- Let curl send a token from a variable
+- Set up every host you use in one install
+- Show what modules decide about a path
+- Group doctor output by hosts and files
+
