@@ -1,0 +1,9 @@
+{
+  "about": "Written by bulkhead install: the entries it added to the settings file next to this one, so a later install can remove those the config no longer yields. Do not edit.",
+  "deny": [
+    "Edit(**/.bulkhead.toml)",
+    "Edit(~/.config/bulkhead/**)",
+    "Edit(/.claude/bulkhead.json)",
+    "Edit(/.claude/bulkhead.local.json)"
+  ]
+}
