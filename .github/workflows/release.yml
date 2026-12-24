@@ -12,13 +12,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The CI gates the release: a broken tag is never shipped. macOS is left out,
-  # since its runners can keep a job queued for many minutes: release.sh has
-  # run those tests before the tag, and ci runs them on the push to main.
+  # The CI gates the release: a broken tag is never shipped. It has no macOS:
+  # release.sh runs those tests before the tag, and so does the pre-push hook.
   checks:
     uses: ./.github/workflows/ci.yml
-    with:
-      skip_macos: 1
     permissions:
       contents: read
 

@@ -8,7 +8,10 @@
 
 ```sh
 mise install
+mise run hooks     # git-хуки, один раз на клон
 ```
+
+На macOS хук `pre-push` прогоняет тесты на последнем коммите того, что ты пушишь, а не на файлах с диска, примерно за десять секунд, и останавливает push, если они падают. В CI macOS нет, так что там они идут только здесь.
 
 ## Проверки
 
@@ -27,7 +30,7 @@ mise run check     # всё, что ниже, как в CI
 | `shellcheck` | скрипты в `scripts/` |
 | `release-config` | `.goreleaser.yaml` |
 
-CI гоняет тесты на Linux, macOS и Windows. `perf` туда не входит: пороги подобраны под одну машину, а раннеры слишком разные.
+CI гоняет тесты на Linux и Windows. macOS туда не входит, потому что её раннеров у GitHub не хватает и он бросает задачи, которые ждут слишком долго. `perf` тоже не входит: пороги подобраны под одну машину, а раннеры слишком разные.
 
 ## Релиз
 
@@ -50,7 +53,7 @@ git push origin main --follow-tags
 
 Тег запускает workflow `release`:
 
-1. CI без macOS: её раннеры могут держать задачу в очереди много минут. На macOS тесты идут в workflow `ci` при пуше в `main`, и релиз их не ждёт.
+1. CI. macOS в нём нет: эти тесты прогнал `scripts/release.sh` до тега, и ещё раз их прогоняет хук `pre-push`.
 2. `scripts/check-version.sh`: в манифестах плагина версия тега. Claude Code предлагает обновить плагин, только когда эта версия меняется.
 3. GoReleaser собирает darwin, linux и windows на amd64 и arm64 и публикует GitHub-релиз с заметками от git-cliff, подписанным через cosign `checksums.txt` и SBOM для каждого архива.
 4. Build provenance attestation для каждого файла из `checksums.txt`.

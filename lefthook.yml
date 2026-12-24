@@ -1,0 +1,9 @@
+# Git hooks. Turn them on once per clone: mise run hooks
+pre-push:
+  jobs:
+    # A script, not a command: lefthook skips a command when it finds no
+    # changed files in the push, and so it does for a tag.
+    - name: tests on macOS
+      script: macos-tests.sh
+      runner: bash
+      use_stdin: true

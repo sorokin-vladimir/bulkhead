@@ -6,12 +6,6 @@ on:
   pull_request:
   # The release workflow runs the same checks before it publishes.
   workflow_call:
-    inputs:
-      # 1 leaves macOS out. Skip rather than include: on push the input is
-      # empty, and an empty value equals 0 in an expression.
-      skip_macos:
-        type: number
-        default: 0
 
 permissions: {}
 
@@ -21,12 +15,13 @@ concurrency:
 
 jobs:
   # Paths differ between systems (separators, drive letters, symlinks), so the
-  # tests run on all three.
+  # tests run on each. macOS is tested before a push (lefthook.yml): GitHub is
+  # short of its runners and gave up on every job in the queue.
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.skip_macos == 1 && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     permissions:

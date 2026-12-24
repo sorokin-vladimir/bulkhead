@@ -49,11 +49,15 @@ run = "GOOS=windows GOARCH=amd64 go vet ./..."
 
 [tasks.shellcheck]
 description = "Lint the shell scripts"
-run = "shellcheck scripts/*.sh"
+run = "shellcheck scripts/*.sh .lefthook/*/*.sh"
 
 [tasks.release-config]
 description = "Validate the GoReleaser config"
 run = "goreleaser check"
+
+[tasks.hooks]
+description = "Install the git hooks via lefthook"
+run = "lefthook install"
 
 [tasks.release]
 description = "Cut a release: manifests, CHANGELOG, signed commit and tag (no push). Usage: mise run release <major|minor|patch|X.Y.Z>"

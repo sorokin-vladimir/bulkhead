@@ -8,7 +8,10 @@
 
 ```sh
 mise install
+mise run hooks     # the git hooks, once per clone
 ```
+
+On macOS the `pre-push` hook runs the tests on the last commit of what you push, not on the files on disk, in about ten seconds, and stops the push when they fail. CI has no macOS, so this is the only place they run there.
 
 ## Checks
 
@@ -27,7 +30,7 @@ mise run check     # everything below, as CI runs it
 | `shellcheck` | the scripts in `scripts/` |
 | `release-config` | `.goreleaser.yaml` |
 
-CI runs the tests on Linux, macOS and Windows. It leaves `perf` out: the limits fit one machine, and runners vary too much.
+CI runs the tests on Linux and Windows. It leaves out macOS, since GitHub is short of its runners and gives up on jobs that wait too long, and `perf`: the limits fit one machine, and runners vary too much.
 
 ## Release
 
@@ -50,7 +53,7 @@ It does not push: review the commit and the tag, then push them with the command
 
 The tag starts the `release` workflow:
 
-1. The CI without macOS, whose runners can keep a job queued for many minutes. The push to `main` tests macOS in the `ci` workflow, and the release does not wait for it.
+1. The CI. It has no macOS: `scripts/release.sh` has run those tests before the tag, and the `pre-push` hook runs them again.
 2. `scripts/check-version.sh`: the plugin manifests carry the tag's version. Claude Code offers a plugin update only when this version changes.
 3. GoReleaser builds darwin, linux and windows on amd64 and arm64 and publishes a GitHub release with notes from git-cliff, `checksums.txt` signed with cosign and an SBOM per archive.
 4. A build provenance attestation for every file in `checksums.txt`.
