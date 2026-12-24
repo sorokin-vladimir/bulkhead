@@ -18,13 +18,16 @@ A project config can no longer open a file (`allow`) or drop the built-in list (
 
 Keep secret-guard installed until every project has moved: without the program its hooks refuse every command. The [README](https://github.com/sorokin-vladimir/bulkhead#coming-from-secret-guard) has the details.
 {% endif %}\
-{% for group, commits in commits | group_by(attribute="group") %}
+{% for group, commits in commits | group_by(attribute="group") %}\
+{# Before 0.1.0 nothing was out, so there was nothing to fix for anyone. #}\
+{% if version != "v0.1.0" or group is ending_with("Features") %}
 ### {{ group | striptags | trim | upper_first }}
 {% for commit in commits %}
 - {% if commit.scope %}**{{ commit.scope }}:** {% endif %}\
 {% if commit.breaking %}[breaking] {% endif %}\
 {{ commit.message | upper_first }}\
 {% endfor %}
+{% endif %}\
 {% endfor %}\n
 """
 trim = true
