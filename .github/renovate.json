@@ -1,0 +1,13 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "enabledManagers": ["github-actions", "mise", "gomod"],
+  "minimumReleaseAge": "3 days",
+  "packageRules": [
+    {
+      "description": "The toolchain in go.mod builds the releases, mise.toml the local runs: move them together.",
+      "matchDepNames": ["go"],
+      "groupName": "Go toolchain"
+    }
+  ]
+}
