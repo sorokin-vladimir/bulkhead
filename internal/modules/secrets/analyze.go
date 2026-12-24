@@ -33,6 +33,8 @@ type Context struct {
 	vars *variables
 	// sent is set for a secret manager whose output only curl sees.
 	sent bool
+	// naming is set for an echo that writes into an ignore list.
+	naming bool
 }
 
 // Decision is the module's own verdict on one tool call; Module turns it
@@ -62,6 +64,7 @@ func (c Context) command(cmd string, depth int) Decision {
 	}
 	var d Decision
 	sent, refused := c.held(file)
+	var naming syntax.Command
 	syntax.Walk(file, func(n syntax.Node) bool {
 		if d.Deny {
 			return false
@@ -70,6 +73,9 @@ func (c Context) command(cmd string, depth int) Decision {
 		switch x := n.(type) {
 		case *syntax.Stmt:
 			d = c.stmt(x, depth)
+			if c.listsNames(x) {
+				naming = x.Cmd
+			}
 		case *syntax.BinaryCmd:
 			d = c.pipe(x, depth)
 		case *syntax.Redirect:
@@ -88,7 +94,9 @@ func (c Context) command(cmd string, depth int) Decision {
 				}
 			}
 		case *syntax.CallExpr:
-			d = c.call(x, depth)
+			judged := c
+			judged.naming = naming == syntax.Command(x)
+			d = judged.call(x, depth)
 			c.dirs = c.moved(x)
 			sent = append(sent, c.sentByCurl(x)...)
 		case *syntax.CmdSubst:
@@ -220,7 +228,7 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 		}
 	case name == "set" && len(rest) == 0:
 		return deny("set prints every shell variable, secrets included")
-	case name == "echo" || name == "printf" || name == "print":
+	case prints(name):
 		for _, v := range vars {
 			if rules.SecretName.MatchString(v) {
 				return deny(fmt.Sprintf("%s $%s prints a secret", name, v))
@@ -242,14 +250,18 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 	if d := c.writes(name, rest); d.Deny {
 		return d
 	}
-	if metaOnly[name] {
+	if metaOnly[name] || c.naming && prints(name) {
 		return Decision{}
 	}
 	strict := takesCommand(name, rest)
-	printer := name == "echo" || name == "printf" || name == "print"
-	for _, a := range rest {
+	printer := prints(name)
+	pattern := patternAt(name, rest)
+	for i, a := range rest {
 		text := a.text
 		switch {
+		case i == pattern:
+			// It is looked for, not opened.
+			continue
 		case printer && a.expanded:
 			// It prints the path in the variable, not the file.
 			continue
