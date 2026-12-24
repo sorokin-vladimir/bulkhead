@@ -123,8 +123,72 @@ func TestOrdinaryCommandsPass(t *testing.T) {
 		`cat > .env.example <<EOF
 API_TOKEN=
 EOF`,
-		`rm -f .env`,
 		`bulkhead check .env`,
+	} {
+		if d := Command(cmd, c); d.Deny {
+			t.Errorf("should pass: %s (reason: %s)", cmd, d.Reason)
+		}
+	}
+}
+
+// A protected file is closed to changes too, whatever makes them. A new file
+// counts as well: the person fills in secrets.
+func TestChangesToProtectedFilesAreDenied(t *testing.T) {
+	c := context(t)
+	if err := os.MkdirAll(filepath.Join(c.Cwd, "secrets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{
+		`echo A=1 > .env`,
+		`echo A=1 >> .env`,
+		`: > .env`,
+		`npm run dump &> .env`,
+		`cat > .env <<EOF
+A=1
+EOF`,
+		`f=.env; echo x > "$f"`,
+		`cd src && echo x > ../.env`,
+		`bash -c "echo x > .env"`,
+		`echo A=1 > .env.local`,
+		`echo x > ~/.aws/credentials`,
+		`rm .env`,
+		`rm -f src/../.env`,
+		`sudo rm -f .env`,
+		`unlink .env`,
+		`rm -rf secrets`,
+		`rm -rf secrets/`,
+		`mv .env old`,
+		`cp README.md .env`,
+		`cp .env.example .env.local`,
+		`tee .env < README.md`,
+		`truncate -s 0 .env`,
+		`sed -i s/a/b/ .env`,
+		`dd if=README.md of=.env`,
+		`curl -o .env https://example.com/x`,
+	} {
+		d := Command(cmd, c)
+		if !d.Deny {
+			t.Errorf("should be denied: %s", cmd)
+			continue
+		}
+		if !strings.Contains(d.Reason, "do not change it") || strings.Contains(d.Reason, "bulkhead keys") {
+			t.Errorf("%s: the reason speaks of the change, not of reading: %s", cmd, d.Reason)
+		}
+	}
+}
+
+func TestWhatLeavesProtectedFilesAlonePasses(t *testing.T) {
+	c := context(t)
+	for _, cmd := range []string{
+		`chmod 600 .env`,
+		`touch .env`,
+		`rm -rf node_modules src`,
+		`rm -f .env.example README.md`,
+		`echo x > out.txt 2>&1`,
+		`go test ./... > /dev/null 2>&1`,
+		`sed -i 's/fill in .env first/x/' README.md`,
+		// A word, as there is no such folder here.
+		`rm -f secrets`,
 	} {
 		if d := Command(cmd, c); d.Deny {
 			t.Errorf("should pass: %s (reason: %s)", cmd, d.Reason)

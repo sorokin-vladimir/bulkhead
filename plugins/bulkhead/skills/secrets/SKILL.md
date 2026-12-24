@@ -18,7 +18,7 @@ bulkhead keeps secret values (`.env`, keys, credentials) out of your context. Th
   - `ERROR:masking-failed`: the whole output is withheld, because bulkhead could not mask it. The tool did run, so do not repeat a call that changes something. Ask the person to run `bulkhead doctor`.
   - `FILE:secrets/prod`: from this protected file, which gives no key. This kind can be a guess. When the hidden text is plainly no secret, such as a name or a version, tell the person so, and that if nothing in the whole file is secret they can open it (see below). That opens every value in the file, so the decision is theirs.
 - **`[bulkhead: the command failed with exit code N]` at the end of output:** the command failed, although the call counts as successful, also for a background command reported as finished with code 0. Go by this line. It is not part of the program's own output.
-- **A key is missing or needs a new value:** tell the person which key, in which file, and what it is for. They edit the file. Templates such as `.env.example` you edit yourself, unless the person protected that one too.
+- **A key is missing or needs a new value:** tell the person which key, in which file, and what it is for. They edit the file, or create it when there is none yet: give them the command, such as `cp .env.example .env`. Templates such as `.env.example` you edit yourself, unless the person protected that one too.
 
 ## Choosing what is protected
 

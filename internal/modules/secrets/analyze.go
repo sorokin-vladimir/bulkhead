@@ -81,7 +81,7 @@ func (c Context) command(cmd string, depth int) Decision {
 					d = c.path(s)
 				}
 				if !d.Deny && writeRedirects[x.Op] {
-					d = c.writePath(s, false)
+					d = c.editPath(s)
 				}
 				if d.Deny {
 					break
@@ -438,13 +438,41 @@ func (c Context) path(p string) Decision {
 	if procEnvironment.MatchString(p) {
 		return deny(p + " holds the environment of a process, secrets included")
 	}
-	for _, abs := range c.places(p) {
-		if rule, ok := c.rule(abs, 'r', c.Set.Match); ok {
-			return denyBy(rule.Pattern, fmt.Sprintf("%s is protected by %q (%s); key names without values: bulkhead keys %s",
-				c.show(p), rule.Pattern, rule.Source, c.show(p)))
-		}
+	if rule, ok := c.protectedBy(p); ok {
+		return denyBy(rule.Pattern, fmt.Sprintf("%s is protected by %q (%s); key names without values: bulkhead keys %s",
+			c.show(p), rule.Pattern, rule.Source, c.show(p)))
 	}
 	return Decision{}
+}
+
+// protectedBy is the protect rule that covers p in one of the directories
+// the command may run in.
+func (c Context) protectedBy(p string) (rules.Rule, bool) {
+	for _, abs := range c.places(p) {
+		if rule, ok := c.rule(abs, 'r', c.Set.Match); ok {
+			return rule, true
+		}
+	}
+	return rules.Rule{}, false
+}
+
+// changePath denies changing, creating or removing p when a protect rule
+// covers it. A folder counts when a rule names it: looking through every
+// folder a command removes would cost too much, and would refuse the removal
+// of node_modules over a test key.
+func (c Context) changePath(p string) Decision {
+	if p == "" {
+		return Decision{}
+	}
+	if procEnvironment.MatchString(p) {
+		return c.path(p)
+	}
+	rule, ok := c.protectedBy(p)
+	if !ok {
+		return Decision{}
+	}
+	return denyBy(rule.Pattern, fmt.Sprintf("%s is protected by %q (%s): do not change it; tell the person what to change",
+		c.show(p), rule.Pattern, rule.Source))
 }
 
 // writePath denies changing p when a read-only rule covers it; tree also
@@ -479,7 +507,7 @@ func (c Context) editPath(p string) Decision {
 	if d := c.writePath(p, false); d.Deny {
 		return d
 	}
-	return c.path(p)
+	return c.changePath(p)
 }
 
 // abs is p from the root on. It is not cleaned: whether a ".." can be folded
@@ -499,7 +527,10 @@ func (c Context) abs(p string) string {
 func (c Context) words(fields []string) Decision {
 	for _, f := range fields {
 		f = strings.TrimLeft(strings.Trim(f, `"'`), "<>&|")
-		if d := c.editPath(f); d.Deny {
+		if d := c.writePath(f, false); d.Deny {
+			return d
+		}
+		if d := c.path(f); d.Deny {
 			return d
 		}
 	}
