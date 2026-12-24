@@ -250,7 +250,7 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 	if d := c.writes(name, rest); d.Deny {
 		return d
 	}
-	if metaOnly[name] || c.naming && prints(name) {
+	if metaOnly[name] || c.naming && prints(name) || name == "git" && showsNames(rest) {
 		return Decision{}
 	}
 	strict := takesCommand(name, rest)

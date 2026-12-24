@@ -1,0 +1,51 @@
+package secrets
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// gitNameOptions are the git commands that print names at most, each with the
+// options that keep it so. An option missing here leaves the command judged
+// as a read: status -v shows a diff, ls-files -s a hash of the content, and
+// --pathspec-from-file may quote the file in an error.
+var gitNameOptions = map[string]*regexp.Regexp{
+	"check-ignore": regexp.MustCompile(`^(-[vnq]+|--verbose|--non-matching|--quiet|--no-index)$`),
+	"ls-files":     regexp.MustCompile(`^(-[cdmotiz]+|--cached|--deleted|--modified|--others|--ignored|--exclude-standard|--error-unmatch)$`),
+	"status":       regexp.MustCompile(`^(-[sbz]+|-u(no|normal|all)?|--short|--branch|--long|--porcelain(=v1)?|--ignored|--untracked-files(=(no|normal|all))?)$`),
+	"rm":           regexp.MustCompile(`^(-[rfqn]+|--cached|--force|--quiet|--dry-run|--ignore-unmatch)$`),
+}
+
+// showsNames reports whether a git command shows or changes only what git
+// knows of the names it is given. rm counts with --cached: it takes the file
+// out of the index and leaves it on the disk.
+func showsNames(rest []arg) bool {
+	if slices.ContainsFunc(rest, func(a arg) bool { return !a.lit }) {
+		return false
+	}
+	// Of the options before the command only the directory is known to be
+	// harmless: -c may name a program to run.
+	for len(rest) > 1 && rest[0].text == "-C" {
+		rest = rest[2:]
+	}
+	if len(rest) == 0 {
+		return false
+	}
+	command, args := rest[0].text, rest[1:]
+	options, ok := gitNameOptions[command]
+	if !ok {
+		return false
+	}
+	cached := false
+	for _, a := range args {
+		if a.text == "--" {
+			break
+		}
+		if strings.HasPrefix(a.text, "-") && !options.MatchString(a.text) {
+			return false
+		}
+		cached = cached || a.text == "--cached"
+	}
+	return command != "rm" || cached
+}
