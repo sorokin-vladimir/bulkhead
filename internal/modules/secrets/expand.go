@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"cmp"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -144,15 +145,17 @@ func (c Context) value(name string) (values []string, known bool) {
 			return v, true
 		}
 	}
+	// A shell on Windows has these two with slashes. With backslashes a nested
+	// shell would take them for escapes, and the path would be lost.
 	switch name {
 	case "HOME":
-		return []string{c.Home}, true
+		return []string{filepath.ToSlash(c.Home)}, true
 	case "PWD":
 		if len(c.dirs) == 0 {
-			return []string{c.Cwd}, true
+			return []string{filepath.ToSlash(c.Cwd)}, true
 		}
 		if dir := c.dirs[len(c.dirs)-1]; dir != "" {
-			return []string{dir}, true
+			return []string{filepath.ToSlash(dir)}, true
 		}
 		return []string{unknown}, true
 	case "OLDPWD":

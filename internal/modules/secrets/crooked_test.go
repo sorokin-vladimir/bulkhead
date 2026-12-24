@@ -54,7 +54,6 @@ func TestCrookedPathsAreDenied(t *testing.T) {
 		`../app/../../docs/../docs/.secrets`,
 		`src/../../../docs/.secrets`,
 		`nope/../../../docs/.secrets`,
-		`../../../../../../../../../../../../../..` + file,
 		`./config/./../config/master.txt`,
 		`config/../config/../config/master.txt`,
 		`../app/config/master.txt`,
@@ -62,6 +61,8 @@ func TestCrookedPathsAreDenied(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" {
 		paths = append(paths,
+			// up to the root; on Windows the drive stands in the way
+			`../../../../../../../../../../../../../..`+file,
 			// out through a link: .. leads to the folder of its target
 			`src/docs/../.secrets`,
 			`src/docs/deep/../../.secrets`,

@@ -49,7 +49,8 @@ func TestRulesHoldAfterCdIntoAnotherRepository(t *testing.T) {
 		{sub, "echo x > .claude/settings.json", true},
 		{deep, "cat ../secrets/a", true},
 		{deep, "cat ../../config/master.txt", true},
-		{elsewhere, "cat " + root + "/config/master.txt", true},
+		// With slashes, as a shell on Windows needs it too.
+		{elsewhere, "cat " + filepath.ToSlash(root) + "/config/master.txt", true},
 		{elsewhere, "cat secrets/b", true},
 		{sub, "cat HEAD", false},
 		{elsewhere, "ls", false},
