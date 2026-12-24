@@ -9,6 +9,15 @@ body = """
 {% else %}\
 ## Unreleased
 {% endif %}\
+{% if version == "v0.1.0" %}
+### Coming from secret-guard
+
+Run `bulkhead install` in each project. It replaces the hooks and the Codex profile of secret-guard, takes over the rules it wrote, and moves your settings to `~/.config/bulkhead/config.toml` and `.bulkhead.toml`. In Codex, trust the new hooks in `/hooks` afterwards.
+
+A project config can no longer open a file (`allow`) or drop the built-in list (`use_defaults = false`), since it comes with the repository. `install` prints the line to put into your user config instead.
+
+Keep secret-guard installed until every project has moved: without the program its hooks refuse every command. The [README](https://github.com/sorokin-vladimir/bulkhead#coming-from-secret-guard) has the details.
+{% endif %}\
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | striptags | trim | upper_first }}
 {% for commit in commits %}
