@@ -45,7 +45,7 @@ jobs:
 
       # goreleaser and git-cliff at the versions mise.toml pins. No cache: a
       # poisoned entry could reach the published release.
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           cache: false
           install_args: goreleaser git-cliff
