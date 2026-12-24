@@ -44,8 +44,6 @@ sboms:
   - artifacts: archive
 
 # Release notes come from git-cliff (--release-notes in the release workflow).
-changelog:
-  disable: true
-
+# Do not disable the changelog here: that drops the given notes as well.
 release:
   prerelease: auto
