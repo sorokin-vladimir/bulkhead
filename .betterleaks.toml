@@ -3,7 +3,8 @@
 
 # Placeholders the tests use as fake secret values: a finding is dropped when
 # the filter is true. Listed by value rather than by path, so a real secret in
-# the same files still fails.
+# the same files still fails. The pattern at the end is what the masking cases
+# fill in at run time, such as <<{pw}>>.
 filter = '''
 finding.secret in [
   "hunter2",
@@ -18,7 +19,10 @@ finding.secret in [
   "ZG9ja2VyLVBhc3Mz",
   "word-Pass2",
   "word-Pass2\\n",
+  "required",
+  "[REDACTED:KEY:DB_PASSWORD]",
 ]
+|| finding.secret matches "[{](pw|(an|hex|up|dg|b64x)[0-9]+)[}]"
 '''
 
 [extend]
