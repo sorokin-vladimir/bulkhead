@@ -31,7 +31,7 @@ One config lists the protected files (`.env`, keys, credentials). From it, bulkh
 
 1. **The host's own read ban.** In Claude Code: `permissions.deny` rules for `Read` and `Edit`. In Codex: a permission profile with `deny` paths. These stop the agent's file tools and plain read commands (`cat`, `head`, `grep`, `cp`).
 2. **Hooks** check every command before it runs. They parse it as a shell script and refuse what would show a secret: a protected path anywhere in it, including nested `bash -c`, `eval`, `xargs` and `python -c`; environment dumps (`env`, `printenv`); secret managers (`op read`, `security find-generic-password -w`).
-3. **Output masking.** When any tool output holds a value from a protected file, or the value of an environment variable whose name looks like a secret (`GITHUB_TOKEN`, `DB_PASSWORD`), the agent sees a stub instead, which names the source but not the value. Tokens with a well-known format are masked wherever they come from: GitHub, Anthropic, OpenAI, AWS key ids, Slack, Stripe live keys, private key blocks.
+3. **Output masking.** When any tool output holds a value from a protected file, or the value of an environment variable whose name looks like a secret (`GITHUB_TOKEN`, `DB_PASSWORD`), the agent sees a stub instead, which names the source but not the value. Tokens with a known format are masked wherever they come from: private key blocks, JWTs, and the keys of over 200 services, such as GitHub, GitLab, AWS, Google, OpenAI, Anthropic, Slack and Stripe. Keys that a service means to be public and keys of its test mode stay readable.
 
 | Stub | Where the value comes from |
 |---|---|
@@ -178,7 +178,8 @@ The default level adds protection without changing how the agent works. `--stric
 - secret managers and tokens: `op read`, `vault read`, `kubectl get secret`, `aws ssm get-parameter --with-decryption`, `gcloud auth print-access-token`, `security find-generic-password -w`. One use passes, since the agent does not see the value: `curl -H "Authorization: Bearer $(gh auth token)" ...`, also in `-u "name:$(...)"`, `--oauth2-bearer` and `-d`, unless `curl` shows what it sends (`-v`, `--trace`). A variable with a secret name works too (`TOKEN=$(gh auth token); curl -H "... $TOKEN"`) while nothing else on the line uses it;
 - changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`, `ln`, `rsync`, `curl -o`, `wget -O`), also as part of a whole folder or after `cd`: `.bulkhead.toml`, `~/.config/bulkhead/`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/bulkhead.json`, `.claude/bulkhead.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. The agent may still read these files. No config can take them off the list;
 - replacing or removing the `bulkhead` program, or putting another one before it in `PATH`, since the hooks run whichever comes first;
-- changing a [read-only file](#read-only-files) of your own, in the same ways.
+- changing a [read-only file](#read-only-files) of your own, in the same ways;
+- writing a stub such as `[REDACTED:KEY:DB_PASSWORD]` into a file with the agent's own tools, as it would replace the real value. A stub the file already has may stay.
 
 The refusal tells the agent which rule matched and points it to `bulkhead keys`.
 
@@ -244,6 +245,7 @@ allow = ["deploy/schema.json"]   # open a file a rule would protect
 # enabled = false                # turn the module off; self-protection stays
 # mask_docs = true               # see "Documentation next to secrets"
 # mask_failed = false            # see "Failed commands in Claude Code"
+# ignore_formats = ["twilio-key"]  # see "Text that only looks like a token"
 
 [codex]
 ask = "deny"                 # Codex hooks cannot ask: deny (default) or allow
@@ -280,6 +282,17 @@ In Claude Code a read-only file gets an `Edit` deny rule, which the sandbox also
 A document such as `secrets/README.md` is protected like any file in `secrets/`, so the agent cannot read it. Its text is mostly examples, though, so bulkhead does not look for values in it: an example token would get masked in every test that uses it. Documents are `*.md`, `*.markdown`, `*.rst` and `*.adoc`.
 
 If you keep real passwords in such notes, set `mask_docs = true` under `[secrets]`. Either config may turn it on, and the project's cannot turn yours off. A document that `protect` names by its exact path is always searched for values.
+
+### Text that only looks like a token
+
+When a stub such as `[REDACTED:FORMAT:twilio-key]` hides something that is no secret, turn that format off in your user config with the name from the stub:
+
+```toml
+[secrets]
+ignore_formats = ["twilio-key"]
+```
+
+Values bulkhead knows, from a protected file or the environment, stay masked whatever they look like. `doctor` names an entry that no format has. In the project's config the setting has no effect, since it weakens the protection.
 
 ### Failed commands in Claude Code
 

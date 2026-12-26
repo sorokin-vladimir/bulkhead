@@ -98,6 +98,16 @@ func TestProjectMayRepeatWhatTightens(t *testing.T) {
 	}
 }
 
+func TestOnlyTheUserConfigIgnoresFormats(t *testing.T) {
+	const text = "[secrets]\nignore_formats = [\"twilio-key\"]\n"
+	if cfg := load(t, text, ""); len(cfg.IgnoreFormats) != 1 || cfg.IgnoreFormats[0] != "twilio-key" || len(cfg.Ignored) != 0 {
+		t.Errorf("user config: got %v, ignored %+v", cfg.IgnoreFormats, cfg.Ignored)
+	}
+	if cfg := load(t, "", text); len(cfg.IgnoreFormats) != 0 || len(cfg.Ignored) != 1 || cfg.Ignored[0].Key != "secrets.ignore_formats" {
+		t.Errorf("project config: got %v, ignored %+v", cfg.IgnoreFormats, cfg.Ignored)
+	}
+}
+
 func TestMaskDocsMayOnlyBeTurnedOnByTheProject(t *testing.T) {
 	const on, off = "[secrets]\nmask_docs = true\n", "[secrets]\nmask_docs = false\n"
 	for _, tc := range []struct {

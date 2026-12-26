@@ -77,6 +77,9 @@ type Config struct {
 	// MaskFailed masks the output of failed commands too, at the price that
 	// the host takes them for successful. Only the user config decides.
 	MaskFailed bool
+	// IgnoreFormats are token formats that are not masked by their look. Only
+	// the user config may name them.
+	IgnoreFormats []string
 
 	// CodexAsk is AskDeny or AskAllow.
 	CodexAsk string
@@ -100,6 +103,8 @@ type file struct {
 		Readonly    []string `toml:"readonly"`
 		MaskDocs    *bool    `toml:"mask_docs"`
 		MaskFailed  *bool    `toml:"mask_failed"`
+
+		IgnoreFormats []string `toml:"ignore_formats"`
 	} `toml:"secrets"`
 	Codex struct {
 		Ask string `toml:"ask"`
@@ -218,6 +223,13 @@ func (cfg *Config) apply(f file, user bool, md toml.MetaData) error {
 			ignore("secrets.mask_failed", reasonWeakens)
 		default:
 			ignore("secrets.mask_failed", reasonPersonal)
+		}
+	}
+	if len(s.IgnoreFormats) > 0 {
+		if user {
+			cfg.IgnoreFormats = s.IgnoreFormats
+		} else {
+			ignore("secrets.ignore_formats", reasonWeakens)
 		}
 	}
 	for _, p := range s.Protect {

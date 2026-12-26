@@ -59,6 +59,8 @@ type Env struct {
 	Ignored []config.Ignored
 	// MaskDocs is the mask_docs setting.
 	MaskDocs bool
+	// Formats is the ignore_formats setting.
+	Formats []string
 }
 
 // Run performs every check. The findings come in the order of their groups.
@@ -82,6 +84,9 @@ func Run(e Env) []Finding {
 	}
 	out := hosts(e, p)
 	if f, ok := ignored(e); ok {
+		out = append(out, f)
+	}
+	if f, ok := formats(e); ok {
 		out = append(out, f)
 	}
 	out = append(out, legacyConfigs(e, p)...)
@@ -165,6 +170,21 @@ func ignored(e Env) (Finding, bool) {
 		}
 	}
 	return f, true
+}
+
+// formats reports names in ignore_formats that no format has: a typo there
+// changes nothing, so the person would look for the reason elsewhere.
+func formats(e Env) (Finding, bool) {
+	f := Finding{Status: Warn, Group: host.Settings, Check: CheckConfig, Title: "ignore_formats",
+		Advice: "use the name a stub shows, as in [REDACTED:FORMAT:name]"}
+	known := secrets.FormatNames()
+	for _, name := range e.Formats {
+		if !slices.Contains(known, name) {
+			f.Items = append(f.Items, name)
+		}
+	}
+	f.Summary = "no format is called this"
+	return f, len(f.Items) > 0
 }
 
 // legacyConfigs reports secret-guard's configs, which bulkhead does not read:

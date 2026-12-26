@@ -101,12 +101,24 @@ func (h Host) Action(ev Event, env []string) core.Action {
 		a.Kind, a.Paths = core.Read, nonEmpty(str("path"))
 	case "Edit", "Write", "MultiEdit":
 		a.Kind, a.Paths = core.Write, nonEmpty(str("file_path"))
+		a.Written = nonEmpty(str("content"), str("new_string"))
+		edits, _ := ev.ToolInput["edits"].([]any)
+		for _, e := range edits {
+			if m, ok := e.(map[string]any); ok {
+				s, _ := m["new_string"].(string)
+				a.Written = append(a.Written, nonEmpty(s)...)
+			}
+		}
 	case "NotebookEdit":
 		a.Kind, a.Paths = core.Write, nonEmpty(str("notebook_path"))
+		a.Written = nonEmpty(str("new_source"))
 	case "apply_patch":
 		a.Kind = core.Write
 		for _, v := range ev.ToolInput {
 			if s, ok := v.(string); ok {
+				for _, m := range patchAdded.FindAllStringSubmatch(s, -1) {
+					a.Written = append(a.Written, m[1])
+				}
 				for _, m := range patchFile.FindAllStringSubmatch(s, -1) {
 					a.Paths = append(a.Paths, strings.TrimSpace(m[1]))
 				}
@@ -117,6 +129,9 @@ func (h Host) Action(ev Event, env []string) core.Action {
 }
 
 var patchFile = regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$`)
+
+// patchAdded matches the lines a patch adds.
+var patchAdded = regexp.MustCompile(`(?m)^\+(.*)$`)
 
 // Sent is the verdict the host gets for v: an ask turns into the fallback on
 // a host that cannot ask.

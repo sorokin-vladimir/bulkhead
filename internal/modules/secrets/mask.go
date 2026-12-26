@@ -344,6 +344,8 @@ type masker struct {
 	longest int
 	// cut matches the gaps the host cut into the text; nil when it cuts none.
 	cut *regexp.Regexp
+	// ignored holds the formats the person turned off.
+	ignored map[string]bool
 	// replaced, when not nil, counts what mask replaced.
 	replaced map[core.Replaced]int
 }

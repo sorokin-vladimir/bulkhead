@@ -20,6 +20,7 @@ const (
 	ruleCommand = "command"
 	ruleKeys    = "keys"
 	ruleWeakens = "weakens"
+	ruleStub    = "stub"
 )
 
 // Module keeps secret values out of the agent's context: it denies reads of
@@ -33,6 +34,8 @@ type Module struct {
 	guardOnly bool
 	// maskDocs also takes values from protected documentation.
 	maskDocs bool
+	// ignored are the formats not to mask by their look.
+	ignored map[string]bool
 }
 
 // New returns the module for one project's rule set.
@@ -54,6 +57,17 @@ func (m *Module) GuardOnly() *Module {
 func (m *Module) MaskDocs() *Module {
 	out := *m
 	out.maskDocs = true
+	return &out
+}
+
+// IgnoreFormats returns the module that does not mask a text only because it
+// looks like one of the named formats. A value it knows stays masked.
+func (m *Module) IgnoreFormats(names []string) *Module {
+	out := *m
+	out.ignored = map[string]bool{}
+	for _, n := range names {
+		out.ignored[n] = true
+	}
 	return &out
 }
 
@@ -87,6 +101,9 @@ func (m *Module) Decide(a core.Action) core.Decision {
 				break
 			}
 		}
+		if !d.Deny && !m.guardOnly {
+			d = c.stubs(a.Paths, a.Written)
+		}
 	}
 	if !d.Deny {
 		return core.Decision{}
@@ -111,6 +128,7 @@ func (m *Module) Filter(a core.Action, out any) (any, bool, error) {
 	}
 	mask := newMasker(append(secrets, EnvSecrets(a.Env)...))
 	mask.cut = a.Cut
+	mask.ignored = m.ignored
 	if a.Trace != nil {
 		mask.replaced = map[core.Replaced]int{}
 		defer mask.report(a.Trace)

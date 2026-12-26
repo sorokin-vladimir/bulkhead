@@ -97,15 +97,17 @@ func (m *masker) cutStart(part string) (int, Secret, bool) {
 	if run == nil {
 		return 0, Secret{}, false
 	}
-	for _, f := range tokenFormats {
-		for _, hint := range f.hints {
-			at := strings.LastIndex(part[run[0]:], hint)
-			if at < 0 {
+	x := indexed()
+	for at := run[0]; at+1 < len(part); at++ {
+		if !x.first[start(part, at)] {
+			continue
+		}
+		for _, f := range x.byFirst[start(part, at)] {
+			if f.lead != "" || f.address || m.ignored[f.kind] || !strings.HasPrefix(part[at:], f.text) || !startsWord(part, at, f.weak) {
 				continue
 			}
-			at += run[0]
-			rest := part[at+len(hint):]
-			if len(rest) < minCut || len(rest) < minCutToken && !strings.ContainsAny(rest, "0123456789") || !standsAlone(part, at, len(part)) {
+			rest := part[at+len(f.text):]
+			if len(rest) < minCut || len(rest) < minCutToken && (f.weak || !strings.ContainsAny(rest, "0123456789")) || f.weak && !mixed(rest) {
 				continue
 			}
 			return at, Secret{Kind: kindFormat, Name: f.kind}, true

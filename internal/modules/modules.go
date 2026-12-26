@@ -12,6 +12,8 @@ type Enabled struct {
 	Secrets bool
 	// MaskDocs masks values of protected documentation too.
 	MaskDocs bool
+	// IgnoreFormats are token formats the person does not want masked.
+	IgnoreFormats []string
 }
 
 // All is every module on.
@@ -21,7 +23,7 @@ var All = Enabled{Secrets: true}
 // set is set; home is the person's home directory. A module turned off keeps
 // whatever self-protection it carries.
 func Engine(set *rules.Set, home string, on Enabled) core.Engine {
-	s := secrets.New(set, home)
+	s := secrets.New(set, home).IgnoreFormats(on.IgnoreFormats)
 	if on.MaskDocs {
 		s = s.MaskDocs()
 	}

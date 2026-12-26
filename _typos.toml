@@ -1,3 +1,6 @@
 [default.extend-words]
 # The linter for GitHub Actions.
 arbitre = "arbitre"
+# Canva, a service, and the start of the keys of Lovable.
+canva = "canva"
+lov = "lov"

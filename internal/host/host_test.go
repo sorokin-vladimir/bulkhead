@@ -188,6 +188,34 @@ func TestPostMasksCodexOutputByReplacingTheResult(t *testing.T) {
 	}
 }
 
+// Every tool that changes a file names its new text in another place.
+func TestPreDeniesWritingAStub(t *testing.T) {
+	set, _ := maskProject(t)
+	const s = "a = \"[REDACTED:KEY:API_TOKEN]\"\n"
+	for name, tc := range map[string]struct {
+		host  Host
+		tool  string
+		input map[string]any
+	}{
+		"Write":        {Claude, "Write", map[string]any{"file_path": "a.py", "content": s}},
+		"Edit":         {Claude, "Edit", map[string]any{"file_path": "a.py", "old_string": "a", "new_string": s}},
+		"MultiEdit":    {Claude, "MultiEdit", map[string]any{"file_path": "a.py", "edits": []any{map[string]any{"old_string": "a", "new_string": "b"}, map[string]any{"old_string": "a", "new_string": s}}}},
+		"NotebookEdit": {Claude, "NotebookEdit", map[string]any{"notebook_path": "a.ipynb", "new_source": s}},
+		"apply_patch":  {Codex, "apply_patch", map[string]any{"command": "*** Begin Patch\n*** Update File: a.py\n@@\n-a = 1\n+" + s + "*** End Patch"}},
+	} {
+		ev := map[string]any{"hook_event_name": "PreToolUse", "tool_name": tc.tool, "tool_input": tc.input}
+		if d, reason := decision(handle(t, tc.host, set, ev)); d != "deny" || !strings.Contains(reason, "stub") {
+			t.Errorf("%s: got %q %q", name, d, reason)
+		}
+	}
+	// What a patch takes out or shows around the change is not written.
+	ev := map[string]any{"hook_event_name": "PreToolUse", "tool_name": "apply_patch", "tool_input": map[string]any{
+		"command": "*** Begin Patch\n*** Update File: a.py\n@@\n " + s + "-" + s + "+b = 1\n*** End Patch"}}
+	if d, reason := decision(handle(t, Codex, set, ev)); d != "" {
+		t.Errorf("got %q %q", d, reason)
+	}
+}
+
 // Codex cuts the middle out of a long output before its hooks get it, so half
 // a value may stand at the gap.
 func TestPostMasksWhatCodexCutInHalf(t *testing.T) {

@@ -320,6 +320,16 @@ func TestFilesThatMayHoldSecretsAreStillReported(t *testing.T) {
 	}
 }
 
+func TestIgnoredFormatThatDoesNotExist(t *testing.T) {
+	f := newFixture(t)
+	f.env.Formats = []string{"twilio-key", "github-tokn"}
+	expect(t, f.run(), CheckConfig, Warn, "github-tokn", "ignore_formats")
+	f.env.Formats = []string{"twilio-key", "private-key"}
+	if got, ok := find(f.run(), CheckConfig); ok {
+		t.Errorf("both exist, got %+v", got)
+	}
+}
+
 func TestSecretEnvironmentNamesOnly(t *testing.T) {
 	f := newFixture(t)
 	f.env.Environ = []string{"GITHUB_TOKEN=hunter2", "PATH=/bin", "DB_PASSWORD=x", "OPENAI_API_KEY=y", "HOME=/h"}

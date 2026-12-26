@@ -75,6 +75,9 @@ type Action struct {
 	Tool    string
 	Command string
 	Paths   []string
+	// Written is the new text a Write puts into Paths, as far as the host
+	// tells it.
+	Written []string
 	// Cwd is the directory the agent works in.
 	Cwd string
 	// Env is the environment the hook inherited from the host, as KEY=VALUE.

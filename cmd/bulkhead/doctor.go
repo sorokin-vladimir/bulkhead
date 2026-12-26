@@ -27,6 +27,7 @@ func doctorCmd(args []string, e env) (string, int, error) {
 		Tracked:  gitTracked(root),
 		Ignored:  cfg.Ignored,
 		MaskDocs: cfg.MaskDocs,
+		Formats:  cfg.IgnoreFormats,
 	})
 	code := 0
 	if slices.ContainsFunc(findings, func(f doctor.Finding) bool { return f.Status == doctor.Fail }) {
