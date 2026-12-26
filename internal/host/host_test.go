@@ -188,6 +188,23 @@ func TestPostMasksCodexOutputByReplacingTheResult(t *testing.T) {
 	}
 }
 
+// Codex cuts the middle out of a long output before its hooks get it, so half
+// a value may stand at the gap.
+func TestPostMasksWhatCodexCutInHalf(t *testing.T) {
+	set, _ := maskProject(t)
+	for _, mark := range []string{"…8000 tokens truncated…", "…12 chars truncated…"} {
+		v := handle(t, Codex, set, map[string]any{
+			"hook_event_name": "PostToolUse", "tool_name": "Bash",
+			"tool_input":    map[string]any{"command": "echo"},
+			"tool_response": "Warning: truncated output (original token count: 18000)\n\ntoken=tok-7f3a" + mark + "9c11 end\n",
+		})
+		reason, _ := v["reason"].(string)
+		if !strings.Contains(reason, "\ntoken=[REDACTED:KEY:API_TOKEN]"+mark+"[REDACTED:KEY:API_TOKEN] end\n") {
+			t.Errorf("got %v", v)
+		}
+	}
+}
+
 // A token exported in ~/.zshenv is in no protected file, but the agent and the
 // hook inherit it, so its value is known and masked wherever it shows up.
 func TestPostMasksSecretEnvironmentValues(t *testing.T) {

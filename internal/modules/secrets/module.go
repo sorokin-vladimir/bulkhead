@@ -110,6 +110,7 @@ func (m *Module) Filter(a core.Action, out any) (any, bool, error) {
 		return nil, false, err
 	}
 	mask := newMasker(append(secrets, EnvSecrets(a.Env)...))
+	mask.cut = a.Cut
 	if a.Trace != nil {
 		mask.replaced = map[core.Replaced]int{}
 		defer mask.report(a.Trace)

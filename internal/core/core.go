@@ -4,6 +4,8 @@
 // protocol, and modules judge actions without knowing which host sent them.
 package core
 
+import "regexp"
+
 // Verdict is what may happen to an action. The order matters: a higher
 // verdict is stricter.
 type Verdict int
@@ -81,6 +83,9 @@ type Action struct {
 	Env       []string
 	SessionID string
 	Session   SessionState
+	// Cut matches the mark the host leaves where it cut text out of a long
+	// output before the filters see it; nil when it hands over all of it.
+	Cut *regexp.Regexp
 	// Trace, when not nil, takes what a filter did.
 	Trace *Trace
 }

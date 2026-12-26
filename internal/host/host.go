@@ -20,6 +20,9 @@ type Host struct {
 	// askFallback is what an ask becomes on a host that cannot ask.
 	askFallback core.Verdict
 	canAsk      bool
+	// cut matches the mark of a gap in an output the host shortened before
+	// its hooks get it.
+	cut *regexp.Regexp
 }
 
 // Claude is Claude Code.
@@ -28,7 +31,9 @@ var Claude = Host{name: "claude", canAsk: true}
 // Codex is the Codex CLI. Its hooks parse an ask but do not support it: the
 // hook run counts as failed and the tool call goes ahead. So an ask never
 // reaches Codex; it becomes a deny unless WithAskFallback says otherwise.
-var Codex = Host{name: "codex", askFallback: core.Deny}
+// Of a long output its hooks get only the start and the end.
+var Codex = Host{name: "codex", askFallback: core.Deny,
+	cut: regexp.MustCompile(`…\d+ (?:tokens|chars) truncated…`)}
 
 // WithAskFallback returns the host with ask turned into v (Allow or Deny)
 // when the host cannot ask. Hosts that can ask ignore it.
@@ -74,7 +79,7 @@ func Parse(input []byte) (Event, error) {
 // Action turns a tool event into a core.Action; env is the environment the
 // hook inherited.
 func (h Host) Action(ev Event, env []string) core.Action {
-	a := core.Action{Tool: ev.ToolName, Cwd: ev.Cwd, Env: env, SessionID: ev.SessionID}
+	a := core.Action{Tool: ev.ToolName, Cwd: ev.Cwd, Env: env, SessionID: ev.SessionID, Cut: h.cut}
 	str := func(key string) string { s, _ := ev.ToolInput[key].(string); return s }
 	nonEmpty := func(ps ...string) []string {
 		var out []string

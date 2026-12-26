@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -337,6 +338,12 @@ type masker struct {
 	starts [1 << 16]bool
 	// byStart holds the values by their first two bytes, longest first.
 	byStart map[uint16][]Secret
+	// all holds the same values in the order given, longest the length of the
+	// longest one.
+	all     []Secret
+	longest int
+	// cut matches the gaps the host cut into the text; nil when it cuts none.
+	cut *regexp.Regexp
 	// replaced, when not nil, counts what mask replaced.
 	replaced map[core.Replaced]int
 }
@@ -392,6 +399,8 @@ func newMasker(secrets []Secret) *masker {
 		k := start(s.Value, 0)
 		m.starts[k] = true
 		m.byStart[k] = append(m.byStart[k], s)
+		m.all = append(m.all, s)
+		m.longest = max(m.longest, len(s.Value))
 	}
 	for _, list := range m.byStart {
 		slices.SortStableFunc(list, func(a, b Secret) int { return len(b.Value) - len(a.Value) })
@@ -438,13 +447,17 @@ func (m *masker) mask(s string) (string, bool) {
 			break
 		}
 	}
-	if from < 0 {
-		return m.maskTokens(s)
+	known := from >= 0
+	if known {
+		flush()
+		b.WriteString(s[done:])
+		s = b.String()
 	}
-	flush()
-	b.WriteString(s[done:])
-	out, _ := m.maskTokens(b.String())
-	return out, true
+	// Before the formats: the start of a private key would otherwise take
+	// everything up to the next mark with it.
+	s, pieces := m.maskCut(s)
+	s, tokens := m.maskTokens(s)
+	return s, known || pieces || tokens
 }
 
 // standsAlone reports whether s[from:to] is a word of its own: on a side where
@@ -485,7 +498,7 @@ func (m *Module) ForJournal(a core.Action, text string) (string, error) {
 		}
 	}
 	for _, p := range keys.Pieces(text) {
-		secrets = append(secrets, Secret{Kind: kindFormat, Name: "looks-secret", Value: p, Guess: true})
+		secrets = append(secrets, Secret{Kind: kindFormat, Name: kindLooksSecret, Value: p, Guess: true})
 	}
 	out, _ := Mask(text, secrets)
 	return out, nil

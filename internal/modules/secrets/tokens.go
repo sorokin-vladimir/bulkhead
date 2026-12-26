@@ -37,7 +37,7 @@ var tokenFormats = []struct {
 }{
 	// The key must hold one full base64 line, so a mention of the markers
 	// stays. A block cut short, as by head, is masked as far as it goes.
-	{"private-key", []string{"PRIVATE KEY"}, regexp.MustCompile(`()` + pemMark("BEGIN") +
+	{kindPrivateKey, []string{"PRIVATE KEY"}, regexp.MustCompile(`()` + pemMark("BEGIN") +
 		`[^"'` + "`" + `]{0,300}?[A-Za-z0-9+/=]{40,}` +
 		`(?:[^-"'` + "`" + `]*` + pemMark("END") + `|(?:[^A-Za-z0-9+/="'-]+(?:[nr\d]+\W+)?[A-Za-z0-9+/=]{16,})*)`)},
 	{"github-token", []string{"ghp_", "gho_", "ghu_", "ghr_", "ghs_", "github_pat_"}, regexp.MustCompile(before + `(?:gh[pour]_[A-Za-z0-9]{36,}|ghs_[A-Za-z0-9_.-]{35,}[A-Za-z0-9_-]|github_pat_[A-Za-z0-9_]{50,})`)},
