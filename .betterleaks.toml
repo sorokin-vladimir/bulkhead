@@ -21,6 +21,12 @@ finding.secret in [
   "word-Pass2\\n",
   "required",
   "[REDACTED:KEY:DB_PASSWORD]",
+  "Zebra-42x",
+  "expired",
+  "user=anna",
+  "&anchor",
+  "!vault",
+  "my-release-postgresql-7d8f9c4b5d-x2x4p",
 ]
 || finding.secret matches "[{](pw|(an|hex|up|dg|b64x)[0-9]+)[}]"
 '''

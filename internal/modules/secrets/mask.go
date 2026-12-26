@@ -22,6 +22,7 @@ import (
 const (
 	kindEnv    keys.Kind = "ENV"    // an environment variable
 	kindFormat keys.Kind = "FORMAT" // known by its look alone
+	kindName   keys.Kind = "NAME"   // known by the name next to it
 )
 
 // Secret is a value to mask and where it comes from.
@@ -346,6 +347,10 @@ type masker struct {
 	cut *regexp.Regexp
 	// ignored holds the formats the person turned off.
 	ignored map[string]bool
+	// named turns on hiding what the text around a value gives away, and
+	// classes remembers what each name says.
+	named   bool
+	classes map[string]nameClass
 	// replaced, when not nil, counts what mask replaced.
 	replaced map[core.Replaced]int
 }
@@ -459,7 +464,11 @@ func (m *masker) mask(s string) (string, bool) {
 	// everything up to the next mark with it.
 	s, pieces := m.maskCut(s)
 	s, tokens := m.maskTokens(s)
-	return s, known || pieces || tokens
+	named := false
+	if m.named {
+		s, named = m.maskNamed(s)
+	}
+	return s, known || pieces || tokens || named
 }
 
 // standsAlone reports whether s[from:to] is a word of its own: on a side where
@@ -530,6 +539,10 @@ func (m *masker) value(v any) (any, bool) {
 		for k, item := range x {
 			var c bool
 			out[k], c = m.value(item)
+			if text, ok := out[k].(string); ok && m.named && m.namedField(x, k, text) {
+				out[k], c = stub(kindName, stubName(k)), true
+				m.count(Secret{Kind: kindName, Name: "value"})
+			}
 			changed = changed || c
 		}
 		return out, changed

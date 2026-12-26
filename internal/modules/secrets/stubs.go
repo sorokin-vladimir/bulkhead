@@ -8,7 +8,7 @@ import (
 )
 
 // stubText matches what bulkhead puts in place of a value.
-var stubText = regexp.MustCompile(`\[REDACTED:(?:KEY|HOST|FILE|ENV|FORMAT|ERROR):[^\]\n]*\]`)
+var stubText = regexp.MustCompile(`\[REDACTED:(?:KEY|HOST|FILE|ENV|FORMAT|NAME|ERROR):[^\]\n]*\]`)
 
 // stubs refuses a change that writes a stub into a file which does not have
 // it: the agent took it from masked output, and it would replace the real

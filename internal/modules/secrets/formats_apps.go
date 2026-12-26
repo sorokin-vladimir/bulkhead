@@ -145,6 +145,14 @@ var appFormats = []format{
 	{kind: "square-token", starts: []string{"sq0atp-", "sq0csp-"}, rest: word + `{22,}`},
 	// gitleaks, mask-go. Clerk, Paystack, WorkOS and Highnote write theirs alike.
 	{kind: "stripe-key", starts: []string{"sk_live_", "rk_live_", "sk_prod_", "rk_prod_"}, rest: an + `{20,}[A-Za-z0-9+/]*={0,2}`},
+	{kind: "stripe-key", starts: []string{"sk_live_"}, rest: `[A-Za-z0-9+/]{60,}={0,2}`},
+	// Infura, Alchemy, Loggly, Zapier, Make: the path of the address is the key.
+	// https://github.com/betterleaks/betterleaks and the pages of the services
+	{kind: "address-key", starts: []string{".infura.io/v3/"}, rest: hex + `{32}`, address: true},
+	{kind: "address-key", starts: []string{".alchemy.com/v2/"}, rest: word + `{28,}`, address: true},
+	{kind: "address-key", starts: []string{"loggly.com/inputs/", "loggly.com/bulk/"}, rest: uuid, address: true},
+	{kind: "address-key", starts: []string{"hooks.zapier.com/hooks/catch/"}, rest: `[0-9]+/[A-Za-z0-9]{5,}`, address: true},
+	{kind: "address-key", starts: []string{"hook.eu1.make.com/", "hook.eu2.make.com/", "hook.us1.make.com/", "hook.us2.make.com/"}, rest: `[a-z0-9]{28,}`, address: true},
 	// gitleaks
 	{kind: "teams-webhook", starts: []string{".webhook.office.com/webhookb2/"}, rest: `[A-Za-z0-9@-]{36,}/IncomingWebhook/[A-Za-z0-9/-]{30,}`, address: true},
 	// mask-go

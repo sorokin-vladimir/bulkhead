@@ -75,6 +75,12 @@ var codeFormats = []format{
 	{kind: "npm-token", starts: []string{"npm_"}, rest: an + `{36,}`},
 	// betterleaks
 	{kind: "nuget-key", starts: []string{"oy2"}, rest: `[a-z2-7]{43}`, weak: true},
+	// A JWT once more in base64, as in a Kubernetes Secret. betterleaks
+	{kind: "jwt", starts: []string{"ZXlK"}, rest: `[A-Za-z0-9+/_-]{60,}={0,2}`},
+	// https://man7.org/linux/man-pages/man5/crypt.5.html
+	{kind: "password-hash", starts: []string{"$2a$", "$2b$", "$2y$"}, rest: `[0-9]{2}\$[./A-Za-z0-9]{53}`},
+	{kind: "password-hash", starts: []string{"$1$", "$5$", "$6$", "$y$", "$apr1$"}, rest: `[./A-Za-z0-9$=]{1,40}\$[./A-Za-z0-9]{22,}`},
+	{kind: "password-hash", starts: []string{"$argon2id$", "$argon2i$", "$argon2d$"}, rest: `[A-Za-z0-9=,$]{5,60}\$[A-Za-z0-9+/]{8,}\$[A-Za-z0-9+/]{16,}`},
 	// gitleaks
 	{kind: "octopus-deploy-key", starts: []string{"API-"}, rest: `[A-Z0-9]{25,}`, weak: true},
 	// mask-go

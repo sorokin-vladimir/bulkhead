@@ -14,6 +14,8 @@ type Enabled struct {
 	MaskDocs bool
 	// IgnoreFormats are token formats the person does not want masked.
 	IgnoreFormats []string
+	// MaskNames is the mask_names setting; empty for the default.
+	MaskNames string
 }
 
 // All is every module on.
@@ -24,6 +26,9 @@ var All = Enabled{Secrets: true}
 // whatever self-protection it carries.
 func Engine(set *rules.Set, home string, on Enabled) core.Engine {
 	s := secrets.New(set, home).IgnoreFormats(on.IgnoreFormats)
+	if on.MaskNames != "" {
+		s = s.MaskNames(on.MaskNames)
+	}
 	if on.MaskDocs {
 		s = s.MaskDocs()
 	}

@@ -47,7 +47,18 @@ const (
 // maxLead is longer than what any format has before its literal.
 const maxLead = 80
 
-var formats = slices.Concat(aiFormats, cloudFormats, codeFormats, appFormats)
+// unknownFormats are keys of services nobody described here: a word that says
+// key, then random text. A dot does not count as a separator, since Go calls
+// such as api.NewOptions would match, nor does any other prefix: lock files
+// and message ids are full of those.
+var unknownFormats = []format{
+	{kind: "unknown-key", starts: []string{"key-", "key_", "api-", "api_", "apikey-", "apikey_", "token-", "token_", "secret-", "secret_", "sec-", "sec_",
+		"sk_", "pat-", "pat_", "auth-", "auth_", "access-", "access_"}, rest: `(?:(?:key|token|secret|live|prod|production|v[0-9])[_-]){0,2}` + an + `{20,}`, weak: true},
+	{kind: "unknown-key", starts: []string{"_sk_", "-sk-", "_key_", "-key-", "_token_", "-token-", "_secret_", "-secret-", "_pat_", "-pat-"},
+		lead: `[A-Za-z][A-Za-z0-9]{1,15}`, rest: an + `{20,}`, weak: true},
+}
+
+var formats = slices.Concat(aiFormats, cloudFormats, codeFormats, appFormats, unknownFormats)
 
 // formatStart is one literal of a format, with the patterns compiled on first
 // use: most calls see no secret at all.
@@ -59,26 +70,39 @@ type formatStart struct {
 }
 
 type formatIndex struct {
-	// first tells by two bytes whether a literal starts with them.
-	first [1 << 16]bool
-	// byFirst holds the literals by their first two bytes, longest first.
-	byFirst map[uint16][]formatStart
+	// first is by the first two bytes of a literal where its list is in
+	// lists, 0 when no literal starts so. The first list is empty.
+	first [1 << 16]uint16
+	// lists hold the literals that start alike, longest first.
+	lists [][]formatStart
 }
 
 var indexed = sync.OnceValue(func() *formatIndex {
-	x := &formatIndex{byFirst: map[uint16][]formatStart{}}
+	x := &formatIndex{lists: make([][]formatStart, 1)}
 	for i := range formats {
 		f := &formats[i]
 		re := sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^(?:` + f.rest + `)`) })
 		back := sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`(?:` + f.lead + `)$`) })
 		for _, text := range f.starts {
 			k := start(text, 0)
-			x.first[k] = true
-			x.byFirst[k] = append(x.byFirst[k], formatStart{f, text, re, back})
+			if x.first[k] == 0 {
+				x.first[k] = uint16(len(x.lists))
+				x.lists = append(x.lists, nil)
+			}
+			x.lists[x.first[k]] = append(x.lists[x.first[k]], formatStart{f, text, re, back})
 		}
 	}
-	for _, list := range x.byFirst {
-		slices.SortStableFunc(list, func(a, b formatStart) int { return cmp.Compare(len(b.text), len(a.text)) })
+	// A format with a name goes before unknown-key, whatever the lengths.
+	unknown := func(f formatStart) int {
+		if f.kind == "unknown-key" {
+			return 1
+		}
+		return 0
+	}
+	for _, list := range x.lists {
+		slices.SortStableFunc(list, func(a, b formatStart) int {
+			return cmp.Or(cmp.Compare(unknown(a), unknown(b)), cmp.Compare(len(b.text), len(a.text)))
+		})
 	}
 	return x
 })
@@ -101,10 +125,11 @@ func (m *masker) maskFormats(s string) (string, bool) {
 	done := 0
 	run := 0 // where the word that i is in ends, once it is looked up
 	for i := 0; i+1 < len(s); i++ {
-		if !x.first[start(s, i)] {
+		list := x.first[start(s, i)]
+		if list == 0 {
 			continue
 		}
-		for _, f := range x.byFirst[start(s, i)] {
+		for _, f := range x.lists[list] {
 			if !strings.HasPrefix(s[i:], f.text) || m.ignored[f.kind] {
 				continue
 			}
@@ -157,12 +182,17 @@ func (f formatStart) find(s string, at, limit int) (from, to int, ok bool) {
 			return 0, 0, false
 		}
 		from = at - (len(window) - lead[0])
-		if !startsWord(s, from, f.weak) {
+		// The end of an escape in front, as in \nacme_key_ or of a color code,
+		// is no part of it.
+		if from > 0 && s[from-1] == '\\' || s[from] == 'm' && endsInEscape.MatchString(s[max(0, from-maxEscape):from+1]) {
+			from++
+		}
+		if from >= at || !startsWord(s, from, f.weak) {
 			return 0, 0, false
 		}
 	}
 	switch {
-	case f.weak && (partOfName(s, from, to) || !mixed(s[body:to])):
+	case f.weak && (partOfName(s, from, to) || !mixed(s[body:to]) || podName(s[body:to])):
 		return 0, 0, false
 	// The AWS documentation ends its keys like this.
 	case strings.HasSuffix(s[from:to], "EXAMPLE"), standIn(s[body:to]):

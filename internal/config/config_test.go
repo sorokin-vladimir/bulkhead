@@ -98,6 +98,27 @@ func TestProjectMayRepeatWhatTightens(t *testing.T) {
 	}
 }
 
+func TestTheProjectMayOnlyWidenMaskNames(t *testing.T) {
+	set := func(v string) string { return "[secrets]\nmask_names = \"" + v + "\"\n" }
+	for _, tc := range []struct {
+		user, project, want string
+		ignored             int
+	}{
+		{"", "", NamesOutput, 0},
+		{set(NamesOff), "", NamesOff, 0},
+		{set(NamesAll), "", NamesAll, 0},
+		{"", set(NamesAll), NamesAll, 0},
+		{set(NamesOff), set(NamesOutput), NamesOutput, 0},
+		{"", set(NamesOff), NamesOutput, 1},
+		{set(NamesAll), set(NamesOutput), NamesAll, 1},
+	} {
+		cfg := load(t, tc.user, tc.project)
+		if cfg.MaskNames != tc.want || len(cfg.Ignored) != tc.ignored {
+			t.Errorf("user %q, project %q: got %q, ignored %+v", tc.user, tc.project, cfg.MaskNames, cfg.Ignored)
+		}
+	}
+}
+
 func TestOnlyTheUserConfigIgnoresFormats(t *testing.T) {
 	const text = "[secrets]\nignore_formats = [\"twilio-key\"]\n"
 	if cfg := load(t, text, ""); len(cfg.IgnoreFormats) != 1 || cfg.IgnoreFormats[0] != "twilio-key" || len(cfg.Ignored) != 0 {

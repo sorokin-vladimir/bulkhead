@@ -99,10 +99,7 @@ func (m *masker) cutStart(part string) (int, Secret, bool) {
 	}
 	x := indexed()
 	for at := run[0]; at+1 < len(part); at++ {
-		if !x.first[start(part, at)] {
-			continue
-		}
-		for _, f := range x.byFirst[start(part, at)] {
+		for _, f := range x.lists[x.first[start(part, at)]] {
 			if f.lead != "" || f.address || m.ignored[f.kind] || !strings.HasPrefix(part[at:], f.text) || !startsWord(part, at, f.weak) {
 				continue
 			}

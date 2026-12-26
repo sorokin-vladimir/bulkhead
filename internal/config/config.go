@@ -58,6 +58,13 @@ const (
 	reasonPersonal = "belongs to the user config"
 )
 
+// Values of mask_names.
+const (
+	NamesOff    = "off"
+	NamesOutput = "output"
+	NamesAll    = "all"
+)
+
 // Config is the merged bulkhead configuration.
 type Config struct {
 	// RulesUpdate is RulesInstall or RulesReport; the project's value wins.
@@ -80,6 +87,9 @@ type Config struct {
 	// IgnoreFormats are token formats that are not masked by their look. Only
 	// the user config may name them.
 	IgnoreFormats []string
+	// MaskNames says where values are masked by the name next to them: NamesOff,
+	// NamesOutput or NamesAll. A project may only widen it.
+	MaskNames string
 
 	// CodexAsk is AskDeny or AskAllow.
 	CodexAsk string
@@ -105,6 +115,7 @@ type file struct {
 		MaskFailed  *bool    `toml:"mask_failed"`
 
 		IgnoreFormats []string `toml:"ignore_formats"`
+		MaskNames     string   `toml:"mask_names"`
 	} `toml:"secrets"`
 	Codex struct {
 		Ask string `toml:"ask"`
@@ -138,6 +149,7 @@ func Load(home string, roots ...string) (Config, error) {
 		SecretsEnabled: true,
 		UseDefaults:    true,
 		MaskFailed:     true,
+		MaskNames:      NamesOutput,
 		CodexAsk:       AskDeny,
 		LogMaxAgeDays:  DefaultLogMaxAgeDays,
 		LogMaxSizeMB:   DefaultLogMaxSizeMB,
@@ -223,6 +235,18 @@ func (cfg *Config) apply(f file, user bool, md toml.MetaData) error {
 			ignore("secrets.mask_failed", reasonWeakens)
 		default:
 			ignore("secrets.mask_failed", reasonPersonal)
+		}
+	}
+	if s.MaskNames != "" {
+		order := []string{NamesOff, NamesOutput, NamesAll}
+		next := slices.Index(order, s.MaskNames)
+		switch {
+		case next < 0:
+			return fmt.Errorf("secrets.mask_names is %q, want %q, %q or %q", s.MaskNames, NamesOutput, NamesAll, NamesOff)
+		case user || next > slices.Index(order, cfg.MaskNames):
+			cfg.MaskNames = s.MaskNames
+		case next < slices.Index(order, cfg.MaskNames):
+			ignore("secrets.mask_names", reasonWeakens)
 		}
 	}
 	if len(s.IgnoreFormats) > 0 {

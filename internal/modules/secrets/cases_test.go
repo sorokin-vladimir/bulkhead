@@ -155,6 +155,9 @@ func TestMaskingTimeGrowsWithTheLengthOnly(t *testing.T) {
 	for _, unit := range []string{
 		"a", "=", "sk-", "ghp_", "xoxb-1-", "eyJ", "-----BEGIN " + "PRIVATE KEY-----", "-----BEGIN ", "\\n", "%41",
 		"password=", "\"password\":", "://a:", "{\"a\":", "- name: ", "\x1b[0m", cutMark, "tok-7f3a", "tok-7f3a" + cutMark, "\xff",
+		"password: ", "password=\"", "Cookie: a=", "Authorization: Bearer ", "--password ", "<password>", "password: |\n", "password: &a ", "value: ", "name: a\nvalue: ",
+		"kind: Secret\ndata:\n", "kind: Secret\n", "data:\n  a: b\n", "- kind: Secret\n  data:\n    a: bcd\n", `{"kind":"Secret"`, "@", "://a@", "://a:b", "curl -u a", "?sig=",
+		"-----BEGIN " + "PRIVATE KEY-----\nx ", "password is 1\n", "\\", "\\\"", "= ", "x-y: ",
 	} {
 		text := strings.Repeat(unit, size/len(unit))
 		start := time.Now()
@@ -174,12 +177,18 @@ func FuzzMasking(f *testing.F) {
 	const value = "Zq7-mango-River42"
 	m := newMasker(EnvSecrets([]string{"ACME_API_KEY=" + value}))
 	m.cut = regexp.MustCompile(`…\d+ tokens truncated…`)
+	m.named = true
 	f.Fuzz(func(t *testing.T, before, after string) {
 		text := before + " " + value + " " + after
 		once, changed := m.mask(text)
 		if !changed || strings.Contains(once, " "+value+" ") {
 			t.Fatalf("a known value stays in %q", once)
 		}
+		// By names a second look may find more, since a stub ends what was
+		// one long value before.
+		m.named = false
+		defer func() { m.named = true }()
+		once, _ = m.mask(text)
 		if again, _ := m.mask(once); again != once {
 			t.Fatalf("masked twice, %q becomes %q", once, again)
 		}

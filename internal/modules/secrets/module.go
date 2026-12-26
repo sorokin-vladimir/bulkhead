@@ -36,11 +36,28 @@ type Module struct {
 	maskDocs bool
 	// ignored are the formats not to mask by their look.
 	ignored map[string]bool
+	// names says where values are masked by the name next to them.
+	names string
 }
+
+// Where values are masked by the name next to them.
+const (
+	NamesOff    = "off"
+	NamesOutput = "output" // in the output of commands and other tools
+	NamesAll    = "all"    // in files the agent reads, too
+)
 
 // New returns the module for one project's rule set.
 func New(set *rules.Set, home string) *Module {
-	return &Module{set: set, home: home}
+	return &Module{set: set, home: home, names: NamesOutput}
+}
+
+// MaskNames returns the module that masks values by the name next to them
+// where the setting says.
+func (m *Module) MaskNames(where string) *Module {
+	out := *m
+	out.names = where
+	return &out
 }
 
 // GuardOnly returns the module turned off but for the self-protection: no
@@ -129,6 +146,10 @@ func (m *Module) Filter(a core.Action, out any) (any, bool, error) {
 	mask := newMasker(append(secrets, EnvSecrets(a.Env)...))
 	mask.cut = a.Cut
 	mask.ignored = m.ignored
+	// What a tool shows of a file is mostly code, where a name next to a value
+	// says less, and the agent writes back what it read.
+	file := a.Kind == core.Read || a.Kind == core.Write
+	mask.named = m.names == NamesAll || m.names == NamesOutput && !file
 	if a.Trace != nil {
 		mask.replaced = map[core.Replaced]int{}
 		defer mask.report(a.Trace)

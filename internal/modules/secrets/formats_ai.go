@@ -97,6 +97,8 @@ var aiFormats = []format{
 	{kind: "together-key", starts: []string{"tgp_v1_"}, rest: word + `{40,}`},
 	// https://tokenskiff.com/en/docs/quickstart
 	{kind: "tokenskiff-key", starts: []string{"sk-gpushare-"}, rest: word + `{20,}`},
+	// betterleaks
+	{kind: "voyage-key", starts: []string{"pa-", "al-"}, rest: word + `{40,}`, weak: true},
 	// https://docs.voiceflow.com/reference/authentication
 	{kind: "voiceflow-key", starts: []string{"VF.DM.", "VF.WS."}, rest: `[A-Za-z0-9.]{20,}`},
 	// betterleaks

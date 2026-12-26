@@ -40,6 +40,7 @@ One config lists the protected files (`.env`, keys, credentials). From it, bulkh
 | `[REDACTED:FILE:secrets/token]` | in this protected file, without a key |
 | `[REDACTED:ENV:GITHUB_TOKEN]` | the environment variable |
 | `[REDACTED:FORMAT:github-token]` | a token recognized by its look |
+| `[REDACTED:NAME:DB_PASSWORD]` | a value bulkhead does not know, but the name next to it says what it is |
 
 When masking itself fails, on a broken config for example, or takes over a minute, the agent gets `[REDACTED:ERROR:masking-failed]` in place of the whole output. `bulkhead doctor` shows what is wrong, and names protected files it could not take values from.
 
@@ -246,6 +247,7 @@ allow = ["deploy/schema.json"]   # open a file a rule would protect
 # mask_docs = true               # see "Documentation next to secrets"
 # mask_failed = false            # see "Failed commands in Claude Code"
 # ignore_formats = ["twilio-key"]  # see "Text that only looks like a token"
+# mask_names = "output"          # see "Secrets known by their name"
 
 [codex]
 ask = "deny"                 # Codex hooks cannot ask: deny (default) or allow
@@ -282,6 +284,18 @@ In Claude Code a read-only file gets an `Edit` deny rule, which the sandbox also
 A document such as `secrets/README.md` is protected like any file in `secrets/`, so the agent cannot read it. Its text is mostly examples, though, so bulkhead does not look for values in it: an example token would get masked in every test that uses it. Documents are `*.md`, `*.markdown`, `*.rst` and `*.adoc`.
 
 If you keep real passwords in such notes, set `mask_docs = true` under `[secrets]`. Either config may turn it on, and the project's cannot turn yours off. A document that `protect` names by its exact path is always searched for values.
+
+### Secrets known by their name
+
+A password has no format of its own. In the output of commands and MCP tools bulkhead goes by what stands next to it: `DB_PASSWORD=...`, `"client_secret": "..."`, `--password ...`, the password in `postgres://app:...@db`, an `Authorization` header, a session cookie, every value of a Kubernetes Secret. Variables, placeholders, file paths and plain words such as `required` stay readable.
+
+`mask_names` under `[secrets]` says where this applies:
+
+- `"output"`, the default: commands and MCP tools, but not the agent's file tools. Code is full of such names, and the agent writes back what it reads;
+- `"all"`: in what the file tools show too;
+- `"off"`: nowhere.
+
+The project's config may only widen it. Known values and token formats are masked everywhere, whatever this setting says.
 
 ### Text that only looks like a token
 
@@ -327,6 +341,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 - **Writes are caught by the command, not by the file.** At the default level the hook knows the usual ways to write a file. A program that writes on its own, such as a script the agent saved first, `git clean`, `git checkout` or an unpacked archive (`tar`, `unzip`), gets past it. Such a script can also rewrite bulkhead's own config; only `--strict` holds against that. Removing a folder that has a protected file somewhere inside, such as `rm -rf apps/web` with its `.env`, passes too: only a folder a rule names, such as `secrets/`, is refused.
 - **Commands that go through many files are not refused.** `grep -r`, `find -exec cat {} +` or a copy of the whole project may read a protected file without naming it. Their output is masked like any other.
 - **Exported variables are not files.** An agent started from your shell inherits them. Masking hides the values of secret-looking names wherever they show up, `~/.zshenv` included, but a secret under another name without a well-known format, or a program that uses the variable on the agent's behalf, gets past it. See below.
+- **A secret without a format or a telling name is not masked** when bulkhead does not know its value: a random string alone in a line looks the same as a commit hash or a request id. Neither is a one-time code, or a password in a sentence.
 - **Values that look like ordinary words are not masked.** A value from a protected file is masked when it has two kinds of characters (letters and digits, say) or 16 characters at least, and only as a word of its own. So `password` or `development` in a `.env` does not garble every text that uses the word; reading the file stays denied. Such a value is a weak secret anyway.
 - **In a file of an unknown format masking guesses.** A password without digits, or shorter than 12 characters, is missed there unless it is the only word in the file or stands in a `KEY=value` line. An ordinary name with digits may get masked: if nothing in the file is secret, open it with `bulkhead unprotect <path>`.
 - **A very wide pattern outside the project is not masked.** Masking looks at 2000 files and folders at most for each `~/` or absolute pattern, since it runs on every call. What `~/**/*.vault` covers beyond that stays banned from reading, but its values are not looked for in output. Name the folder instead: `~/vault/**`.
