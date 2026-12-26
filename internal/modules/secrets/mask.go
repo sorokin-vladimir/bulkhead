@@ -115,15 +115,14 @@ func Secrets(set *rules.Set, docs bool, trace *core.Trace) ([]Secret, error) {
 			trace.Sources = append(trace.Sources, s)
 		}
 	}
-	files, unreadable, err := rules.Files(set.Root())
+	files, unreadable, err := set.Walk(set.Root())
 	if err != nil {
 		return nil, err
 	}
 	var out []Secret
-	for _, rel := range files {
-		abs := filepath.Join(set.Root(), rel)
-		if _, ok := set.Match(abs); ok {
-			found, source := fileSecrets(set, rel, abs, docs)
+	for _, f := range files {
+		if _, ok := set.MatchFile(f); ok {
+			found, source := fileSecrets(set, f.Rel, f.Abs, docs)
 			out = append(out, found...)
 			note(source)
 		}
@@ -131,11 +130,10 @@ func Secrets(set *rules.Set, docs bool, trace *core.Trace) ([]Secret, error) {
 	outside, unlisted := set.OutsideFiles()
 	for _, root := range set.Elsewhere() {
 		// It may be gone by now, unlike the project itself.
-		files, hidden, _ := rules.Files(root)
-		for _, rel := range files {
-			abs := filepath.Join(root, rel)
-			if _, ok := set.Match(abs); ok && !slices.Contains(outside, abs) {
-				outside = append(outside, abs)
+		files, hidden, _ := set.Walk(root)
+		for _, f := range files {
+			if _, ok := set.MatchFile(f); ok && !slices.Contains(outside, f.Abs) {
+				outside = append(outside, f.Abs)
 			}
 		}
 		for _, folder := range hidden {

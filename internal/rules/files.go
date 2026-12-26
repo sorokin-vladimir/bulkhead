@@ -70,6 +70,7 @@ func expand(pattern string) (files []string, ok bool) {
 		}
 		return []string{filepath.FromSlash(pattern)}, true
 	}
+	whole := newGlob(pattern)
 	deep := strings.Contains(glob, "**")
 	depth := strings.Count(glob, "/")
 	base = filepath.FromSlash(base)
@@ -100,7 +101,7 @@ func expand(pattern string) (files []string, ok bool) {
 			}
 			return nil
 		}
-		if named := filepath.Join(base, rel); match(pattern, Fold(filepath.ToSlash(named))) {
+		if named := filepath.Join(base, rel); whole.match(Fold(filepath.ToSlash(named))) {
 			files = append(files, named)
 		}
 		return nil
@@ -114,6 +115,18 @@ var errTooMany = errors.New("too many files")
 // .git and node_modules. A folder that cannot be read hides only itself: it
 // goes to unreadable, and one that vanished meanwhile is left out.
 func Files(root string) (out, unreadable []string, err error) {
+	unreadable, err = walk(root, func(rel string, _ fs.DirEntry) { out = append(out, filepath.ToSlash(rel)) })
+	return out, unreadable, err
+}
+
+// walk calls file for every file that Files lists, with its path from root.
+func walk(root string, file func(rel string, d fs.DirEntry)) (unreadable []string, err error) {
+	// WalkDir takes a folder that is a link for a file, and a project may be
+	// opened through one.
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, err
+	}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if p == root {
@@ -137,8 +150,8 @@ func Files(root string) (out, unreadable []string, err error) {
 		if err != nil {
 			return err
 		}
-		out = append(out, filepath.ToSlash(rel))
+		file(rel, d)
 		return nil
 	})
-	return out, unreadable, err
+	return unreadable, err
 }

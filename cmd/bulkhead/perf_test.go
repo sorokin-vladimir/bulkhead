@@ -108,6 +108,17 @@ func TestHookTime(t *testing.T) {
 	}
 	hook := []string{"hook", "--host", "claude"}
 
+	// A session start compares the host settings of a project that has them.
+	install := exec.Command(bin, "install", "--host", "claude")
+	install.Dir, install.Env = manyFiles, environ
+	if out, err := install.CombinedOutput(); err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	session, err := json.Marshal(map[string]any{"hook_event_name": "SessionStart", "session_id": "perf", "source": "startup", "cwd": manyFiles})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	cases := []struct {
 		name  string
 		args  []string
@@ -119,7 +130,8 @@ func TestHookTime(t *testing.T) {
 		{"pre: 30 nested shells", hook, event("PreToolUse", small, long, ""), 15 * time.Millisecond},
 		{"post: short output", hook, event("PostToolUse", small, "ls", line), 10 * time.Millisecond},
 		{"post: 1 MB output", hook, event("PostToolUse", small, "ls", big), 15 * time.Millisecond},
-		{"post: 20000 files", hook, event("PostToolUse", manyFiles, "ls", line), 650 * time.Millisecond},
+		{"post: 20000 files", hook, event("PostToolUse", manyFiles, "ls", line), 100 * time.Millisecond},
+		{"session start: 20000 files", hook, session, 100 * time.Millisecond},
 		{"post: 200 secrets files", hook, event("PostToolUse", manySecrets, "ls", line), 15 * time.Millisecond},
 		{"post: 200 secrets files, 1 MB output", hook, event("PostToolUse", manySecrets, "ls", big), 22 * time.Millisecond},
 		{"post: 200 secrets files, verbose journal", hook, event("PostToolUse", manySecrets, "ls", line), 20 * time.Millisecond},

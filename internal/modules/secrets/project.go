@@ -1,8 +1,6 @@
 package secrets
 
 import (
-	"path/filepath"
-
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
 	"github.com/sorokin-vladimir/bulkhead/internal/core"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
@@ -13,7 +11,7 @@ import (
 // out of a ban, so a glob that also covers an allowed file in the project is
 // replaced by the protected files that exist now.
 func (m *Module) Project() (core.Projection, error) {
-	files, _, err := rules.Files(m.set.Root())
+	files, _, err := m.set.Walk(m.set.Root())
 	if err != nil {
 		return core.Projection{}, err
 	}
@@ -47,19 +45,15 @@ func (m *Module) Project() (core.Projection, error) {
 
 // coverage lists the project files rule protects, and whether it also covers
 // an allowed file: then the glob cannot go to the host as it is.
-func coverage(set *rules.Set, rule rules.Rule, files []string) ([]string, bool) {
+func coverage(set *rules.Set, rule rules.Rule, files []rules.File) ([]string, bool) {
 	var covered []string
 	overlaps := false
-	for _, rel := range files {
-		abs := filepath.Join(set.Root(), rel)
-		if !set.MatchesRule(rule, abs) {
-			continue
-		}
-		if set.Allowed(abs) {
+	for _, f := range set.Covered(rule, files) {
+		if set.AllowedFile(f) {
 			overlaps = true
 			continue
 		}
-		covered = append(covered, rel)
+		covered = append(covered, f.Rel)
 	}
 	return covered, overlaps
 }

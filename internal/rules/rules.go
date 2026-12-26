@@ -19,8 +19,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-
-	"github.com/bmatcuk/doublestar/v4"
 )
 
 // Rule is one pattern and where it came from (default, user, project).
@@ -37,14 +35,36 @@ type Set struct {
 	// more are the roots added to the project's own.
 	more     []string
 	homes    []string
-	protect  []Rule
-	allow    []Rule
-	readonly []Rule
-	// foldedRoots and foldedHomes are roots and homes after Fold: they are
-	// compared with every file of the project.
+	protect  []ready
+	allow    []ready
+	readonly []ready
+	// foldedRoots are the roots after Fold: they are compared with every file
+	// of the project.
 	foldedRoots []string
-	foldedHomes []string
 	programs    []program
+}
+
+// ready is a rule with its pattern taken apart.
+type ready struct {
+	Rule
+	*pattern
+}
+
+// ready appends rules to list. It copies, as sets share their lists.
+func (s *Set) ready(list []ready, rules []Rule) []ready {
+	out := append([]ready(nil), list...)
+	for _, r := range rules {
+		out = append(out, ready{r, newPattern(r.Pattern, s.homes)})
+	}
+	return out
+}
+
+func plain(list []ready) []Rule {
+	out := make([]Rule, len(list))
+	for i, r := range list {
+		out[i] = r.Rule
+	}
+	return out
 }
 
 func foldAll(paths []string) []string {
@@ -58,22 +78,19 @@ func foldAll(paths []string) []string {
 // New builds a set for the project at root, with home as the home directory.
 // The set always carries the self-protection read-only rules.
 func New(root, home string, protect, allow []Rule) *Set {
-	s := &Set{
-		roots:    variants(root),
-		homes:    variants(home),
-		protect:  append([]Rule(nil), protect...),
-		allow:    append([]Rule(nil), allow...),
-		readonly: toRules(guardReadonly, GuardSource),
-	}
-	s.foldedRoots, s.foldedHomes = foldAll(s.roots), foldAll(s.homes)
+	s := &Set{roots: variants(root), homes: variants(home)}
+	s.foldedRoots = foldAll(s.roots)
+	s.protect = s.ready(nil, protect)
+	s.allow = s.ready(nil, allow)
+	s.readonly = s.ready(nil, toRules(guardReadonly, GuardSource))
 	return s
 }
 
 // With returns the set extended by protect and allow patterns from one source.
 func (s *Set) With(protect, allow []string, source string) *Set {
 	out := *s
-	out.protect = append(append([]Rule(nil), s.protect...), toRules(protect, source)...)
-	out.allow = append(append([]Rule(nil), s.allow...), toRules(allow, source)...)
+	out.protect = s.ready(s.protect, toRules(protect, source))
+	out.allow = s.ready(s.allow, toRules(allow, source))
 	return &out
 }
 
@@ -81,12 +98,12 @@ func (s *Set) With(protect, allow []string, source string) *Set {
 // after the ones it has. Self-protection always stays.
 func (s *Set) WithReadonly(patterns []string, source string) *Set {
 	out := *s
-	out.readonly = append(append([]Rule(nil), s.readonly...), toRules(patterns, source)...)
+	out.readonly = s.ready(s.readonly, toRules(patterns, source))
 	return &out
 }
 
 // Readonly lists the read-only rules: self-protection first, then the config's.
-func (s *Set) Readonly() []Rule { return append([]Rule(nil), s.readonly...) }
+func (s *Set) Readonly() []Rule { return plain(s.readonly) }
 
 // Root is the project root the set was built for.
 func (s *Set) Root() string { return s.roots[0] }
@@ -139,12 +156,23 @@ func (s *Set) MatchFrom(base, p string) (Rule, bool) {
 }
 
 // Match reports the rule that protects the absolute path p, if any.
-func (s *Set) Match(p string) (Rule, bool) {
-	for _, candidate := range variants(p) {
-		if s.allowed(candidate) {
+func (s *Set) Match(p string) (Rule, bool) { return s.matchNames(s.names(variants(p))) }
+
+func (s *Set) names(paths []string) []name {
+	out := make([]name, len(paths))
+	for i, p := range paths {
+		out[i] = s.name(p)
+	}
+	return out
+}
+
+// matchNames is Match for a file with all the names it goes by.
+func (s *Set) matchNames(names []name) (Rule, bool) {
+	for _, candidate := range names {
+		if _, ok := s.allowRule(candidate); ok {
 			continue
 		}
-		if rule, ok := s.find(s.protect, candidate); ok {
+		if rule, ok := find(s.protect, candidate); ok {
 			return rule, true
 		}
 	}
@@ -157,7 +185,7 @@ func (s *Set) Match(p string) (Rule, bool) {
 // do not apply: they are exceptions to protect only.
 func (s *Set) MatchReadonly(p string, tree bool) (Rule, bool) {
 	for _, candidate := range variants(p) {
-		if rule, ok := s.find(s.readonly, candidate); ok {
+		if rule, ok := find(s.readonly, s.name(candidate)); ok {
 			return rule, true
 		}
 		if rule, ok := s.matchProgram(candidate, tree); ok {
@@ -166,7 +194,7 @@ func (s *Set) MatchReadonly(p string, tree bool) (Rule, bool) {
 		if !tree {
 			continue
 		}
-		for _, rule := range s.readonly {
+		for _, rule := range plain(s.readonly) {
 			for _, base := range s.bases(rule) {
 				if within(base, candidate) {
 					return rule, true
@@ -208,30 +236,24 @@ func within(p, dir string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-func (s *Set) allowed(p string) bool {
-	_, ok := s.allowRule(p)
-	return ok
-}
-
 // allowRule is the allow rule that opens p. A built-in one gives way to a
 // protect rule of a config without a glob.
-func (s *Set) allowRule(p string) (Rule, bool) {
-	p = Fold(p)
+func (s *Set) allowRule(p name) (Rule, bool) {
 	var builtIn Rule
 	for _, rule := range s.allow {
-		if !s.matches(rule.Pattern, p) {
+		if !rule.matches(p) {
 			continue
 		}
 		if rule.Source != DefaultSource {
-			return rule, true
+			return rule.Rule, true
 		}
-		builtIn = rule
+		builtIn = rule.Rule
 	}
 	if builtIn.Pattern == "" {
 		return Rule{}, false
 	}
 	for _, rule := range s.protect {
-		if rule.Source != DefaultSource && !hasGlob(rule.Pattern) && s.matches(rule.Pattern, p) {
+		if rule.Source != DefaultSource && !hasGlob(rule.Pattern) && rule.matches(p) {
 			return Rule{}, false
 		}
 	}
@@ -272,7 +294,7 @@ func hasDrive(p string) bool {
 }
 
 // Protected lists the protect rules in order.
-func (s *Set) Protected() []Rule { return append([]Rule(nil), s.protect...) }
+func (s *Set) Protected() []Rule { return plain(s.protect) }
 
 // Allowed reports whether an allow rule covers p or the file p links to.
 func (s *Set) Allowed(p string) bool {
@@ -281,8 +303,10 @@ func (s *Set) Allowed(p string) bool {
 }
 
 // AllowedBy is the allow rule Allowed goes by.
-func (s *Set) AllowedBy(p string) (Rule, bool) {
-	for _, candidate := range variants(p) {
+func (s *Set) AllowedBy(p string) (Rule, bool) { return s.allowedNames(s.names(variants(p))) }
+
+func (s *Set) allowedNames(names []name) (Rule, bool) {
+	for _, candidate := range names {
 		if rule, ok := s.allowRule(candidate); ok {
 			return rule, true
 		}
@@ -292,13 +316,10 @@ func (s *Set) AllowedBy(p string) (Rule, bool) {
 
 // MatchesRule reports whether rule alone covers the absolute path p.
 func (s *Set) MatchesRule(rule Rule, p string) bool {
-	for _, candidate := range variants(p) {
-		if s.matches(rule.Pattern, Fold(candidate)) {
-			return true
-		}
-	}
-	return false
+	return newPattern(rule.Pattern, s.homes).covers(s.names(variants(p)))
 }
+
+func (p *pattern) covers(names []name) bool { return slices.ContainsFunc(names, p.matches) }
 
 // Short is the absolute path p with ~/ for the home folder.
 func (s *Set) Short(p string) string {
@@ -311,56 +332,22 @@ func (s *Set) Short(p string) string {
 // Named reports whether a protect rule without a glob covers the absolute
 // path p: the person meant this file, not a folder or a kind of files.
 func (s *Set) Named(p string) bool {
+	names := s.names(variants(p))
 	for _, rule := range s.protect {
-		if !hasGlob(rule.Pattern) && s.MatchesRule(rule, p) {
+		if !hasGlob(rule.Pattern) && rule.covers(names) {
 			return true
 		}
 	}
 	return false
 }
 
-func (s *Set) find(rules []Rule, p string) (Rule, bool) {
-	p = Fold(p)
+func find(rules []ready, p name) (Rule, bool) {
 	for _, rule := range rules {
-		if s.matches(rule.Pattern, p) {
-			return rule, true
+		if rule.matches(p) {
+			return rule.Rule, true
 		}
 	}
 	return Rule{}, false
-}
-
-// matches compares p, which went through Fold, with a pattern.
-func (s *Set) matches(pattern, p string) bool {
-	slashed := filepath.ToSlash(p)
-	switch KindOf(pattern) {
-	case Home:
-		for _, home := range s.foldedHomes {
-			if match(path.Join(filepath.ToSlash(home), pattern[2:]), slashed) {
-				return true
-			}
-		}
-		return false
-	case Absolute:
-		pat := strings.ReplaceAll(pattern, `\`, "/")
-		if match(pat, slashed) {
-			return true
-		}
-		real := resolvedPattern(pat)
-		return real != pat && match(real, slashed)
-	case Basename:
-		return match(pattern, path.Base(slashed))
-	default:
-		for _, root := range s.foldedRoots {
-			rel, err := filepath.Rel(root, p)
-			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-				continue
-			}
-			if match(pattern, filepath.ToSlash(rel)) {
-				return true
-			}
-		}
-		return false
-	}
 }
 
 // resolvedPattern is an absolute pattern with links in its literal part
@@ -380,12 +367,6 @@ func resolvedPattern(pat string) string {
 		return pat
 	}
 	return filepath.ToSlash(real) + pat[len(dir):]
-}
-
-// match compares a name, which went through Fold, with a whole pattern.
-func match(pattern, name string) bool {
-	ok, err := doublestar.Match(Fold(pattern), name)
-	return err == nil && ok
 }
 
 // variants is the cleaned path plus its symlink-resolved form when that differs.

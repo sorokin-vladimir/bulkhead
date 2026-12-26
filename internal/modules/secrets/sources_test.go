@@ -37,6 +37,20 @@ func filter(t *testing.T, m *Module, text string, env ...string) string {
 	return out.(string)
 }
 
+// A project opened through a link to its folder is the same project.
+func TestValuesOfAProjectBehindALink(t *testing.T) {
+	set := project(t, map[string]string{".env": "API_TOKEN=tok-7f3a9c11\n"})
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(set.Root(), link); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	home := t.TempDir()
+	m := New(rules.New(link, home, rules.DefaultProtect(), rules.DefaultAllow()), home)
+	if got := filter(t, m, "the value tok-7f3a9c11"); got != "the value [REDACTED:KEY:API_TOKEN]" {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestStubNamesTheKindAndTheSource(t *testing.T) {
 	set := project(t, map[string]string{
 		"secrets/db.yml":   "db:\n  password: yaml-Pass1\n",
