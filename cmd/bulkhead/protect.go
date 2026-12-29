@@ -162,14 +162,18 @@ func handOver(e env, set *rules.Set, cfg config.Config, change config.Change, wh
 	if err != nil {
 		return "", err
 	}
-	var after []string
+	var after, inProject []string
 	for _, a := range adapters(e, cfg, false) {
-		if a.Hooks(p) != host.HooksAbsent {
-			after = append(after, "bulkhead install --host "+a.Name())
+		// The project config has no part in the person's own host settings.
+		if !commit && a.SetUpForUser(e.home) {
+			after = append(after, "bulkhead install --user --host "+a.Name())
+		}
+		if a.Hooks(p) != host.HooksAbsent && !atHome(e, p.Root) {
+			inProject = append(inProject, "bulkhead install --host "+a.Name())
 		}
 	}
-	if len(after) > 0 {
-		after = append([]string{"cd " + shellQuoted(set.Root())}, after...)
+	if len(inProject) > 0 {
+		after = append(append(after, "cd "+shellQuoted(set.Root())), inProject...)
 	}
 	out := "nothing has changed yet. This " + what + "; run it in your own terminal:\n\n" + patchCommand(change, after)
 	if commit {
@@ -195,11 +199,23 @@ func afterEdit(e env, path string, user bool, b *strings.Builder) error {
 	if err != nil {
 		return err
 	}
+	u, _, err := userLevel(e)
+	if err != nil {
+		return err
+	}
 	var names []string
 	setUp := 0
 	for _, a := range adapters(e, cfg, false) {
 		names = append(names, a.Name())
-		if a.Hooks(p) == host.HooksAbsent {
+		if a.SetUpForUser(e.home) {
+			setUp++
+			if user {
+				if msg := a.SyncUser(u, true); msg != "" {
+					b.WriteString(msg + "\n")
+				}
+			}
+		}
+		if a.Hooks(p) == host.HooksAbsent || atHome(e, p.Root) {
 			continue
 		}
 		setUp++

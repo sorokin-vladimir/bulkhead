@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -42,6 +43,14 @@ func (o *Object) Set(key string, val any) {
 	}
 	o.entries = append(o.entries, entry{key, val})
 }
+
+// Delete removes key and its value.
+func (o *Object) Delete(key string) {
+	o.entries = slices.DeleteFunc(o.entries, func(e entry) bool { return e.key == key })
+}
+
+// Empty reports whether o has no keys.
+func (o *Object) Empty() bool { return len(o.entries) == 0 }
 
 // Child returns the object under key, replacing a missing or non-object value.
 func (o *Object) Child(key string) *Object {

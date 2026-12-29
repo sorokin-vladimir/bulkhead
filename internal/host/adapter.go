@@ -52,6 +52,45 @@ type Adapter interface {
 	// Committed lists the host files, relative to the root, that the team
 	// should commit.
 	Committed() []string
+
+	// SetUpForUser tells whether install --user set the host up for the
+	// person with this home directory.
+	SetUpForUser(home string) bool
+	// InstallUser writes hooks, and the rules that hold in every folder, into
+	// the person's own host settings and reports what it did.
+	InstallUser(u User, dryRun bool) (string, error)
+	// SyncUser is Sync for the person's own host settings.
+	SyncUser(u User, write bool) string
+	// CheckUser is Check for the person's own host settings.
+	CheckUser(u User) []Finding
+	// SetUp tells whether install left anything in the project. Unlike Hooks
+	// it does not count host files that have nothing of bulkhead's.
+	SetUp(p Project) bool
+
+	// Remove lists the edits that take bulkhead out of the project at root,
+	// and RemoveUser those for the person's own host settings. Neither makes
+	// them.
+	Remove(root string) ([]Edit, error)
+	RemoveUser(home string) ([]Edit, error)
+}
+
+// Edit is a change of one host file that nobody has made yet.
+type Edit struct {
+	Path string
+	// Before and After are the texts of the file. One with nothing left in it
+	// goes.
+	Before, After string
+	// Own says that the file is bulkhead's alone, so it goes whatever it holds.
+	Own bool
+}
+
+// User is what an adapter reads about the person's own host settings, which
+// hold in all of their projects.
+type User struct {
+	Home string
+	// Projection holds only rules that mean the same in every folder.
+	Projection core.Projection
+	Environ    []string
 }
 
 // Project is what an adapter reads about one project.
@@ -215,20 +254,31 @@ func WriteFile(root, rel string, data []byte) error {
 }
 
 // Apply writes one host file for install, or shows it on a dry run, and
-// reports the outcome in report.
-func Apply(root, rel string, out []byte, changed, dryRun bool, report *strings.Builder) error {
+// reports the outcome in report, where the file is called shown.
+func Apply(root, rel, shown string, out []byte, changed, dryRun bool, report *strings.Builder) error {
 	switch {
 	case !changed:
-		fmt.Fprintf(report, "%s is up to date\n", rel)
+		fmt.Fprintf(report, "%s is up to date\n", shown)
 	case dryRun:
-		fmt.Fprintf(report, "would write %s:\n\n%s\n", rel, out)
+		fmt.Fprintf(report, "would write %s:\n\n%s\n", shown, out)
 	default:
 		if err := WriteFile(root, rel, out); err != nil {
 			return err
 		}
-		fmt.Fprintf(report, "wrote %s\n", rel)
+		fmt.Fprintf(report, "wrote %s\n", shown)
 	}
 	return nil
+}
+
+// SameFolder tells whether two paths lead to one folder, through links or in
+// another letter case.
+func SameFolder(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	x, errX := os.Stat(a)
+	y, errY := os.Stat(b)
+	return errX == nil && errY == nil && os.SameFile(x, y)
 }
 
 // RootVariants is root and, when it differs, the path it resolves to.

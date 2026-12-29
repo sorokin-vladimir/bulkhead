@@ -204,6 +204,9 @@ func checkConflicts(rest string) error {
 	return nil
 }
 
+// HasBlock reports a block of bulkhead in a Codex config.
+func HasBlock(config []byte) bool { return strings.Contains(string(config), blockBegin) }
+
 // Sandboxed reports whether a Codex user config leaves the sandbox on, which
 // is the Codex default. A read ban in a permission profile needs it.
 func Sandboxed(userConfig []byte) bool {

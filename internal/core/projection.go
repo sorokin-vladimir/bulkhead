@@ -40,11 +40,34 @@ type Expansion struct {
 type Projection struct {
 	Paths    []PathRule
 	Expanded []Expansion
+	// HookOnly are the patterns left out for the person to know: no host can
+	// hold them here.
+	HookOnly []string
 }
 
 // Projector is a module with rules a host can enforce natively.
 type Projector interface {
 	Project() (Projection, error)
+}
+
+// UserProjector is a module with rules that mean the same in every folder, so
+// a host can enforce them from the person's own settings.
+type UserProjector interface {
+	ProjectUser() Projection
+}
+
+// ProjectUser collects what every module asks the hosts to enforce in all of
+// the person's projects, in module order.
+func (e Engine) ProjectUser() Projection {
+	var out Projection
+	for _, m := range e.Modules {
+		if p, ok := m.(UserProjector); ok {
+			got := p.ProjectUser()
+			out.Paths = append(out.Paths, got.Paths...)
+			out.HookOnly = append(out.HookOnly, got.HookOnly...)
+		}
+	}
+	return out
 }
 
 // Project collects the projections of every module that has one, in module

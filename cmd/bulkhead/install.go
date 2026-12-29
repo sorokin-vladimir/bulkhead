@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
+	"github.com/sorokin-vladimir/bulkhead/internal/core"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
 	"github.com/sorokin-vladimir/bulkhead/internal/install"
 )
@@ -29,6 +30,7 @@ func installCmd(args []string, e env) (string, int, error) {
 	strict := fs.Bool("strict", false, "also turn the sandbox on, which changes how the agent works")
 	dryRun := fs.Bool("dry-run", false, "show what would be written, write nothing")
 	rulesUpdate := fs.String("rules-update", "", "install or report: what a session start does when rules are missing")
+	user := fs.Bool("user", false, "write to your own host settings, for every project")
 	if err := fs.Parse(args); err != nil {
 		return "", 0, err
 	}
@@ -38,9 +40,19 @@ func installCmd(args []string, e env) (string, int, error) {
 	if *rulesUpdate != "" && *rulesUpdate != config.RulesInstall && *rulesUpdate != config.RulesReport {
 		return "", 0, fmt.Errorf("--rules-update is %q, want %s or %s", *rulesUpdate, config.RulesInstall, config.RulesReport)
 	}
+	if *user {
+		return installUser(e, name, *rulesUpdate, *strict, *dryRun)
+	}
+	root := projectRoot(e.cwd)
+	if atHome(e, root) {
+		return "", 0, errors.New("this is your home directory, where the host files are your own settings and not a project's: run bulkhead install --user")
+	}
 	o := host.Options{Level: install.Default, DryRun: *dryRun}
 	if *strict {
 		o.Level = install.Strict
+	}
+	pick := func(cfg config.Config) (hosts, skipped []host.Adapter, err error) {
+		return hostsFor(e, cfg, name, func(a host.Adapter) bool { return a.Hooks(host.Project{Root: root}) >= host.HooksOutdated })
 	}
 
 	// Settings move only once, so a call that cannot end well must not start.
@@ -48,30 +60,24 @@ func installCmd(args []string, e env) (string, int, error) {
 	if err != nil {
 		return "", 0, err
 	}
-	if _, _, err := hostsFor(e, cfg, name); err != nil {
+	if _, _, err := pick(cfg); err != nil {
 		return "", 0, err
 	}
 
 	var report strings.Builder
 	if !*dryRun {
-		for _, migrate := range []func() ([]string, error){
+		if err := migrated(&report,
 			func() ([]string, error) { return config.MigrateUser(e.home) },
-			func() ([]string, error) { return config.MigrateProject(e.home, projectRoot(e.cwd)) },
-		} {
-			lines, err := migrate()
-			if err != nil {
-				return "", 0, err
-			}
-			for _, l := range lines {
-				report.WriteString(l + "\n")
-			}
+			func() ([]string, error) { return config.MigrateProject(e.home, root) },
+		); err != nil {
+			return "", 0, err
 		}
 	}
 	set, cfg, err := load(e)
 	if err != nil {
 		return "", 0, err
 	}
-	hosts, skipped, err := hostsFor(e, cfg, name)
+	hosts, skipped, err := pick(cfg)
 	if err != nil {
 		return "", 0, err
 	}
@@ -87,9 +93,33 @@ func installCmd(args []string, e env) (string, int, error) {
 			return "", 0, err
 		}
 	}
+	code := installAll(hosts, skipped, "bulkhead install", *dryRun, &report,
+		func(a host.Adapter) (string, error) { return a.Install(p, o) }, p.Projection.Expanded)
+	return report.String(), code, nil
+}
+
+// migrated runs the moves of secret-guard's settings and reports what moved.
+func migrated(report *strings.Builder, moves ...func() ([]string, error)) error {
+	for _, move := range moves {
+		lines, err := move()
+		if err != nil {
+			return err
+		}
+		for _, l := range lines {
+			report.WriteString(l + "\n")
+		}
+	}
+	return nil
+}
+
+// installAll sets up every host with one, and reports what went in, what was
+// skipped and what failed. It returns the exit code: 2 when a host failed.
+// command is the install command without a host.
+func installAll(hosts, skipped []host.Adapter, command string, dryRun bool, report *strings.Builder,
+	one func(host.Adapter) (string, error), expanded []core.Expansion) int {
 	var done, failed []string
 	for _, a := range hosts {
-		out, err := a.Install(p, o)
+		out, err := one(a)
 		if err != nil {
 			failed = append(failed, fmt.Sprintf("not installed for %s: %v\n", a.Title(), err))
 			continue
@@ -97,25 +127,25 @@ func installCmd(args []string, e env) (string, int, error) {
 		report.WriteString(out)
 		done = append(done, a.Title())
 	}
-	for _, x := range p.Projection.Expanded {
-		fmt.Fprintf(&report, "%q covers an allowed file, so it went in as the files it protects now (%s); run install again when such files are added\n",
+	for _, x := range expanded {
+		fmt.Fprintf(report, "%q covers an allowed file, so it went in as the files it protects now (%s); run install again when such files are added\n",
 			x.Pattern, strings.Join(x.Files, ", "))
 	}
 	verb := "installed"
-	if *dryRun {
+	if dryRun {
 		verb = "would install"
 	}
 	if len(done) > 0 {
-		fmt.Fprintf(&report, "%s for %s\n", verb, strings.Join(done, " and "))
+		fmt.Fprintf(report, "%s for %s\n", verb, strings.Join(done, " and "))
 	}
 	for _, a := range skipped {
-		fmt.Fprintf(&report, "skipped %s: not found on this computer; to set it up anyway: bulkhead install --host %s\n", a.Title(), a.Name())
+		fmt.Fprintf(report, "skipped %s: not found on this computer; to set it up anyway: %s --host %s\n", a.Title(), command, a.Name())
 	}
 	report.WriteString(strings.Join(failed, ""))
 	if len(failed) > 0 {
-		return report.String(), 2, nil
+		return 2
 	}
-	return report.String(), 0, nil
+	return 0
 }
 
 // noArguments refuses words a command would drop without telling.
@@ -127,9 +157,9 @@ func noArguments(command string, args []string) error {
 }
 
 // hostsFor is which hosts install sets up: the named one, or without a name
-// those the person uses and those the project already has hooks for. The
-// others are skipped, as their files would get committed for nothing.
-func hostsFor(e env, cfg config.Config, name string) (hosts, skipped []host.Adapter, err error) {
+// those the person uses and those setUp says are set up already. The others
+// are skipped, as their files would be there for nothing.
+func hostsFor(e env, cfg config.Config, name string, setUp func(host.Adapter) bool) (hosts, skipped []host.Adapter, err error) {
 	if name != "" {
 		a, err := adapterNamed(e, cfg, name)
 		if err != nil {
@@ -137,9 +167,8 @@ func hostsFor(e env, cfg config.Config, name string) (hosts, skipped []host.Adap
 		}
 		return []host.Adapter{a}, nil, nil
 	}
-	p := host.Project{Root: projectRoot(e.cwd)}
 	for _, a := range adapters(e, cfg, false) {
-		if a.InUse(e.home) || a.Hooks(p) >= host.HooksOutdated {
+		if a.InUse(e.home) || setUp(a) {
 			hosts = append(hosts, a)
 		} else {
 			skipped = append(skipped, a)
@@ -153,7 +182,7 @@ func hostsFor(e env, cfg config.Config, name string) (hosts, skipped []host.Adap
 }
 
 const rulesUpdateQuestion = `When a bulkhead upgrade or a config change adds rules, should
-bulkhead write them into the project settings at session start?
+bulkhead write them into the host settings at session start?
   [Y] yes, write them and tell me (install)
   [n] no, only tell me what to run (report)
 > `

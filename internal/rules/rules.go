@@ -296,6 +296,9 @@ func hasDrive(p string) bool {
 // Protected lists the protect rules in order.
 func (s *Set) Protected() []Rule { return plain(s.protect) }
 
+// Exceptions lists the allow rules in order.
+func (s *Set) Exceptions() []Rule { return plain(s.allow) }
+
 // Allowed reports whether an allow rule covers p or the file p links to.
 func (s *Set) Allowed(p string) bool {
 	_, ok := s.AllowedBy(p)

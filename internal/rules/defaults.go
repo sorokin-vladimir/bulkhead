@@ -69,6 +69,7 @@ var guardReadonly = []string{
 	".claude/bulkhead.json",
 	".claude/bulkhead.local.json",
 	"~/.claude/settings.json",
+	"~/.claude/bulkhead.json",
 	".codex/**",
 	"~/.codex/config.toml",
 	"~/.codex/hooks.json",

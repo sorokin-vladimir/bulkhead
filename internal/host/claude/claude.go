@@ -57,6 +57,8 @@ func variable(environ []string, name string) string {
 
 // file is one settings file with its ledger.
 type file struct {
+	// under stands before rel in messages.
+	under          string
 	rel, ledgerRel string
 	// merge adds the plan's entries and hooks to the settings.
 	merge func(data []byte) ([]byte, bool, error)
@@ -68,10 +70,10 @@ type file struct {
 // files are the two settings files; settings is the committed one as it was
 // before install changes it.
 func files(plan native.Plan, level install.Level, settings []byte) (shared, local file) {
-	shared = file{SettingsRel, LedgerRel,
+	shared = file{"", SettingsRel, LedgerRel,
 		func(d []byte) ([]byte, bool, error) { return install.Claude(d, plan, level) }, plan.Claude,
 		install.Adopt}
-	local = file{LocalRel, LocalLedgerRel,
+	local = file{"", LocalRel, LocalLedgerRel,
 		func(d []byte) ([]byte, bool, error) { return install.ClaudeLocal(d, plan, level) }, plan.Local,
 		func(d []byte, want install.Owned) install.Owned { return install.AdoptLocal(d, settings, want) }}
 	return shared, local
@@ -101,22 +103,22 @@ func reconcile(root string, f file, level install.Level) (result, error) {
 	want := install.Want(f.want, level)
 	owned, ok, err := install.ReadLedger(ledgerData)
 	if err != nil {
-		return result{}, fmt.Errorf("%s: %w", f.ledgerRel, err)
+		return result{}, fmt.Errorf("%s: %w", f.under+f.ledgerRel, err)
 	}
 	if !ok {
 		owned = f.adopt(data, want)
 	}
 	pruned, removed, err := install.Prune(data, owned, want, level)
 	if err != nil {
-		return result{}, fmt.Errorf("%s: %w", f.rel, err)
+		return result{}, fmt.Errorf("%s: %w", f.under+f.rel, err)
 	}
 	out, _, err := f.merge(pruned)
 	if err != nil {
-		return result{}, fmt.Errorf("%s: %w", f.rel, err)
+		return result{}, fmt.Errorf("%s: %w", f.under+f.rel, err)
 	}
 	next, err := install.Record(pruned, out, owned, want, level)
 	if err != nil {
-		return result{}, fmt.Errorf("%s: %w", f.rel, err)
+		return result{}, fmt.Errorf("%s: %w", f.under+f.rel, err)
 	}
 	r := result{data: data, out: out, ledgerData: ledgerData, removed: removed}
 	if !next.Empty() || len(ledgerData) > 0 {
@@ -167,23 +169,35 @@ func (a Adapter) Install(p host.Project, o host.Options) (string, error) {
 		}
 	}
 	for _, f := range todo {
-		r, err := reconcile(p.Root, f, o.Level)
-		if err != nil {
+		if err := apply(p.Root, f, o.Level, o.DryRun, &report); err != nil {
 			return "", err
-		}
-		if err := host.Apply(p.Root, f.rel, r.out, r.changed(), o.DryRun, &report); err != nil {
-			return "", err
-		}
-		if r.removed > 0 {
-			fmt.Fprintf(&report, "removed %s from %s: the config no longer yields them\n", host.Count(r.removed, "old rule"), f.rel)
-		}
-		if r.ledgerChanged() && !o.DryRun {
-			if err := host.WriteFile(p.Root, f.ledgerRel, r.ledgerOut); err != nil {
-				return "", err
-			}
 		}
 	}
 	return report.String(), nil
+}
+
+// apply brings one settings file and its ledger up to date for install.
+func apply(root string, f file, level install.Level, dryRun bool, report *strings.Builder) error {
+	r, err := reconcile(root, f, level)
+	if err != nil {
+		return err
+	}
+	if err := host.Apply(root, f.rel, f.under+f.rel, r.out, r.changed(), dryRun, report); err != nil {
+		return err
+	}
+	if r.removed > 0 {
+		fmt.Fprintf(report, "removed %s from %s: the config no longer yields them\n", host.Count(r.removed, "old rule"), f.under+f.rel)
+	}
+	if r.ledgerChanged() && !dryRun {
+		return host.WriteFile(root, f.ledgerRel, r.ledgerOut)
+	}
+	return nil
+}
+
+// SetUp implements host.Adapter.
+func (Adapter) SetUp(p host.Project) bool {
+	data, err := host.ReadFile(p.Root, SettingsRel)
+	return err == nil && install.AnyHooks(data) || host.Exists(p.Root, LedgerRel) || host.Exists(p.Root, LocalLedgerRel)
 }
 
 // Hooks implements host.Adapter.

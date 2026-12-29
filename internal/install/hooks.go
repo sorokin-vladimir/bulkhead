@@ -2,6 +2,7 @@ package install
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/ojson"
@@ -18,9 +19,16 @@ const claudePreMatcher = "Bash|PowerShell|Read|Grep|Glob|Edit|MultiEdit|Write|No
 // exits 127, which a host treats as a hook error and lets the call through:
 // Codex always, and Claude Code builds without onFailure, such as the one a
 // VS Code extension bundles. The wrapper answers exit 2, a refusal, instead.
+// The text is the same in a project and in the person's own settings: Claude
+// Code runs a hook of both once only while the commands are equal.
 func hookCommand(host string) string {
-	return `sh -c 'command -v bulkhead >/dev/null 2>&1 || { echo "bulkhead is not installed: https://github.com/sorokin-vladimir/bulkhead" >&2; exit 2; }; exec bulkhead hook --host ` + host + `'`
+	file := hookFiles[host]
+	return `sh -c 'command -v bulkhead >/dev/null 2>&1 || { echo "bulkhead is not on PATH, so this call is refused. To install it: https://github.com/sorokin-vladimir/bulkhead. To do without it, the person takes its hooks out of ` +
+		file + ` or ~/` + file + `" >&2; exit 2; }; exec bulkhead hook --host ` + host + `'`
 }
+
+// hookFiles are the files with the hooks, in a project and in the home folder.
+var hookFiles = map[string]string{"claude": ".claude/settings.json", "codex": ".codex/hooks.json"}
 
 var (
 	claudeCommand = hookCommand("claude")
@@ -101,6 +109,13 @@ func setGroup(hooks *ojson.Object, event, matcher, command string, failClosed bo
 		out = append(out, group)
 	}
 	hooks.Set(event, out)
+}
+
+// AnyHooks reports a hook of bulkhead in a settings or hooks file, whether the
+// others are there or not.
+func AnyHooks(data []byte) bool {
+	return slices.ContainsFunc([]string{"PreToolUse", "PostToolUse", "SessionStart"},
+		func(event string) bool { return hasOurGroup(data, event) })
 }
 
 // HasHooks reports whether a settings or hooks file carries bulkhead's

@@ -26,7 +26,7 @@ const (
 var commands = []command{
 	{
 		name: "install", group: groupProject,
-		synopsis: "install [--host claude|codex] [--strict] [--dry-run] [--rules-update install|report]",
+		synopsis: "install [--user] [--host claude|codex] [--strict] [--dry-run] [--rules-update install|report]",
 		summary:  "write the hosts' own rules and hooks into this project",
 		details: `Writes the hosts' own rules and bulkhead's hooks into the project:
 .claude/settings.json (and .claude/settings.local.json for rules from your
@@ -39,8 +39,13 @@ Without --host it sets up every host you use, which it knows by ~/.claude and
 ~/.codex (or $CODEX_HOME), and every host the project already has hooks for.
 When one of them fails, the others are set up anyway and the exit code is 2.
 
+With --user it writes into your own host settings instead, which hold in every
+project: hooks and the rules that mean the same everywhere for Claude Code,
+hooks only for Codex.
+
+  --user          set up all your projects at once; not with --strict
   --host          set up this host only, found on this computer or not
-  --strict        also turn the host's sandbox on; changes how the agent works
+  --strict       also turn the host's sandbox on; changes how the agent works
   --dry-run       show what would be written, write nothing
   --rules-update  install: a session start writes missing rules and removes
                   old ones; report: it only says what to run. Asked once on a
@@ -48,7 +53,27 @@ When one of them fails, the others are set up anyway and the exit code is 2.
 
 Examples:
   bulkhead install
+  bulkhead install --user
   bulkhead install --host codex --strict`,
+	},
+	{
+		name: "uninstall", group: groupProject,
+		synopsis: "uninstall [--user] [--host claude|codex]",
+		summary:  "print the command that takes bulkhead out",
+		details: `Changes nothing itself. It prints a command that shows and makes the change,
+for you to run in your own terminal: it takes the hooks and the rules install
+added out of this project's host files. Your own entries, your config and the
+journal stay.
+
+The agent may run uninstall and pass the command on to you. The hook does not
+let it run the command.
+
+  --user  take it out of your own host settings, where install --user put it
+  --host  this host only
+
+Examples:
+  bulkhead uninstall
+  bulkhead uninstall --user --host codex`,
 	},
 	{
 		name: "protect", group: groupFiles,

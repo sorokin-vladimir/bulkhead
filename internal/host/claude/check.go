@@ -34,9 +34,9 @@ func broken(format string, args ...any) host.Finding {
 	return host.Finding{Status: host.Fail, Summary: fmt.Sprintf(format, args...)}
 }
 
-// wrong is a set of rules another install puts right.
-func wrong(rules []string, format string, args ...any) host.Finding {
-	return host.Finding{Status: host.Fail, Summary: fmt.Sprintf(format, args...), Items: rules, Run: fix}
+// wrong is a set of rules another install, run, puts right.
+func wrong(run string, rules []string, format string, args ...any) host.Finding {
+	return host.Finding{Status: host.Fail, Summary: fmt.Sprintf(format, args...), Items: rules, Run: run}
 }
 
 func check(p host.Project, hooked bool) host.Finding {
@@ -53,15 +53,16 @@ func check(p host.Project, hooked bool) host.Finding {
 		return broken("%s is not valid JSON", SettingsRel)
 	}
 	if len(missing) > 0 {
-		return wrong(missing, "%s missing in %s", host.Count(len(missing), "rule"), SettingsRel)
+		return wrong(fix, missing, "%s missing in %s", host.Count(len(missing), "rule"), SettingsRel)
 	}
 	if moved := install.Misplaced(data, plan); len(moved) > 0 {
-		f := wrong(moved, "in %s, which is committed: %s from your user config", SettingsRel, host.Count(len(moved), "rule"))
+		f := wrong(fix, moved, "in %s, which is committed: %s from your user config", SettingsRel, host.Count(len(moved), "rule"))
 		f.Advice = "to move them to " + LocalRel
 		return f
 	}
 	level := install.LevelOf(data)
-	if f, bad := stale(p.Root, SettingsRel, LedgerRel, data, plan.Claude, level); bad {
+	shared, own := files(plan, level, data)
+	if f, bad := stale(p.Root, shared, data, level, fix); bad {
 		return f
 	}
 	if len(plan.Local.Deny) > 0 || host.Exists(p.Root, LocalLedgerRel) {
@@ -76,9 +77,9 @@ func check(p host.Project, hooked bool) host.Finding {
 			}
 		}
 		if len(missing) > 0 {
-			return wrong(missing, "%s from your user config missing in %s", host.Count(len(missing), "rule"), LocalRel)
+			return wrong(fix, missing, "%s from your user config missing in %s", host.Count(len(missing), "rule"), LocalRel)
 		}
-		if f, bad := stale(p.Root, LocalRel, LocalLedgerRel, local, plan.Local, level); bad {
+		if f, bad := stale(p.Root, own, local, level, fix); bad {
 			return f
 		}
 	}
@@ -98,26 +99,26 @@ func check(p host.Project, hooked bool) host.Finding {
 }
 
 // stale fails when a settings file still holds entries install wrote that
-// the config no longer yields.
-func stale(root, rel, ledgerRel string, data []byte, want native.Claude, level install.Level) (host.Finding, bool) {
-	ledger, err := host.ReadFile(root, ledgerRel)
+// the config no longer yields; run is the install that removes them.
+func stale(root string, f file, data []byte, level install.Level, run string) (host.Finding, bool) {
+	ledger, err := host.ReadFile(root, f.ledgerRel)
 	if err != nil {
 		return broken("%v", err), true
 	}
 	owned, ok, err := install.ReadLedger(ledger)
 	if err != nil {
-		return broken("%s is not valid JSON", ledgerRel), true
+		return broken("%s is not valid JSON", f.under+f.ledgerRel), true
 	}
-	w := install.Want(want, level)
+	w := install.Want(f.want, level)
 	if !ok {
 		owned = install.Adopt(data, w)
 	}
 	old, err := install.Stale(data, owned, w, level)
 	if err != nil {
-		return broken("%s is not valid JSON", rel), true
+		return broken("%s is not valid JSON", f.under+f.rel), true
 	}
 	if len(old) > 0 {
-		return wrong(old, "no longer in the config: %s that bulkhead wrote into %s", host.Count(len(old), "rule"), rel), true
+		return wrong(run, old, "no longer in the config: %s that bulkhead wrote into %s", host.Count(len(old), "rule"), f.under+f.rel), true
 	}
 	return host.Finding{}, false
 }

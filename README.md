@@ -52,7 +52,7 @@ The agent can still learn which keys exist: `bulkhead keys .env` prints names wi
 
 ## Install
 
-Three steps: install the binary (below), [set up each project](#set-up-a-project), and optionally add [the agent skill](#the-agent-skill).
+Three steps: install the binary (below), set it up [in a project](#set-up-a-project) or [for all your projects at once](#set-up-every-project-at-once), and optionally add [the agent skill](#the-agent-skill).
 
 **Homebrew** (macOS, Linux). Homebrew installs from a third-party tap only after you trust it:
 
@@ -144,6 +144,31 @@ bulkhead doctor
 
 `bulkhead help` lists every command, `bulkhead help <command>` (or `<command> --help`) shows its flags and examples, and `bulkhead docs` prints links to this guide.
 
+### Set up every project at once
+
+```sh
+bulkhead install --user
+```
+
+This writes into your own host settings, `~/.claude/settings.json` and `~/.codex/hooks.json`, and the hooks then run in every project, whether it has bulkhead or not. Nothing goes into the projects, so it protects you and not the others who work on them.
+
+Hosts hold fewer rules of their own here than in a project, and the hooks do the rest:
+
+- **Claude Code** gets bans for paths in your home folder, absolute paths and file names such as `.env`, anywhere below your home folder. A rule that starts at the root of a project, such as `secrets/**`, stays with the hook, and so does a rule your `allow` may make an exception to.
+- **Codex** gets only the hooks. A read ban of its sandbox needs `bulkhead install` in the project, and so does `--strict`.
+
+The hook lists the files of the folder a session starts in to know their values. In a very large folder, such as your whole home folder, that takes time, and after 60 seconds the hook refuses the call.
+
+You can have both this and an install in the project. Claude Code runs the hook once then. Codex runs it twice: secrets stay masked, but the agent gets each masked output twice and the journal counts each allowed call twice.
+
+Claude Code with `CLAUDE_CONFIG_DIR` set to another folder is not supported here.
+
+### Take it out
+
+`bulkhead uninstall` in a project, or `bulkhead uninstall --user` for your own settings, prints a command for you to read and run in your own terminal. It changes nothing itself, and the hook does not let the agent run the command. Only what `install` added goes; your config and the journal stay.
+
+Remove the program last. Hooks that are still in a project refuse every call without it.
+
 ### Coming from secret-guard
 
 Run `install` in the project as above. It replaces secret-guard's hooks and its Codex profile with bulkhead's, and takes over the rules secret-guard wrote, so a later config change can remove them. While `~/.config/bulkhead/config.toml` and `.bulkhead.toml` do not exist yet, it moves the `[secret_guard]` sections of `~/.config/sorokin-skills/config.toml` and `.sorokin-skills.toml` into them; the old files stay as they are. An `allow` or `use_defaults = false` from the old project file is not moved, since a project config may not weaken the protection: `install` prints the line to put into your user config instead. When one of the new files is there first, nothing is written into it: `install` and `doctor` name the rules it lacks, until you add them or remove the old file. `doctor` also names whatever else of secret-guard is left.
@@ -155,7 +180,7 @@ A new version or a change to your config can add rules. When a session starts, b
 - `install`: write the missing rules at the project's level, remove the ones bulkhead wrote that the config no longer yields, and show one line, such as `bulkhead updated .claude/settings.json: 2 new rules; review and commit it`;
 - `report` (also when nothing was chosen): write nothing and show what to run, at every session start until it is done.
 
-`--rules-update install|report` sets it without the question. A project can choose for itself with `rules_update` in `.bulkhead.toml`. Only projects where you ran `install` are touched, and the line goes to you, not to the agent.
+`--rules-update install|report` sets it without the question. A project can choose for itself with `rules_update` in `.bulkhead.toml`. Only projects where you ran `install` are touched, and the line goes to you, not to the agent. After `install --user` your own host settings are kept current in the same way, and only your config decides about them.
 
 In Codex only the profile in `.codex/config.toml` is updated, from the next session. A changed hook in `.codex/hooks.json` runs only after you trust it in `/hooks`, so for that the line tells you to run `install`.
 
@@ -177,7 +202,7 @@ The default level adds protection without changing how the agent works. `--stric
 - the same inside other commands: `bash -lc "..."`, a heredoc or `echo "..." | sh`, `find -exec`, `docker exec app sh -c "..."`, `sudo -u root ...`;
 - printing the environment: `env`, `printenv`, `export -p`, `set`, `ps eww`, `echo $GITHUB_TOKEN`;
 - secret managers and tokens: `op read`, `vault read`, `kubectl get secret`, `aws ssm get-parameter --with-decryption`, `gcloud auth print-access-token`, `security find-generic-password -w`. One use passes, since the agent does not see the value: `curl -H "Authorization: Bearer $(gh auth token)" ...`, also in `-u "name:$(...)"`, `--oauth2-bearer` and `-d`, unless `curl` shows what it sends (`-v`, `--trace`). A variable with a secret name works too (`TOKEN=$(gh auth token); curl -H "... $TOKEN"`) while nothing else on the line uses it;
-- changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`, `ln`, `rsync`, `curl -o`, `wget -O`), also as part of a whole folder or after `cd`: `.bulkhead.toml`, `~/.config/bulkhead/`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/bulkhead.json`, `.claude/bulkhead.local.json`, `~/.claude/settings.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. The agent may still read these files. No config can take them off the list;
+- changing the protection itself, with the agent's tools or a command (`sed -i`, `>`, `tee`, `cp`, `mv`, `rm`, `ln`, `rsync`, `curl -o`, `wget -O`), also as part of a whole folder or after `cd`: `.bulkhead.toml`, `~/.config/bulkhead/`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/bulkhead.json`, `.claude/bulkhead.local.json`, `~/.claude/settings.json`, `~/.claude/bulkhead.json`, `.codex/`, `.git/hooks/`, `~/.codex/config.toml`, `~/.codex/hooks.json`. The agent may still read these files. No config can take them off the list;
 - replacing or removing the `bulkhead` program, or putting another one before it in `PATH`, since the hooks run whichever comes first;
 - changing a [read-only file](#read-only-files) of your own, in the same ways;
 - writing a stub such as `[REDACTED:KEY:DB_PASSWORD]` into a file with the agent's own tools, as it would replace the real value. A stub the file already has may stay.
@@ -194,7 +219,7 @@ The refusal tells the agent which rule matched and points it to `bulkhead keys`.
 - files that look like secrets but no rule covers;
 - names of environment variables that look like secrets (`*TOKEN*`, `*API_KEY*`), never their values.
 
-The report is grouped into hosts, config, files and environment, and a line that starts with `->` says what to do. It covers the hosts you use and those set up in the project. On a terminal the statuses are colored; `NO_COLOR=1` turns that off. The text is for people and may change between versions: in scripts and CI, go by the exit code.
+The report is grouped into hosts, config, files and environment, and a line that starts with `->` says what to do. It covers the hosts you use and those set up in the project, and your own host settings after `install --user`. On a terminal the statuses are colored; `NO_COLOR=1` turns that off. The text is for people and may change between versions: in scripts and CI, go by the exit code.
 
 In Codex it also tries to read every protected file through `codex sandbox`. It cannot see whether you approved the hooks in Codex: check that in `/hooks`.
 

@@ -94,7 +94,7 @@ func (a Adapter) Install(p host.Project, o host.Options) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", t.rel, err)
 		}
-		if err := host.Apply(p.Root, t.rel, out, changed, o.DryRun, &report); err != nil {
+		if err := host.Apply(p.Root, t.rel, t.rel, out, changed, o.DryRun, &report); err != nil {
 			return "", err
 		}
 	}
@@ -109,8 +109,17 @@ func (a Adapter) Install(p host.Project, o host.Options) (string, error) {
 	if !install.Trusted(user, host.RootVariants(p.Root)...) {
 		report.WriteString("this project is not trusted in Codex: until it is, Codex ignores the project's .codex/config.toml and hooks, and only your global settings apply\n")
 	}
-	report.WriteString("Codex asks you to review new or changed hooks before they run: open /hooks in Codex and trust the bulkhead hooks\n")
+	report.WriteString(reviewHooks)
 	return report.String(), nil
+}
+
+const reviewHooks = "Codex asks you to review new or changed hooks before they run: open /hooks in Codex and trust the bulkhead hooks\n"
+
+// SetUp implements host.Adapter.
+func (Adapter) SetUp(p host.Project) bool {
+	hooks, _ := host.ReadFile(p.Root, HooksRel)
+	config, _ := host.ReadFile(p.Root, ConfigRel)
+	return install.AnyHooks(hooks) || install.HasBlock(config)
 }
 
 // Hooks implements host.Adapter. A profile without hooks counts as set up

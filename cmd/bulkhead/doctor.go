@@ -17,10 +17,15 @@ func doctorCmd(args []string, e env) (string, int, error) {
 	if err != nil {
 		return "", 0, err
 	}
+	user, _, err := userLevel(e)
+	if err != nil {
+		return "", 0, err
+	}
 	root := set.Root()
 	findings := doctor.Run(doctor.Env{
 		Root:     root,
 		Home:     e.home,
+		User:     &user,
 		Set:      set,
 		Hosts:    adapters(e, cfg, true),
 		Environ:  e.environ,

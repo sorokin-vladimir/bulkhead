@@ -106,6 +106,8 @@ func runWithInput(args []string, e env, stdin io.Reader, stdout, stderr io.Write
 		out, code, err = unprotectCmd(args[1:], e)
 	case "install":
 		out, code, err = installCmd(args[1:], e)
+	case "uninstall":
+		out, code, err = uninstallCmd(args[1:], e)
 	case "doctor":
 		out, code, err = doctorCmd(args[1:], e)
 	case "hook":
@@ -254,19 +256,24 @@ func isTerminal(f *os.File) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-// load reads the config for the project of e and builds its rule set. With
-// the secrets module off, the set holds only the self-protection, which no
-// config can take away.
+// load reads the config for the project of e and builds its rule set.
 func load(e env) (*rules.Set, config.Config, error) {
 	roots := e.roots()
 	cfg, err := config.Load(e.home, roots...)
 	if err != nil {
 		return nil, config.Config{}, err
 	}
+	return setFor(e, roots, cfg), cfg, nil
+}
+
+// setFor builds the rule set of cfg for the projects at roots. With the
+// secrets module off, the set holds only the self-protection, which no config
+// can take away.
+func setFor(e env, roots []string, cfg config.Config) *rules.Set {
 	if !cfg.SecretsEnabled {
-		return rules.New(roots[0], e.home, nil, nil).WithRoots(roots[1:]...).WithPrograms(e.hookPrograms()...), cfg, nil
+		return rules.New(roots[0], e.home, nil, nil).WithRoots(roots[1:]...).WithPrograms(e.hookPrograms()...)
 	}
-	return ruleSet(e, cfg), cfg, nil
+	return ruleSetAt(e, roots, cfg)
 }
 
 // roots are the projects whose rules hold: the one that contains e.cwd. In a
@@ -305,8 +312,9 @@ func resolved(dir string) string {
 }
 
 // ruleSet is every rule of cfg, whether the secrets module is on or not.
-func ruleSet(e env, cfg config.Config) *rules.Set {
-	roots := e.roots()
+func ruleSet(e env, cfg config.Config) *rules.Set { return ruleSetAt(e, e.roots(), cfg) }
+
+func ruleSetAt(e env, roots []string, cfg config.Config) *rules.Set {
 	var protect, allow []rules.Rule
 	if cfg.UseDefaults {
 		protect, allow = rules.DefaultProtect(), rules.DefaultAllow()

@@ -51,6 +51,9 @@ type Env struct {
 	Home  string
 	Set   *rules.Set
 	Hosts []host.Adapter
+	// User is what the hosts read about the person's own settings; nil skips
+	// their check.
+	User *host.User
 	// Environ is the environment the agent would inherit, as KEY=VALUE.
 	Environ []string
 	// Tracked reports whether git tracks a path relative to Root; nil skips the check.
@@ -102,14 +105,28 @@ func Run(e Env) []Finding {
 	return append(out, uncovered(e, files), environment(e))
 }
 
-// hosts checks the hosts the person uses and those set up in the project. A
-// host is not asked for where nobody has it, as install skips it too.
+// atHome tells whether the checks run in the home directory, whose host files
+// are the person's own settings and not a project's.
+func atHome(e Env) bool { return e.User != nil && host.SameFolder(e.Root, e.Home) }
+
+// hosts checks the hosts the person uses and those set up in the project or
+// for all projects. A host is not asked for where nobody has it, as install
+// skips it too.
 func hosts(e Env, p host.Project) []Finding {
 	var out []Finding
 	var names []string
 	for _, h := range e.Hosts {
 		names = append(names, h.Name())
-		if h.InUse(e.Home) || h.Hooks(p) != host.HooksAbsent {
+		inUse, everywhere := h.InUse(e.Home), e.User != nil && h.SetUpForUser(e.Home)
+		if everywhere || atHome(e) && inUse {
+			out = append(out, h.CheckUser(*e.User)...)
+		}
+		switch {
+		case atHome(e):
+		case everywhere && !h.SetUp(p):
+			out = append(out, Finding{Status: OK, Check: CheckHooks, Title: h.Title(),
+				Summary: "this project has no install of its own; the hooks from your user settings protect it for you, not for others who work on it"})
+		case inUse || h.Hooks(p) != host.HooksAbsent:
 			out = append(out, h.Check(p)...)
 		}
 	}
@@ -237,7 +254,7 @@ func installCommand(e Env, p host.Project) string {
 }
 
 func committed(e Env) (Finding, bool) {
-	if e.Tracked == nil {
+	if e.Tracked == nil || atHome(e) {
 		return Finding{}, false
 	}
 	var rels []string
