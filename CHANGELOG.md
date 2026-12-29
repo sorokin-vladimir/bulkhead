@@ -2,6 +2,38 @@
 
 bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
 
+## 0.1.1 - 2026-12-29
+
+### Features
+
+- Mask keys of over 200 services by format
+- Mask secrets by the name next to them
+- Add user-level install and uninstall
+
+### Fixes
+
+- Mask secrets that Codex cuts in half
+
+### Performance
+
+- Keep the hook fast in large projects
+
+### Documentation
+
+- Teach the skill the new stubs and uninstall
+
+### Tests
+
+- Measure masking on marked cases
+- Skip time limits under the race detector
+
+### Build and CI
+
+- Keep the release notes
+- Update the pinned tools
+- Let Renovate update tools and modules
+- Mark direct modules as direct
+
 ## 0.1.0 - 2026-12-24
 
 ### Coming from secret-guard
