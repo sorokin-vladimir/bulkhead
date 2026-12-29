@@ -150,6 +150,7 @@ func TestAFormatCanBeIgnored(t *testing.T) {
 // A start over and over must not make masking read the rest of the text for
 // each of them.
 func TestFormatsStayFastOnRepeatedStarts(t *testing.T) {
+	skipTimed(t)
 	const size = 1 << 15
 	m := newMasker(nil)
 	seen := map[string]bool{}

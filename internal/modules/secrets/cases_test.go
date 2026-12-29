@@ -148,9 +148,20 @@ func TestMaskingHeldOut(t *testing.T) {
 	t.Logf("hidden %d of %d secrets, changed %d of %d harmless texts", hidden, secrets, changed, harmless)
 }
 
+// skipTimed leaves out a test with a time limit under the race detector, which
+// makes masking some twenty times slower. The test runs without it in mise run
+// check and in CI on Windows.
+func skipTimed(t *testing.T) {
+	t.Helper()
+	if raceDetector {
+		t.Skip("the race detector is too slow for time limits")
+	}
+}
+
 // Masking runs on every tool call, so no output may make it slow: a rule that
 // goes back over the text for every match takes minutes on these.
 func TestMaskingTimeGrowsWithTheLengthOnly(t *testing.T) {
+	skipTimed(t)
 	const size = 1 << 20
 	for _, unit := range []string{
 		"a", "=", "sk-", "ghp_", "xoxb-1-", "eyJ", "-----BEGIN " + "PRIVATE KEY-----", "-----BEGIN ", "\\n", "%41",
