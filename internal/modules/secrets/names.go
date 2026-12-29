@@ -60,10 +60,13 @@ var (
 		"base", "base64", "b64", "value", "raw", "plain", "plaintext", "text", "string", "default", "1", "2", "3")
 	// harmlessWords make the name speak of something else: a public key, a
 	// token that turns pages, a limit.
-	harmlessWords = set("public", "pub", "publishable", "primary", "foreign", "next", "page", "continuation", "continue", "cursor", "csrf", "xsrf",
-		"min", "max", "num", "count", "cancel", "cancellation", "sync", "sort", "partition", "cache", "pull", "tls", "no", "has", "is",
+	harmlessWords = set("public", "pub", "publishable", "foreign", "next", "page", "continuation", "continue", "csrf", "xsrf",
+		"min", "max", "num", "count", "cancel", "cancellation", "no", "has", "is",
 		"allow", "require", "show", "hide", "enable", "disable", "with", "without", "invalid", "unexpected", "missing", "forgot", "reset", "deny", "write", "read",
 		"generate", "render", "forward", "backward", "compiler", "optimization", "first", "second")
+	// harmlessKinds do so only right in front of key, token or secret: a
+	// primary key names a column, PRIMARY_API_KEY and CACHE_PASSWORD do not.
+	harmlessKinds = set("primary", "cursor", "sync", "sort", "partition", "cache", "pull", "tls")
 	// keyWords in front of "key" make it a secret one.
 	keyWords = set("api", "access", "secret", "private", "auth", "encryption", "signing", "master", "account", "app", "application", "service",
 		"shared", "license", "global", "admin", "client", "root", "deploy", "webhook", "storage", "subscription", "integration", "server")
@@ -94,6 +97,9 @@ func classify(name string) nameClass {
 	before := ""
 	if len(words) > 1 {
 		before = words[len(words)-2]
+	}
+	if harmlessKinds[before] && (last == "key" || last == "token" || last == "secret") {
+		return notSecret
 	}
 	ends := func(suffixes ...string) bool {
 		return slices.ContainsFunc(suffixes, func(s string) bool { return strings.HasSuffix(last, s) })

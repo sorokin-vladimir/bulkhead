@@ -1,12 +1,15 @@
 package secrets
 
 import (
+	"bytes"
 	"cmp"
+	"encoding/base64"
 	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 // span is a part of a text to hide, and the name to give the stub.
@@ -407,7 +410,7 @@ func headerValue(s string, from int, form valueForm, name string) []span {
 		case len(v) < 6, notAValue(v), strings.Contains(v, "$"):
 			return nil
 		// Code and words: os.environ[, token=, required
-		case strings.HasSuffix(v, "["), identifier.MatchString(v), lettersRe.MatchString(strings.TrimSuffix(v, "=")):
+		case strings.HasSuffix(v, "["), identifier.MatchString(v), lettersRe.MatchString(strings.TrimRight(v, "=")) && !userPassword(v):
 			return nil
 		}
 		return []span{{from, to, name}}
@@ -417,6 +420,13 @@ func headerValue(s string, from int, form valueForm, name string) []span {
 		return []span{{from, to, name}}
 	}
 	return nil
+}
+
+// userPassword tells whether v is user:password in base64, as in a Basic
+// header. It may have letters only, like a word.
+func userPassword(v string) bool {
+	text, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(v, "="))
+	return err == nil && utf8.Valid(text) && bytes.IndexByte(text, ':') >= 0
 }
 
 var (
@@ -545,7 +555,11 @@ func addresses(s string, spans []span) []span {
 // part starts at s[at:].
 func userInfo(s string, at int) (span, bool) {
 	host := s[at:min(len(s), at+maxUserInfo)]
-	if end := strings.IndexAny(host, " \t\r\n\"'`<>?#,/\\"); end >= 0 {
+	if end := strings.IndexAny(host, " \t\r\n\"'`<>?#,\\"); end >= 0 {
+		host = host[:end]
+	}
+	// The host ends at the first slash, unless the password has one.
+	if end := strings.IndexByte(host, '/'); end >= 0 && (strings.IndexByte(host[:end], '@') >= 0 || !slashInPassword(host, end)) {
 		host = host[:end]
 	}
 	sign := strings.LastIndexByte(host, '@')
@@ -560,6 +574,18 @@ func userInfo(s string, at int) (span, bool) {
 		return span{}, false
 	}
 	return span{at + len(user) + 1, at + sign, "url-password"}, true
+}
+
+// slashInPassword tells whether the first slash of an address, at s[slash],
+// belongs to a password. It does not after a port, nor after a host, as in
+// git+ssh://example.com:team/tool@v2, and words alone are taken for a path.
+func slashInPassword(s string, slash int) bool {
+	user, port, _ := strings.Cut(s[:slash], ":")
+	if strings.Contains(user, ".") || strings.Trim(port, "0123456789") == "" || strings.EqualFold(port, "port") {
+		return false
+	}
+	sign := strings.LastIndexByte(s, '@')
+	return sign > slash && mixed(s[len(user)+1:sign])
 }
 
 // maxUserInfo is longer than any user:password@ of an address.
