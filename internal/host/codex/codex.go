@@ -61,6 +61,10 @@ func (Adapter) Committed() []string { return []string{ConfigRel} }
 // SessionDir implements host.Adapter. Codex does not tell.
 func (Adapter) SessionDir([]string) string { return "" }
 
+// Aliases implements host.Adapter. Codex 0.179 writes a snapshot of the shell
+// too, but its commands do not see the aliases in it.
+func (Adapter) Aliases(string, []string) func(string) (string, bool) { return nil }
+
 // Begin implements host.Adapter. Codex needs nothing set up that is known.
 func (Adapter) Begin([]string, bool) error { return nil }
 

@@ -37,6 +37,8 @@ type Judge interface {
 // Call is one command with its arguments.
 type Call struct {
 	Name string
+	// Word is the name as the line has it, with its folder if any.
+	Word string
 	Args []Arg
 	// Vars are the variables in the words of the call.
 	Vars []string
@@ -126,7 +128,7 @@ func (w Walker) args(args []Arg, vars []string) bool {
 	if len(args) == 0 {
 		return false
 	}
-	c := Call{Name: CommandOf(args), Args: args[1:], Vars: vars}
+	c := Call{Name: CommandOf(args), Word: args[0].Text, Args: args[1:], Vars: vars}
 	if w.judge.Start(w.Line, c) {
 		return true
 	}
@@ -170,13 +172,23 @@ var (
 	findStarts = []string{"-exec", "-execdir", "-ok", "-okdir", "-x", "-X", "--exec", "--exec-batch"}
 )
 
-// reparse is a partly known text as a command line: its unknown parts become
-// variables nothing sets.
+// unset is a variable nothing sets, for what the text does not tell.
+const unset = "${__bulkhead_unknown}"
+
+// reparse is a partly known text as a command line.
 func (a Arg) reparse() string {
 	if a.Lit {
 		return a.Text
 	}
-	return strings.ReplaceAll(a.Partial, Unknown, "${__bulkhead_unknown}")
+	return strings.ReplaceAll(a.Partial, Unknown, unset)
+}
+
+// Quoted is the argument as a word of a command line.
+func (a Arg) Quoted() string {
+	if !a.Lit {
+		return `"` + unset + `"`
+	}
+	return "'" + strings.ReplaceAll(a.Text, "'", `'\''`) + "'"
 }
 
 // inside follows the commands that c starts or runs as text. done is true

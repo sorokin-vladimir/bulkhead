@@ -195,9 +195,16 @@ func checkCommand(cmd string, e env) (string, int, error) {
 		return "", 0, err
 	}
 	a := core.Action{Kind: core.Command, Tool: "Bash", Command: cmd, Cwd: e.cwd, Env: e.environ}
+	on := enabled(cfg)
+	for _, h := range adapters(e, cfg, false) {
+		// The hosts differ only in this: with aliases more is refused.
+		if on.Aliases == nil && h.InUse(e.home) {
+			on.Aliases = h.Aliases(e.home, e.environ)
+		}
+	}
 	var b strings.Builder
 	code := 0
-	for _, d := range modules.Engine(set, e.home, enabled(cfg)).DecideEach(a) {
+	for _, d := range modules.Engine(set, e.home, on).DecideEach(a) {
 		if d.Verdict == core.Allow {
 			fmt.Fprintf(&b, "%s: allow\n", d.Module)
 			continue

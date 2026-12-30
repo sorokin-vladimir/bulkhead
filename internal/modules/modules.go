@@ -24,6 +24,8 @@ type Enabled struct {
 	DenyCommands  []config.CommandRule
 	AskCommands   []config.CommandRule
 	AllowCommands []shell.Pattern
+	// Aliases looks up the aliases of the agent's shell; nil without any.
+	Aliases func(name string) (string, bool)
 }
 
 // All is every module on.
@@ -45,7 +47,7 @@ func Engine(set *rules.Set, home string, on Enabled) core.Engine {
 	}
 	e := core.Engine{Modules: []core.Module{s}}
 	if len(on.DenyCommands)+len(on.AskCommands) > 0 {
-		e.Modules = append(e.Modules, commands.New(home, on.DenyCommands, on.AskCommands, on.AllowCommands))
+		e.Modules = append(e.Modules, commands.New(home, on.DenyCommands, on.AskCommands, on.AllowCommands).WithAliases(on.Aliases))
 	}
 	return e
 }

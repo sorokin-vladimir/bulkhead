@@ -108,7 +108,9 @@ func answer(e env, name string, ev host.Event) (string, error) {
 	if ev.HookEventName == "SessionStart" {
 		return sessionStart(e, a, ev, set, cfg)
 	}
-	engine := modules.Engine(set, e.home, enabled(cfg))
+	on := enabled(cfg)
+	on.Aliases = a.Aliases(e.home, e.environ)
+	engine := modules.Engine(set, e.home, on)
 	rec := newRecorder(e, a, ev, cfg)
 	if cfg.LogVerbose {
 		engine.Trace = &core.Trace{}

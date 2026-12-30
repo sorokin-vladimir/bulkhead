@@ -42,6 +42,9 @@ type Adapter interface {
 	// SessionDir is the directory the session started in, from the hook's
 	// environment, or nothing when the host does not tell.
 	SessionDir(environ []string) string
+	// Aliases looks up the shell aliases the agent's commands may use; nil
+	// when the host runs them without any.
+	Aliases(home string, environ []string) func(name string) (string, bool)
 	// Begin sets up a session of the host. With maskFailed it makes sure the
 	// output of failed commands gets masked too, where the host needs that.
 	Begin(environ []string, maskFailed bool) error

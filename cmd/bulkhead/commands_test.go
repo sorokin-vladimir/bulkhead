@@ -115,6 +115,28 @@ func TestCheckShowsWhatEachModuleDecides(t *testing.T) {
 	}
 }
 
+func TestAliasesOfTheShellCountWhereTheHostHasThem(t *testing.T) {
+	e, root := setup(t)
+	writeUserConfig(t, e, pushRules)
+	dir := filepath.Join(e.home, ".claude", "shell-snapshots")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "snapshot-zsh-a.sh"), []byte("# Snapshot file\n# Aliases\nalias -- gp='git push'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if d, reason := runs(t, e, root, "claude", "gp origin"); d != "deny" || !strings.Contains(reason, "`git push`") {
+		t.Errorf("claude: got %q %q", d, reason)
+	}
+	// Commands of Codex do not see them.
+	if d, _ := runs(t, e, root, "codex", "gp origin"); d != "" {
+		t.Errorf("codex: got %q", d)
+	}
+	if r := call(e, "check", "--", "gp"); r.code != 1 {
+		t.Errorf("check: got %+v", r)
+	}
+}
+
 func TestARuleThatCannotWorkStopsTheHook(t *testing.T) {
 	e, _ := setup(t)
 	writeUserConfig(t, e, "[commands]\ndeny = [\"git push *\"]\n")

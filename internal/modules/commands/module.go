@@ -25,12 +25,17 @@ type Module struct {
 	deny  []config.CommandRule
 	ask   []config.CommandRule
 	allow []shell.Pattern
+
+	// shellAlias finds an alias of the agent's shell; nil when it has none.
+	shellAlias func(name string) (string, bool)
+	// gitAlias finds an alias of git in the first folder of dirs that exists.
+	gitAlias func(dirs, env []string, name string) (string, bool)
 }
 
 // New returns the module for the rules of the config. An allow opens the
 // command it names to every rule.
 func New(home string, deny, ask []config.CommandRule, allow []shell.Pattern) *Module {
-	return &Module{home: home, deny: deny, ask: ask, allow: allow}
+	return &Module{home: home, deny: deny, ask: ask, allow: allow, gitAlias: askGit}
 }
 
 // Name implements core.Module.
@@ -42,13 +47,17 @@ func (m *Module) Decide(a core.Action) core.Decision {
 		return core.Decision{}
 	}
 	var d core.Decision
-	shell.Walk(a.Command, shell.Line{Cwd: a.Cwd, Home: m.home, Environ: a.Env}, judge{m, &d})
+	shell.Walk(a.Command, shell.Line{Cwd: a.Cwd, Home: m.home, Environ: a.Env}, judge{m: m, out: &d})
 	return d
+}
+
+func (m *Module) allows(c shell.Call) bool {
+	return slices.ContainsFunc(m.allow, func(p shell.Pattern) bool { return p.Match(c) == shell.Fits })
 }
 
 // command judges one command, apart from those inside it.
 func (m *Module) command(c shell.Call) core.Decision {
-	if slices.ContainsFunc(m.allow, func(p shell.Pattern) bool { return p.Match(c) == shell.Fits }) {
+	if m.allows(c) {
 		return core.Decision{}
 	}
 	var ds []core.Decision
@@ -101,6 +110,8 @@ func reason(v core.Verdict, match shell.Match, r config.CommandRule) string {
 type judge struct {
 	m   *Module
 	out *core.Decision
+	// seen are the aliases this command came from.
+	seen []string
 }
 
 func (j judge) add(d core.Decision) bool {
@@ -108,7 +119,9 @@ func (j judge) add(d core.Decision) bool {
 	return j.out.Verdict == core.Deny
 }
 
-func (j judge) Start(_ shell.Line, c shell.Call) bool { return j.add(j.m.command(c)) }
+func (j judge) Start(l shell.Line, c shell.Call) bool {
+	return j.add(j.m.command(c)) || !j.m.allows(c) && j.aliases(l, c)
+}
 
 // Unparsed looks for the words of a rule anywhere in the text.
 func (j judge) Unparsed(_ shell.Line, words []string) bool {

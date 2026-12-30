@@ -160,6 +160,27 @@ func after(name, option string) following {
 	return ownWord
 }
 
+// Subcommand is the place among the arguments of the first that is neither an
+// option nor the value of one, or -1 when there is none or the text does not
+// tell it. It is exact only for a program whose options are known, as git's.
+func (c Call) Subcommand() int {
+	next := ownWord
+	for i, a := range c.Args {
+		text := a.Text + a.Partial
+		switch {
+		case next == surelyValue:
+			next = ownWord
+		case len(text) > 1 && text[0] == '-':
+			next = after(c.Name, text)
+		case !a.Lit || text == "":
+			return -1
+		default:
+			return i
+		}
+	}
+	return -1
+}
+
 // pick tells whether args pick the subcommand made of words. A word that may
 // be the value of an option before it is tried both ways.
 func pick(name string, args []Arg, words []string) Match {
