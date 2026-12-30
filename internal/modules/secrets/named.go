@@ -527,20 +527,28 @@ func (m *masker) element(s string, i int) (span, bool) {
 // addresses finds the password, or the lone token, of scheme://user:password@
 // and what signs an address.
 func addresses(s string, spans []span) []span {
+	// The address starts at the last :// in front of the @. Each start is
+	// read once: text full of @ would take seconds otherwise.
+	marks := [...]string{"://", `:\/\/`}
+	starts := [len(marks)]int{-1, -1}
 	for at := 0; ; {
 		n := strings.IndexByte(s[at:], '@')
 		if n < 0 {
 			break
 		}
+		before := at
 		at += n + 1
-		// The address starts at the last :// in front of the @.
-		from := max(0, at-maxUserInfo)
-		for _, mark := range []string{"://", `:\/\/`} {
-			if n := strings.LastIndex(s[from:at], mark); n >= 0 {
-				if x, ok := userInfo(s, from+n+len(mark)); ok && (len(spans) == 0 || spans[len(spans)-1] != x) {
-					spans = append(spans, x)
-				}
+		for i, mark := range marks {
+			if n := strings.LastIndex(s[before:at], mark); n >= 0 {
+				starts[i] = before + n + len(mark)
 			}
+			if starts[i] < 0 || at-starts[i] > maxUserInfo {
+				continue
+			}
+			if x, ok := userInfo(s, starts[i]); ok {
+				spans = append(spans, x)
+			}
+			starts[i] = -1
 		}
 	}
 	if strings.Contains(s, "ig=") || strings.Contains(s, "ignature=") {
@@ -555,6 +563,9 @@ func addresses(s string, spans []span) []span {
 // part starts at s[at:].
 func userInfo(s string, at int) (span, bool) {
 	host := s[at:min(len(s), at+maxUserInfo)]
+	if next := strings.Index(host, "://"); next >= 0 {
+		host = host[:next] // another address
+	}
 	if end := strings.IndexAny(host, " \t\r\n\"'`<>?#,\\"); end >= 0 {
 		host = host[:end]
 	}

@@ -167,7 +167,7 @@ func TestMaskingTimeGrowsWithTheLengthOnly(t *testing.T) {
 		"a", "=", "sk-", "ghp_", "xoxb-1-", "eyJ", "-----BEGIN " + "PRIVATE KEY-----", "-----BEGIN ", "\\n", "%41",
 		"password=", "\"password\":", "://a:", "{\"a\":", "- name: ", "\x1b[0m", cutMark, "tok-7f3a", "tok-7f3a" + cutMark, "\xff",
 		"password: ", "password=\"", "Cookie: a=", "Authorization: Bearer ", "--password ", "<password>", "password: |\n", "password: &a ", "value: ", "name: a\nvalue: ",
-		"kind: Secret\ndata:\n", "kind: Secret\n", "data:\n  a: b\n", "- kind: Secret\n  data:\n    a: bcd\n", `{"kind":"Secret"`, "@", "://a@", "://a:b", "://a:b7/@", "b7/@", "curl -u a", "?sig=",
+		"kind: Secret\ndata:\n", "kind: Secret\n", "data:\n  a: b\n", "- kind: Secret\n  data:\n    a: bcd\n", `{"kind":"Secret"`, "@", "://a@", "://a:b", "://a:b7/@", "b7/@", "://a:b7/" + strings.Repeat("@", 1000), "curl -u a", "?sig=",
 		"-----BEGIN " + "PRIVATE KEY-----\nx ", "password is 1\n", "\\", "\\\"", "= ", "x-y: ",
 	} {
 		text := strings.Repeat(unit, size/len(unit))
