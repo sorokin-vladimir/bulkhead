@@ -2,6 +2,12 @@
 
 bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
 
+## 0.1.2 - 2026-12-30
+
+### Fixes
+
+- Close three gaps in masking by name
+
 ## 0.1.1 - 2026-12-29
 
 ### Features
