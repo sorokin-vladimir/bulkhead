@@ -44,15 +44,19 @@ const (
 	codexStartMatcher  = "^(startup|resume|clear|compact|fork)$"
 )
 
-var startMatchers = map[string]string{"claude": claudeStartMatcher, "codex": codexStartMatcher}
+// matchers are what each hook is called for, by host and event.
+var matchers = map[string]map[string]string{
+	"claude": {"PreToolUse": claudePreMatcher, "PostToolUse": "*", "SessionStart": claudeStartMatcher},
+	"codex":  {"PreToolUse": "^(Bash|apply_patch)$", "PostToolUse": ".*", "SessionStart": codexStartMatcher},
+}
 
 // addClaudeHooks puts the PreToolUse, PostToolUse and SessionStart hooks into
 // settings. A failing SessionStart hook must not block the session.
 func addClaudeHooks(settings *ojson.Object) {
-	hooks := settings.Child("hooks")
-	setGroup(hooks, "PreToolUse", claudePreMatcher, claudeCommand, true)
-	setGroup(hooks, "PostToolUse", "*", claudeCommand, true)
-	setGroup(hooks, "SessionStart", claudeStartMatcher, claudeCommand, false)
+	hooks, on := settings.Child("hooks"), matchers["claude"]
+	setGroup(hooks, "PreToolUse", on["PreToolUse"], claudeCommand, true)
+	setGroup(hooks, "PostToolUse", on["PostToolUse"], claudeCommand, true)
+	setGroup(hooks, "SessionStart", on["SessionStart"], claudeCommand, false)
 }
 
 // CodexHooks merges bulkhead's hooks into a Codex hooks.json. data may be empty.
@@ -66,9 +70,9 @@ func CodexHooks(data []byte) ([]byte, bool, error) {
 		obj = v.(*ojson.Object)
 	}
 	hooks := obj.Child("hooks")
-	setGroup(hooks, "PreToolUse", "^(Bash|apply_patch)$", codexCommand, false)
-	setGroup(hooks, "PostToolUse", ".*", codexCommand, false)
-	setGroup(hooks, "SessionStart", codexStartMatcher, codexCommand, false)
+	for _, event := range []string{"PreToolUse", "PostToolUse", "SessionStart"} {
+		setGroup(hooks, event, matchers["codex"][event], codexCommand, false)
+	}
 	out, err := ojson.Encode(obj)
 	if err != nil {
 		return nil, false, err
@@ -188,8 +192,8 @@ func HasLegacyHooks(data []byte) bool {
 }
 
 // HooksCurrent reports whether a settings or hooks file has the SessionStart
-// hook on the sources this version needs, and every bulkhead hook in it runs
-// the command this version installs for host ("claude", "codex").
+// hook, and every bulkhead hook in it is called for the tools or sources and
+// runs the command this version installs for host ("claude", "codex").
 func HooksCurrent(data []byte, host string) bool {
 	if !hasOurGroup(data, "SessionStart") {
 		return false
@@ -211,7 +215,7 @@ func HooksCurrent(data []byte, host string) bool {
 			if !isOurs(g) {
 				continue
 			}
-			if matcher, _ := g.(*ojson.Object).Get("matcher"); event == "SessionStart" && matcher != startMatchers[host] {
+			if matcher, _ := g.(*ojson.Object).Get("matcher"); matcher != matchers[host][event] {
 				return false
 			}
 			handlers, _ := g.(*ojson.Object).Get("hooks")

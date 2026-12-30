@@ -43,6 +43,33 @@ func TestHooksWithoutSessionStartAreOutdated(t *testing.T) {
 	}
 }
 
+// A new version may look at more tools. Hooks that name fewer let the calls of
+// the others through, whatever command they run.
+func TestHooksForOtherToolsAreOutdated(t *testing.T) {
+	claude, _, err := Claude(nil, plan(), Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codex, _, err := CodexHooks(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ host, text, from, to string }{
+		{"claude", string(claude), "|Monitor|", "|"},
+		{"claude", string(claude), `"matcher": "*"`, `"matcher": "Bash"`},
+		{"codex", string(codex), "|apply_patch", ""},
+		{"codex", string(codex), `"matcher": ".*"`, `"matcher": "Bash"`},
+	} {
+		old := strings.Replace(tc.text, tc.from, tc.to, 1)
+		if old == tc.text {
+			t.Fatalf("%s: no %q in the hooks", tc.host, tc.from)
+		}
+		if HooksCurrent([]byte(old), tc.host) {
+			t.Errorf("%s: hooks with %q for %q count as current", tc.host, tc.to, tc.from)
+		}
+	}
+}
+
 func TestLevelOfReadsTheSandbox(t *testing.T) {
 	strict := `{"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}}`
 	if LevelOf([]byte(strict)) != Strict {
