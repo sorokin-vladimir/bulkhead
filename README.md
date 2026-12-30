@@ -2,9 +2,9 @@
 
 [Русская версия](README.ru.md)
 
-> **Not publicly released yet.** Until 1.0, commands, config and behavior may change without notice. For now bulkhead does what [secret-guard](https://github.com/sorokin-vladimir/secret-guard) did; more modules come with 1.0.
+> **Not publicly released yet.** Until 1.0, commands, config and behavior may change without notice. For now bulkhead does what [secret-guard](https://github.com/sorokin-vladimir/secret-guard) did and holds agents to your own rules about commands; more comes with 1.0.
 
-Keeps secret values out of AI coding agents' context. Claude Code and Codex first.
+Keeps secret values out of AI coding agents' context, and the commands you ban from running. Claude Code and Codex first.
 
 ## Modules
 
@@ -13,7 +13,7 @@ bulkhead is built from modules, each with its own promise. A module judges what 
 | Module | Promise | Status |
 |---|---|---|
 | `secrets` | secret values do not reach the agent's context | in 0.1 |
-| `commands` | destructive commands and the ones you ban do not run without asking | planned for 1.0 |
+| `commands` | the commands you ban do not run, and others run only when you agree | [your own rules](#rules-about-commands) in 0.2; a built-in list of destructive commands planned for 1.0 |
 | `persistence` | the agent cannot plant what runs without it: shell profiles, git hooks, agent instructions | planned for 1.0 |
 
 Each module works through layers, and each layer holds a different part of the promise:
@@ -209,6 +209,44 @@ The default level adds protection without changing how the agent works. `--stric
 
 The refusal tells the agent which rule matched and points it to `bulkhead keys`.
 
+## Rules about commands
+
+"Never push" in `CLAUDE.md` or `AGENTS.md` is a request, and an agent may forget it in a long session. Put it into the config instead, and the hook refuses the command. There are no built-in rules: until you write one, this module does nothing.
+
+To keep commits and pushes for yourself:
+
+```toml
+# ~/.config/bulkhead/config.toml
+[commands]
+deny = [
+  "git commit", "git push",
+  "git merge", "git rebase", "git cherry-pick", "git revert", "git am",   # these make commits too
+]
+ask = ["gh pr merge"]
+```
+
+A command under `deny` does not run: the agent is told to leave it to you and to go on with the rest of the task. For one under `ask` Claude Code asks you every time. Codex hooks cannot ask, so there it is refused, unless you set `ask = "allow"` under `[codex]`.
+
+A rule is the words of a command:
+
+- it covers any further arguments: `git push` also stops `git push origin main`;
+- the way it is written does not matter: `git -C ../lib push`, `/usr/bin/git push`, `cd x && git push`, `sudo git push`, `sh -c "git push"`, and an alias of git or, in Claude Code, of your shell. A mention passes, as in `git commit -m "fix git push"`;
+- options may stand anywhere, and short ones in any group: `rm -rf` also stops `rm -r -f`. A long option is not matched with its short form, so `git push --force` lets `git push -f` through: write both;
+- one word bans the whole program: `sudo`;
+- it is taken literally. `git commit` does not ban `git merge`, which is why the example names both.
+
+When the text does not tell which command runs, as in `git "$cmd"`, the rules for `git` hold, and the agent is asked to write it out.
+
+A project may add rules in its `.bulkhead.toml`, for everyone who works on it. Exceptions go into your user config only, and also lift a rule that came with a project:
+
+```toml
+[commands]
+deny = ["git stash"]
+allow = ["git stash list"]
+```
+
+`bulkhead check -- git push origin main` shows what a command would get.
+
 ## doctor
 
 `bulkhead doctor` checks that the protection is in place and exits 1 if it is not:
@@ -216,6 +254,7 @@ The refusal tells the agent which rule matched and points it to `bulkhead keys`.
 - the host settings hold the current rules and the hooks;
 - the level, Codex trust and full access, and what each of them means;
 - the settings are committed;
+- how many rules about commands there are, and whether the aliases of your shell can be read;
 - files that look like secrets but no rule covers;
 - names of environment variables that look like secrets (`*TOKEN*`, `*API_KEY*`), never their values.
 
@@ -273,6 +312,10 @@ allow = ["deploy/schema.json"]   # open a file a rule would protect
 # mask_failed = false            # see "Failed commands in Claude Code"
 # ignore_formats = ["twilio-key"]  # see "Text that only looks like a token"
 # mask_names = "output"          # see "Secrets known by their name"
+
+[commands]                   # see "Rules about commands"
+allow = ["git stash list"]       # run it whatever a rule says
+# enabled = false                # turn the module off
 
 [codex]
 ask = "deny"                 # Codex hooks cannot ask: deny (default) or allow
@@ -374,6 +417,8 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 - **The lines of a Monitor in Claude Code are not masked.** Its command is checked before it starts, like any other, but each line it prints reaches the agent as a message, which a hook cannot change.
 - **Codex shows the output of a running command unmasked.** It calls the hook only when the command ends, so what the agent reads before that, from a dev server for example, does not pass through bulkhead.
 - **Codex cuts the middle out of a long output before the hook gets it.** A piece of a known value or token next to the gap is masked from four characters on. The end of a token bulkhead does not know is masked there only when it looks like a secret.
+- **What an agent types into a running shell gets past the hooks in Codex.** An agent that starts `sh` and then sends it `git push` or `cat .env` is not stopped, and what comes back is not masked: Codex calls no hook for it.
+- **A rule about commands sees the command, not what it starts.** `make release`, a script or an MCP tool that pushes gets past `git push`. So does a function of your shell; aliases are followed.
 - **MCP tools are not checked before they run.** The hooks judge the hosts' own tools. A secret an MCP server reads, such as a filesystem server reading `.env`, is masked in its output like any other, but nothing refuses the read.
 - **Windows** is not checked live yet. Claude Code has no sandbox there, so hooks and masking do the work.
 
