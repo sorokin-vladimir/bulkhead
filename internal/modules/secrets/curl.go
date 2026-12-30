@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // curl sends a header or a password without showing it, so a secret manager
@@ -48,15 +50,15 @@ func (c Context) sentByCurl(x *syntax.CallExpr) []*syntax.CmdSubst {
 // unseen lists the substitutions and variables of a call to curl whose value
 // it sends without showing it.
 func (c Context) unseen(x *syntax.CallExpr) []syntax.WordPart {
-	if c.vars.traced || len(x.Args) == 0 {
+	if c.notes.traced || len(x.Args) == 0 {
 		return nil
 	}
-	if name, ok := literal(x.Args[0]); !ok || commandName(name) != "curl" {
+	if name, ok := shell.Literal(x.Args[0]); !ok || shell.CommandName(name) != "curl" {
 		return nil
 	}
 	var out []syntax.WordPart
 	for i, w := range x.Args[1:] {
-		option, _ := literal(x.Args[i])
+		option, _ := shell.Literal(x.Args[i])
 		if accepts, ok := curlSends[lastOption(option)]; ok {
 			out = append(out, insertions(w, accepts)...)
 		}
@@ -83,22 +85,22 @@ func lastOption(word string) string {
 func (c Context) curlMayShow(x *syntax.CallExpr) bool {
 	for _, w := range x.Args[1:] {
 		if _, bare := w.Parts[0].(*syntax.ParamExp); bare && len(w.Parts) == 1 {
-			if slices.ContainsFunc(c.expand(w), func(v string) bool { return strings.Contains(v, unknown) }) {
+			if slices.ContainsFunc(c.line.Expand(w), func(v string) bool { return strings.Contains(v, shell.Unknown) }) {
 				return true
 			}
 		}
 	}
-	for _, args := range c.readings(x.Args) {
+	for _, args := range c.line.Readings(x.Args) {
 		for _, a := range args[1:] {
-			if long, ok := strings.CutPrefix(a.text, "--"); ok && long != "" {
+			if long, ok := strings.CutPrefix(a.Text, "--"); ok && long != "" {
 				// curl takes a long option by its first letters too.
-				if strings.HasPrefix(long, "trace") || slices.ContainsFunc(curlShows, func(o string) bool { return strings.HasPrefix(o, a.text) }) {
+				if strings.HasPrefix(long, "trace") || slices.ContainsFunc(curlShows, func(o string) bool { return strings.HasPrefix(o, a.Text) }) {
 					return true
 				}
 				continue
 			}
-			if strings.HasPrefix(a.text, "-") {
-				group := a.text[1:]
+			if strings.HasPrefix(a.Text, "-") {
+				group := a.Text[1:]
 				if i := strings.IndexAny(group, curlValued); i >= 0 {
 					group = group[:i+1]
 				}
@@ -147,7 +149,7 @@ func (c Context) onlyManager(s *syntax.CmdSubst) bool {
 	}
 	stmt := s.Stmts[0]
 	for _, r := range stmt.Redirs {
-		file, _ := literal(r.Word)
+		file, _ := shell.Literal(r.Word)
 		if r.N == nil || r.N.Value != "2" || r.Op != syntax.RdrOut || file != "/dev/null" {
 			return false
 		}
@@ -166,20 +168,20 @@ func (c Context) onlyManager(s *syntax.CmdSubst) bool {
 			return !nested
 		})
 	}
-	return !nested && !slices.ContainsFunc(c.readings(call.Args), func(args []arg) bool {
-		return !secretManager(commandOf(args), args[1:]).Deny
+	return !nested && !slices.ContainsFunc(c.line.Readings(call.Args), func(args []shell.Arg) bool {
+		return !secretManager(shell.CommandOf(args), args[1:]).Deny
 	})
 }
 
 // notesTrace remembers that the shell prints each command with its
 // substitutions done: then curl's silence does not help.
-func (c Context) notesTrace(name string, rest []arg) {
-	if c.vars == nil || name != "set" && !shells[name] {
+func (c Context) notesTrace(name string, rest []shell.Arg) {
+	if c.notes == nil || name != "set" && !shell.Shells[name] {
 		return
 	}
 	for _, a := range rest {
-		if shortFlag(a.text, 'x') || a.text == "xtrace" {
-			c.vars.traced = true
+		if shell.ShortFlag(a.Text, 'x') || a.Text == "xtrace" {
+			c.notes.traced = true
 		}
 	}
 }

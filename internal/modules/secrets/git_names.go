@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // gitNameOptions are the git commands that print names at most, each with the
@@ -20,32 +22,32 @@ var gitNameOptions = map[string]*regexp.Regexp{
 // showsNames reports whether a git command shows or changes only what git
 // knows of the names it is given. rm counts with --cached: it takes the file
 // out of the index and leaves it on the disk.
-func showsNames(rest []arg) bool {
-	if slices.ContainsFunc(rest, func(a arg) bool { return !a.lit }) {
+func showsNames(rest []shell.Arg) bool {
+	if slices.ContainsFunc(rest, func(a shell.Arg) bool { return !a.Lit }) {
 		return false
 	}
 	// Of the options before the command only the directory is known to be
 	// harmless: -c may name a program to run.
-	for len(rest) > 1 && rest[0].text == "-C" {
+	for len(rest) > 1 && rest[0].Text == "-C" {
 		rest = rest[2:]
 	}
 	if len(rest) == 0 {
 		return false
 	}
-	command, args := rest[0].text, rest[1:]
+	command, args := rest[0].Text, rest[1:]
 	options, ok := gitNameOptions[command]
 	if !ok {
 		return false
 	}
 	cached := false
 	for _, a := range args {
-		if a.text == "--" {
+		if a.Text == "--" {
 			break
 		}
-		if strings.HasPrefix(a.text, "-") && !options.MatchString(a.text) {
+		if strings.HasPrefix(a.Text, "-") && !options.MatchString(a.Text) {
 			return false
 		}
-		cached = cached || a.text == "--cached"
+		cached = cached || a.Text == "--cached"
 	}
 	return command != "rm" || cached
 }

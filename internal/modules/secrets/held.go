@@ -1,12 +1,12 @@
 package secrets
 
 import (
-	"maps"
 	"slices"
 
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // A secret kept in a variable lives until the end of the line, so it passes
@@ -48,13 +48,7 @@ func (c Context) held(file *syntax.File) (sent, refused []*syntax.CmdSubst) {
 
 	// The line may give curl its options in variables, and set them later
 	// than they are looked at here. What it learns must not leak out.
-	vars := *c.vars
-	vars.assigned = maps.Clone(vars.assigned)
-	c.vars = &vars
-	syntax.Walk(file, func(n syntax.Node) bool {
-		c.learn(n)
-		return true
-	})
+	c.line = c.line.Learned(file)
 
 	hidden := false
 	uses := map[string]int{}
@@ -84,7 +78,7 @@ func (c Context) held(file *syntax.File) (sent, refused []*syntax.CmdSubst) {
 		return true
 	})
 	for _, h := range all {
-		_, exported := c.environment(h.name)
+		_, exported := c.line.Environment(h.name)
 		if !hidden && !exported && uses[h.name] > 0 && !shown[h.name] && rules.SecretName.MatchString(h.name) {
 			sent = append(sent, h.s)
 		} else {
@@ -116,17 +110,17 @@ func plain(p *syntax.ParamExp) bool {
 // hides reports whether a call may use a variable in a way the text of the
 // line does not show.
 func (c Context) hides(x *syntax.CallExpr) bool {
-	for _, args := range c.readings(x.Args) {
+	for _, args := range c.line.Readings(x.Args) {
 		if len(args) == 0 {
 			continue
 		}
-		if name := commandOf(args); name == "" || name == "." {
+		if name := shell.CommandOf(args); name == "" || name == "." {
 			return true
 		}
 		sets := false
 		for _, a := range args {
-			sets = sets || a.text == "set"
-			if slices.Contains(hiddenUses, a.text) || sets && (shortFlag(a.text, 'x') || shortFlag(a.text, 'a')) {
+			sets = sets || a.Text == "set"
+			if slices.Contains(hiddenUses, a.Text) || sets && (shell.ShortFlag(a.Text, 'x') || shell.ShortFlag(a.Text, 'a')) {
 				return true
 			}
 		}

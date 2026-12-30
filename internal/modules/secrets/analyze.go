@@ -6,7 +6,6 @@ package secrets
 
 import (
 	"fmt"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // Context is where a command runs and which rules apply.
@@ -26,11 +26,10 @@ type Context struct {
 	// inherits it from the host.
 	Environ []string
 
-	// dirs are the directories the command line has moved to so far; an empty
-	// one stands for a directory that cannot be told from the text.
-	dirs []string
-	// vars is set while a command line is judged.
-	vars *variables
+	// line is the command line as far as it is judged.
+	line shell.Line
+	// notes is set while a command line is judged.
+	notes *notes
 	// sent is set for a secret manager whose output only curl sees.
 	sent bool
 	// naming is set for an echo that writes into an ignore list.
@@ -45,78 +44,6 @@ type Decision struct {
 	Reason string
 }
 
-const maxDepth = 8
-
-// Command decides whether a shell command may run.
-func Command(cmd string, c Context) Decision {
-	c.vars = &variables{assigned: map[string][]string{}, shown: map[string]string{}, matched: map[string]match{}}
-	return c.command(cmd, 0)
-}
-
-func (c Context) command(cmd string, depth int) Decision {
-	if depth > maxDepth {
-		return deny("the command nests shells too deeply to check")
-	}
-	parser := syntax.NewParser(syntax.Variant(syntax.LangBash))
-	file, err := parser.Parse(strings.NewReader(cmd), "")
-	if err != nil {
-		return c.words(strings.Fields(cmd))
-	}
-	var d Decision
-	sent, refused := c.held(file)
-	var naming syntax.Command
-	syntax.Walk(file, func(n syntax.Node) bool {
-		if d.Deny {
-			return false
-		}
-		c.learn(n)
-		switch x := n.(type) {
-		case *syntax.Stmt:
-			d = c.stmt(x, depth)
-			if c.listsNames(x) {
-				naming = x.Cmd
-			}
-		case *syntax.BinaryCmd:
-			d = c.pipe(x, depth)
-		case *syntax.Redirect:
-			for _, s := range c.expand(x.Word) {
-				if strings.Contains(s, unknown) && !partialPath(s) {
-					continue
-				}
-				if x.Op == syntax.RdrIn || x.Op == syntax.RdrInOut {
-					d = c.path(s)
-				}
-				if !d.Deny && writeRedirects[x.Op] {
-					d = c.editPath(s)
-				}
-				if d.Deny {
-					break
-				}
-			}
-		case *syntax.CallExpr:
-			judged := c
-			judged.naming = naming == syntax.Command(x)
-			d = judged.call(x, depth)
-			c.dirs = c.moved(x)
-			sent = append(sent, c.sentByCurl(x)...)
-		case *syntax.CmdSubst:
-			if slices.Contains(sent, x) {
-				inner := c
-				inner.sent = true
-				d = inner.call(x.Stmts[0].Cmd.(*syntax.CallExpr), depth)
-				return false
-			}
-			if slices.Contains(refused, x) {
-				d = deny(heldReason)
-			}
-		case *syntax.DeclClause:
-			d = declaration(x)
-		}
-		return true
-	})
-	return d
-}
-
 // declaration denies export, declare and typeset when they only print:
 // no assignments, at most -p or -x.
 func declaration(x *syntax.DeclClause) Decision {
@@ -129,7 +56,7 @@ func declaration(x *syntax.DeclClause) Decision {
 		}
 		text := ""
 		if a.Value != nil {
-			text, _ = literal(a.Value)
+			text, _ = shell.Literal(a.Value)
 		} else if a.Name != nil {
 			text = a.Name.Value
 		}
@@ -140,32 +67,6 @@ func declaration(x *syntax.DeclClause) Decision {
 	return deny(x.Variant.Value + " prints every exported variable, secrets included")
 }
 
-func (c Context) call(x *syntax.CallExpr, depth int) Decision {
-	var vars []string
-	for _, w := range x.Args {
-		vars = append(vars, params(w)...)
-	}
-	for _, args := range c.readings(x.Args) {
-		if d := c.args(args, vars, depth); d.Deny {
-			return d
-		}
-	}
-	return Decision{}
-}
-
-// commandOf is the name of the command args start. When only the folder of
-// it is unknown, as in "$(brew --prefix)/bin/x", the name still counts; an
-// unknown name is empty.
-func commandOf(args []arg) string {
-	if args[0].lit {
-		return commandName(args[0].text)
-	}
-	if name := commandName(args[0].partial); !strings.Contains(name, unknown) {
-		return name
-	}
-	return ""
-}
-
 // Commands that only look at a file's name or metadata, never its content.
 var metaOnly = map[string]bool{
 	"ls": true, "stat": true, "test": true, "[": true, "[[": true, "du": true,
@@ -174,7 +75,6 @@ var metaOnly = map[string]bool{
 }
 
 var (
-	shells      = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "fish": true}
 	interpreter = regexp.MustCompile(`^(python[0-9.]*|node|nodejs|ruby|perl|php|deno|bun)$`)
 	codeFlags   = map[string]bool{"-c": true, "-e": true, "-E": true, "-r": true, "--eval": true, "-p": true}
 	globMeta    = regexp.MustCompile(`[*?\[]`)
@@ -202,18 +102,12 @@ var secretManagers = [][]string{
 	{"bw", "get"}, {"lpass", "show"},
 }
 
-func (c Context) args(args []arg, vars []string, depth int) Decision {
-	if len(args) == 0 {
-		return Decision{}
-	}
-	name := commandOf(args)
-	rest := args[1:]
-	c.notesTrace(name, rest)
-	if d, done := c.inside(name, args, vars, depth); done {
-		return d
-	}
-
+// run judges one command, apart from the commands inside it.
+func (c Context) run(call shell.Call) Decision {
+	name, rest := call.Name, call.Args
 	switch {
+	case name == "env":
+		return deny("env prints every environment variable, secrets included")
 	case name == "ps" && printsEnvironment(rest):
 		return deny("ps prints the environment of processes, secrets included")
 	case name == "printenv":
@@ -222,14 +116,14 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 			return deny("printenv prints every environment variable, secrets included")
 		}
 		for _, a := range names {
-			if rules.SecretName.MatchString(a.text) {
-				return deny(fmt.Sprintf("printenv %s prints a secret", c.show(a.text)))
+			if rules.SecretName.MatchString(a.Text) {
+				return deny(fmt.Sprintf("printenv %s prints a secret", c.show(a.Text)))
 			}
 		}
 	case name == "set" && len(rest) == 0:
 		return deny("set prints every shell variable, secrets included")
 	case prints(name):
-		for _, v := range vars {
+		for _, v := range call.Vars {
 			if rules.SecretName.MatchString(v) {
 				return deny(fmt.Sprintf("%s $%s prints a secret", name, v))
 			}
@@ -237,7 +131,7 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 	case interpreter.MatchString(name):
 		for i := range rest {
 			if src, ok := program(rest, i); ok {
-				if d := c.code(src.text + src.partial); d.Deny {
+				if d := c.code(src.Text + src.Partial); d.Deny {
 					return d
 				}
 			}
@@ -257,17 +151,17 @@ func (c Context) args(args []arg, vars []string, depth int) Decision {
 	printer := prints(name)
 	pattern := patternAt(name, rest)
 	for i, a := range rest {
-		text := a.text
+		text := a.Text
 		switch {
 		case i == pattern:
 			// It is looked for, not opened.
 			continue
-		case printer && a.expanded:
+		case printer && a.Expanded:
 			// It prints the path in the variable, not the file.
 			continue
-		case !a.lit && partialPath(a.partial):
-			text = a.partial
-		case !a.lit:
+		case !a.Lit && partialPath(a.Partial):
+			text = a.Partial
+		case !a.Lit:
 			continue
 		}
 		for _, cand := range c.candidates(text, name) {
@@ -306,11 +200,11 @@ func (c Context) code(src string) Decision {
 	return Decision{}
 }
 
-func secretManager(name string, rest []arg) Decision {
+func secretManager(name string, rest []shell.Arg) Decision {
 	for _, entry := range secretManagers {
 		words := entry[1:]
 		if option := words[len(words)-1]; strings.HasPrefix(option, "-") {
-			if !slices.ContainsFunc(rest, func(a arg) bool { return a.text == option }) {
+			if !slices.ContainsFunc(rest, func(a shell.Arg) bool { return a.Text == option }) {
 				continue
 			}
 			words = words[:len(words)-1]
@@ -323,11 +217,11 @@ func secretManager(name string, rest []arg) Decision {
 		return deny("kubectl get secret prints a stored secret")
 	}
 	if name == "security" {
-		words := slices.DeleteFunc(slices.Clone(rest), func(a arg) bool { return !a.lit || strings.HasPrefix(a.text, "-") })
-		if len(words) > 0 && strings.HasPrefix(words[0].text, "find-") && strings.HasSuffix(words[0].text, "-password") {
+		words := slices.DeleteFunc(slices.Clone(rest), func(a shell.Arg) bool { return !a.Lit || strings.HasPrefix(a.Text, "-") })
+		if len(words) > 0 && strings.HasPrefix(words[0].Text, "find-") && strings.HasSuffix(words[0].Text, "-password") {
 			for _, a := range rest {
-				if a.text == "-w" || a.text == "-g" {
-					return deny("security " + words[0].text + " " + a.text + " prints a Keychain password")
+				if a.Text == "-w" || a.Text == "-g" {
+					return deny("security " + words[0].Text + " " + a.Text + " prints a Keychain password")
 				}
 			}
 		}
@@ -348,10 +242,10 @@ var rawSecrets = regexp.MustCompile(`^/*api/v1/(?:watch/)?(?:namespaces/[^/]*/)?
 // kubectlSecret tells whether kubectl gets a secret. The first word after get
 // is a list of resource types, unless the words are type/name: then any of
 // them may be a secret.
-func kubectlSecret(args []arg) bool {
-	var rest []arg
+func kubectlSecret(args []shell.Arg) bool {
+	var rest []shell.Arg
 	for i := 0; i < len(args); i++ {
-		if kubectlValued[args[i].text] {
+		if kubectlValued[args[i].Text] {
 			i++
 			continue
 		}
@@ -360,16 +254,16 @@ func kubectlSecret(args []arg) bool {
 	if !selects(rest, []string{"get"}) {
 		return false
 	}
-	raw := slices.ContainsFunc(rest, func(a arg) bool { return strings.HasPrefix(a.text+a.partial, "--raw") })
+	raw := slices.ContainsFunc(rest, func(a shell.Arg) bool { return strings.HasPrefix(a.Text+a.Partial, "--raw") })
 	for _, a := range rest {
-		if raw && rawSecrets.MatchString(strings.TrimPrefix(a.text+a.partial, "--raw=")) {
+		if raw && rawSecrets.MatchString(strings.TrimPrefix(a.Text+a.Partial, "--raw=")) {
 			return true
 		}
-		types, _, named := strings.Cut(a.text+a.partial, "/")
+		types, _, named := strings.Cut(a.Text+a.Partial, "/")
 		for kind := range strings.SplitSeq(types, ",") {
 			// A type may carry its version and group: secrets.v1.
 			kind, _, _ = strings.Cut(strings.ToLower(kind), ".")
-			if (kind == "secret" || kind == "secrets") && (named || selects(rest, []string{"get", a.text})) {
+			if (kind == "secret" || kind == "secrets") && (named || selects(rest, []string{"get", a.Text})) {
 				return true
 			}
 		}
@@ -381,18 +275,18 @@ func kubectlSecret(args []arg) bool {
 // take a value is not known, so a word right after one may be its value or the
 // next word of the subcommand: both are tried. An argument that cannot be told
 // from the text is passed over.
-func selects(args []arg, words []string) bool {
+func selects(args []shell.Arg, words []string) bool {
 	if len(words) == 0 {
 		return true
 	}
 	afterOption := false
 	for i, a := range args {
 		switch {
-		case !a.lit:
+		case !a.Lit:
 			afterOption = false
-		case strings.HasPrefix(a.text, "-"):
-			afterOption = !strings.Contains(a.text, "=")
-		case a.text == words[0] && selects(args[i+1:], words[1:]):
+		case strings.HasPrefix(a.Text, "-"):
+			afterOption = !strings.Contains(a.Text, "=")
+		case a.Text == words[0] && selects(args[i+1:], words[1:]):
 			return true
 		case !afterOption:
 			return false
@@ -435,7 +329,7 @@ func (c Context) places(p string) []string {
 	if filepath.IsAbs(p) || p == "~" || strings.HasPrefix(p, "~/") {
 		return out
 	}
-	for _, dir := range c.dirs {
+	for _, dir := range c.line.Dirs() {
 		if dir != "" {
 			out = append(out, dir+string(filepath.Separator)+p)
 		}
@@ -522,17 +416,8 @@ func (c Context) editPath(p string) Decision {
 	return c.changePath(p)
 }
 
-// abs is p from the root on. It is not cleaned: whether a ".." can be folded
-// depends on the links before it, which the rules look at.
-func (c Context) abs(p string) string {
-	if p == "~" || strings.HasPrefix(p, "~/") {
-		return c.Home + p[1:]
-	}
-	if filepath.IsAbs(p) {
-		return p
-	}
-	return c.Cwd + string(filepath.Separator) + p
-}
+// abs is p from the root on, not cleaned.
+func (c Context) abs(p string) string { return shell.Line{Cwd: c.Cwd, Home: c.Home}.Abs(p) }
 
 // words is the fallback for a command the parser rejects: each word is
 // checked as a path, so a plain read still fails closed.
@@ -550,82 +435,18 @@ func (c Context) words(fields []string) Decision {
 }
 
 // skipOptions drops leading options, and assignments when env-style.
-func skipOptions(args []arg, assignments bool) []arg {
+func skipOptions(args []shell.Arg, assignments bool) []shell.Arg {
 	for i, a := range args {
 		switch {
-		case a.lit && strings.HasPrefix(a.text, "-"):
+		case a.Lit && strings.HasPrefix(a.Text, "-"):
 			continue
-		case assignments && a.lit && strings.Contains(a.text, "="):
+		case assignments && a.Lit && strings.Contains(a.Text, "="):
 			continue
 		default:
 			return args[i:]
 		}
 	}
 	return nil
-}
-
-// literal returns the text of a word that has no expansions in it.
-func literal(w *syntax.Word) (string, bool) {
-	if w == nil {
-		return "", false
-	}
-	var b strings.Builder
-	for _, part := range w.Parts {
-		switch p := part.(type) {
-		case *syntax.Lit:
-			b.WriteString(unescape(p.Value, ""))
-		case *syntax.SglQuoted:
-			b.WriteString(quoted(p))
-		case *syntax.DblQuoted:
-			for _, inner := range p.Parts {
-				lit, ok := inner.(*syntax.Lit)
-				if !ok {
-					return "", false
-				}
-				b.WriteString(unescape(lit.Value, "\"\\$`\n"))
-			}
-		default:
-			return "", false
-		}
-	}
-	return b.String(), true
-}
-
-// commandName is the bare name of a command word: its last path element,
-// with either separator, and without a Windows .exe suffix.
-func commandName(word string) string {
-	base := path.Base(strings.ReplaceAll(word, `\`, "/"))
-	// Where files ignore the letter case, CAT runs cat.
-	return rules.Fold(strings.TrimSuffix(strings.TrimSuffix(base, ".exe"), ".EXE"))
-}
-
-// unescape removes the backslashes bash removes: before any character outside
-// quotes (escapable empty), and only before the given characters inside
-// double quotes.
-func unescape(s, escapable string) string {
-	if !strings.Contains(s, `\`) {
-		return s
-	}
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\\' && i+1 < len(s) && (escapable == "" || strings.IndexByte(escapable, s[i+1]) >= 0) {
-			i++
-		}
-		b.WriteByte(s[i])
-	}
-	return b.String()
-}
-
-// params lists the variables a word expands.
-func params(w *syntax.Word) []string {
-	var out []string
-	syntax.Walk(w, func(n syntax.Node) bool {
-		if p, ok := n.(*syntax.ParamExp); ok && p.Param != nil {
-			out = append(out, p.Param.Value)
-		}
-		return true
-	})
-	return out
 }
 
 func deny(reason string) Decision {

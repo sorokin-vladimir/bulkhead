@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // writeRedirects are the redirections that open their target for writing.
@@ -33,7 +35,7 @@ var (
 )
 
 // writes denies a command that would change a read-only or a protected file.
-func (c Context) writes(name string, rest []arg) Decision {
+func (c Context) writes(name string, rest []shell.Arg) Decision {
 	var targets []string
 	tree := false
 	switch {
@@ -63,7 +65,7 @@ func (c Context) writes(name string, rest []arg) Decision {
 	case name == "patch" || name == "git" && appliesDiff(rest):
 		// The file to patch, or files that hold a diff.
 		for _, a := range rest {
-			for _, file := range []string{a.text, strings.TrimPrefix(a.text, "-i"), strings.TrimPrefix(a.text, "--input=")} {
+			for _, file := range []string{a.Text, strings.TrimPrefix(a.Text, "-i"), strings.TrimPrefix(a.Text, "--input=")} {
 				for _, text := range c.diffIn(file) {
 					if d := c.diff(text, rest); d.Deny {
 						return d
@@ -84,8 +86,8 @@ func (c Context) writes(name string, rest []arg) Decision {
 		targets = operands(rest)
 	case name == "dd":
 		for _, a := range rest {
-			if a.lit && strings.HasPrefix(a.text, "of=") {
-				targets = append(targets, strings.TrimPrefix(a.text, "of="))
+			if a.Lit && strings.HasPrefix(a.Text, "of=") {
+				targets = append(targets, strings.TrimPrefix(a.Text, "of="))
 			}
 		}
 	}
@@ -104,7 +106,7 @@ func (c Context) writes(name string, rest []arg) Decision {
 
 // changes denies changing a protected file among targets. Prose and a word
 // that only reads like a protected folder pass, as they do for a read.
-func (c Context) changes(name string, rest []arg, targets []string) Decision {
+func (c Context) changes(name string, rest []shell.Arg, targets []string) Decision {
 	strict := takesCommand(name, rest)
 	for _, t := range targets {
 		for _, cand := range c.candidates(t, name) {
@@ -120,38 +122,38 @@ func (c Context) changes(name string, rest []arg, targets []string) Decision {
 }
 
 // operands are the literal arguments that are not options; after "--" all are.
-func operands(args []arg) []string {
+func operands(args []shell.Arg) []string {
 	var out []string
 	opts := true
 	for _, a := range args {
-		if !a.lit {
+		if !a.Lit {
 			continue
 		}
-		if opts && a.text == "--" {
+		if opts && a.Text == "--" {
 			opts = false
 			continue
 		}
-		if opts && strings.HasPrefix(a.text, "-") {
+		if opts && strings.HasPrefix(a.Text, "-") {
 			continue
 		}
-		out = append(out, a.text)
+		out = append(out, a.Text)
 	}
 	return out
 }
 
 // inPlace reports a -i, -pi, -i.bak or --in-place option.
-func inPlace(args []arg) bool {
+func inPlace(args []shell.Arg) bool {
 	for _, a := range args {
-		if !a.lit {
+		if !a.Lit {
 			continue
 		}
-		if strings.HasPrefix(a.text, "--in-place") {
+		if strings.HasPrefix(a.Text, "--in-place") {
 			return true
 		}
 		// perl -Mstrict and -Ilib take a value that may contain an i.
-		short := strings.HasPrefix(a.text, "-") && !strings.HasPrefix(a.text, "--") &&
-			!strings.HasPrefix(a.text, "-M") && !strings.HasPrefix(a.text, "-I")
-		if short && strings.Contains(a.text, "i") {
+		short := strings.HasPrefix(a.Text, "-") && !strings.HasPrefix(a.Text, "--") &&
+			!strings.HasPrefix(a.Text, "-M") && !strings.HasPrefix(a.Text, "-I")
+		if short && strings.Contains(a.Text, "i") {
 			return true
 		}
 	}

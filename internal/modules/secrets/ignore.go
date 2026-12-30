@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // ignoreList matches files that list names to leave out: .gitignore,
@@ -29,32 +31,32 @@ func (c Context) listsNames(x *syntax.Stmt) bool {
 	if !ok || len(call.Args) == 0 || len(x.Redirs) == 0 {
 		return false
 	}
-	if name, lit := literal(call.Args[0]); !lit || !prints(name) {
+	if name, lit := shell.Literal(call.Args[0]); !lit || !prints(name) {
 		return false
 	}
 	return !slices.ContainsFunc(x.Redirs, func(r *syntax.Redirect) bool {
 		if r.Op != syntax.RdrOut && r.Op != syntax.AppOut || r.N != nil && r.N.Value != "1" {
 			return true
 		}
-		return slices.ContainsFunc(c.expand(r.Word), func(to string) bool { return !isIgnoreList(to) })
+		return slices.ContainsFunc(c.line.Expand(r.Word), func(to string) bool { return !isIgnoreList(to) })
 	})
 }
 
 // patternAt is the place of the pattern in a grep that looks through ignore
 // lists alone, as in grep -qxF .env .gitignore, or -1. Any option that might
 // take a value leaves the question open.
-func patternAt(name string, rest []arg) int {
+func patternAt(name string, rest []shell.Arg) int {
 	if name != "grep" && name != "egrep" && name != "fgrep" {
 		return -1
 	}
 	i := 0
-	for i < len(rest) && rest[i].lit && plainGrep.MatchString(rest[i].text) {
+	for i < len(rest) && rest[i].Lit && plainGrep.MatchString(rest[i].Text) {
 		i++
 	}
-	if i+1 >= len(rest) || strings.HasPrefix(rest[i].text+rest[i].partial, "-") {
+	if i+1 >= len(rest) || strings.HasPrefix(rest[i].Text+rest[i].Partial, "-") {
 		return -1
 	}
-	if slices.ContainsFunc(rest[i+1:], func(a arg) bool { return !a.lit || !isIgnoreList(a.text) }) {
+	if slices.ContainsFunc(rest[i+1:], func(a shell.Arg) bool { return !a.Lit || !isIgnoreList(a.Text) }) {
 		return -1
 	}
 	return i

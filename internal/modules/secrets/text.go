@@ -4,11 +4,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
-	"mvdan.cc/sh/v3/syntax"
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // commandTakers run a command or a program they get as one word, so a space
@@ -22,9 +21,9 @@ var commandTakers = map[string]bool{
 
 // takesCommand reports whether an argument may hold a command: the command is
 // a command taker, or it starts a shell, as in docker exec app sh -c "...".
-func takesCommand(name string, rest []arg) bool {
-	return commandTakers[name] || slices.ContainsFunc(rest, func(a arg) bool {
-		return a.lit && shells[commandName(a.text)]
+func takesCommand(name string, rest []shell.Arg) bool {
+	return commandTakers[name] || slices.ContainsFunc(rest, func(a shell.Arg) bool {
+		return a.Lit && shell.Shells[shell.CommandName(a.Text)]
 	})
 }
 
@@ -34,7 +33,7 @@ func (c Context) freeText(s string) bool {
 	if !strings.ContainsAny(s, " \t\n") || mayExist(c.abs(s)) {
 		return false
 	}
-	for _, dir := range c.dirs {
+	for _, dir := range c.line.Dirs() {
 		if dir == "" {
 			return false
 		}
@@ -56,14 +55,14 @@ var cloudCLIs = map[string]bool{
 
 // bareWord reports whether s has nothing of a path in it but a name.
 func bareWord(s string) bool {
-	return !strings.HasPrefix(s, ".") && !strings.ContainsAny(s, `/\~`+unknown) && !globMeta.MatchString(s)
+	return !strings.HasPrefix(s, ".") && !strings.ContainsAny(s, `/\~`+shell.Unknown) && !globMeta.MatchString(s)
 }
 
 // onlyWord reports whether s, refused by d, is a word that happens to read
 // like a protected folder: the rule covers a folder's content, and there is
 // no such folder in any directory the command may run in.
 func (c Context) onlyWord(s string, d Decision) bool {
-	if !strings.HasSuffix(d.Rule, "/**") || !bareWord(s) || slices.Contains(c.dirs, "") {
+	if !strings.HasSuffix(d.Rule, "/**") || !bareWord(s) || slices.Contains(c.line.Dirs(), "") {
 		return false
 	}
 	return !slices.ContainsFunc(c.places(s), mayExist)
@@ -73,57 +72,4 @@ func (c Context) onlyWord(s string, d Decision) bool {
 func mayExist(p string) bool {
 	_, err := os.Lstat(p)
 	return err == nil || errors.Is(err, fs.ErrPermission)
-}
-
-// moved returns c.dirs extended by the target of x when x is a cd or pushd.
-func (c Context) moved(x *syntax.CallExpr) []string {
-	if len(x.Args) == 0 {
-		return c.dirs
-	}
-	if name, ok := literal(x.Args[0]); !ok || (name != "cd" && name != "pushd") {
-		return c.dirs
-	}
-	words := x.Args[1:]
-	for len(words) > 0 {
-		if option, ok := literal(words[0]); !ok || option != "--" && option != "-P" && option != "-L" {
-			break
-		}
-		words = words[1:]
-	}
-	out := slices.Clone(c.dirs)
-	targets := []string{"~"}
-	switch len(words) {
-	case 0:
-	case 1:
-		targets = c.expand(words[0])
-	default:
-		return append(out, "")
-	}
-	for _, target := range targets {
-		dir := ""
-		if target == "~" {
-			out = append(out, c.Home)
-		}
-		// "-" and "~user" need the shell's state to resolve.
-		known := strings.HasPrefix(target, "~/") || !strings.HasPrefix(target, "~") && !strings.HasPrefix(target, "-")
-		if target != "" && known && !strings.Contains(target, unknown) {
-			dir = c.from(target)
-		}
-		out = append(out, dir)
-	}
-	return out
-}
-
-// from resolves a cd target against the directory the line is in by now; it
-// is empty when that directory is unknown.
-func (c Context) from(target string) string {
-	if len(c.dirs) == 0 || filepath.IsAbs(target) || strings.HasPrefix(target, "~/") {
-		// Unlike other commands, cd folds ".." in the text of the path.
-		return filepath.Clean(c.abs(target))
-	}
-	last := c.dirs[len(c.dirs)-1]
-	if last == "" {
-		return ""
-	}
-	return filepath.Join(last, target)
 }

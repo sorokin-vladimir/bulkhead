@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // maxCopied is how many files of a copied folder are looked at.
@@ -31,10 +32,10 @@ var rsyncValues = map[string]bool{
 // copies denies a cp, mv, ln, rsync, install or ditto that would put a file
 // in the place of a read-only one. It looks into the folders it copies, so
 // one that brings nothing of the kind passes.
-func (c Context) copies(name string, args []arg) Decision {
-	var kept []arg
+func (c Context) copies(name string, args []shell.Arg) Decision {
+	var kept []shell.Arg
 	for i := 0; i < len(args); i++ {
-		if name == "rsync" && rsyncValues[args[i].text] {
+		if name == "rsync" && rsyncValues[args[i].Text] {
 			i++
 			continue
 		}
@@ -44,7 +45,7 @@ func (c Context) copies(name string, args []arg) Decision {
 	if dst == "" {
 		return Decision{}
 	}
-	if name == "rsync" && slices.ContainsFunc(kept, func(a arg) bool { return strings.HasPrefix(a.text, "--del") }) {
+	if name == "rsync" && slices.ContainsFunc(kept, func(a shell.Arg) bool { return strings.HasPrefix(a.Text, "--del") }) {
 		// It removes from the destination what the source does not have.
 		if d := c.writePath(dst, true); d.Deny {
 			return d
@@ -66,7 +67,7 @@ func (c Context) copies(name string, args []arg) Decision {
 }
 
 // lands judges copying from into or over to.
-func (c Context) lands(name string, args []arg, from, to string) Decision {
+func (c Context) lands(name string, args []shell.Arg, from, to string) Decision {
 	base := path.Base(filepath.ToSlash(from))
 	// "x/." stands for what is in the folder; "x/" does for rsync, and for cp
 	// on macOS but not on Linux.
@@ -181,24 +182,24 @@ func (c Context) stat(p string) (fs.FileInfo, bool) {
 	return nil, false
 }
 
-func recursive(args []arg) bool {
-	return slices.ContainsFunc(args, func(a arg) bool {
-		if strings.HasPrefix(a.text, "--") {
-			return a.text == "--recursive" || a.text == "--archive"
+func recursive(args []shell.Arg) bool {
+	return slices.ContainsFunc(args, func(a shell.Arg) bool {
+		if strings.HasPrefix(a.Text, "--") {
+			return a.Text == "--recursive" || a.Text == "--archive"
 		}
-		return strings.HasPrefix(a.text, "-") && strings.ContainsAny(a.text, "rRa")
+		return strings.HasPrefix(a.Text, "-") && strings.ContainsAny(a.Text, "rRa")
 	})
 }
 
 // copyOperands splits the operands of a cp-like command into the sources and
 // the destination: the last one, or that of -t.
-func copyOperands(args []arg) (sources []string, dst string) {
+func copyOperands(args []shell.Arg) (sources []string, dst string) {
 	for i, a := range args {
 		switch {
-		case (a.text == "-t" || a.text == "--target-directory") && i+1 < len(args):
-			return operands(slices.Concat(args[:i], args[i+2:])), args[i+1].text
-		case strings.HasPrefix(a.text, "--target-directory="):
-			return operands(args), strings.TrimPrefix(a.text, "--target-directory=")
+		case (a.Text == "-t" || a.Text == "--target-directory") && i+1 < len(args):
+			return operands(slices.Concat(args[:i], args[i+2:])), args[i+1].Text
+		case strings.HasPrefix(a.Text, "--target-directory="):
+			return operands(args), strings.TrimPrefix(a.Text, "--target-directory=")
 		}
 	}
 	ops := operands(args)
@@ -213,7 +214,7 @@ func copyOperands(args []arg) (sources []string, dst string) {
 }
 
 // downloads are the files curl or wget writes.
-func downloads(name string, args []arg) []string {
+func downloads(name string, args []shell.Arg) []string {
 	var files, urls []string
 	dir, remote := "", name == "wget"
 	outLong, dirLong, outShort, dirShort := "--output", "--output-dir", "o", ""
@@ -221,10 +222,10 @@ func downloads(name string, args []arg) []string {
 		outLong, dirLong, outShort, dirShort = "--output-document", "--directory-prefix", "O", "P"
 	}
 	for i := 0; i < len(args); i++ {
-		text := args[i].text
+		text := args[i].Text
 		next := func() string {
 			if i++; i < len(args) {
-				return args[i].text
+				return args[i].Text
 			}
 			return ""
 		}
@@ -281,13 +282,13 @@ func downloads(name string, args []arg) []string {
 }
 
 // movesHooks denies pointing git at other hooks than the guarded ones.
-func movesHooks(args []arg) Decision {
+func movesHooks(args []shell.Arg) Decision {
 	ops := operands(args)
 	if len(ops) == 0 || ops[0] != "config" {
 		return Decision{}
 	}
 	at := slices.IndexFunc(ops, func(s string) bool { return strings.EqualFold(s, "core.hooksPath") })
-	unset := slices.ContainsFunc(args, func(a arg) bool { return strings.HasPrefix(a.text, "--unset") }) || slices.Contains(ops, "unset")
+	unset := slices.ContainsFunc(args, func(a shell.Arg) bool { return strings.HasPrefix(a.Text, "--unset") }) || slices.Contains(ops, "unset")
 	if at < 0 || at == len(ops)-1 && !unset {
 		return Decision{}
 	}

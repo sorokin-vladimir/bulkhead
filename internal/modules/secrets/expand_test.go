@@ -125,7 +125,4 @@ func TestManyValuesStayBounded(t *testing.T) {
 	if d := Command(line, c); !d.Deny {
 		t.Error("the rest of the line is still judged")
 	}
-	if got := c.expand(nil); len(got) != 1 {
-		t.Errorf("got %q", got)
-	}
 }

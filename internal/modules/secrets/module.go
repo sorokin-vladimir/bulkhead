@@ -10,6 +10,7 @@ import (
 	"github.com/sorokin-vladimir/bulkhead/internal/core"
 	"github.com/sorokin-vladimir/bulkhead/internal/keys"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // Name is the module's name in decisions, config and the log.
@@ -171,13 +172,13 @@ func keysCall(cmd string) (string, bool) {
 	}
 	var words []string
 	for _, w := range call.Args {
-		s, ok := literal(w)
+		s, ok := shell.Literal(w)
 		if !ok {
 			return "", false
 		}
 		words = append(words, s)
 	}
-	if commandName(words[0]) != "bulkhead" || words[1] != "keys" {
+	if shell.CommandName(words[0]) != "bulkhead" || words[1] != "keys" {
 		return "", false
 	}
 	return words[2], true

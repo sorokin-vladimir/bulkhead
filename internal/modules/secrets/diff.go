@@ -5,6 +5,8 @@ import (
 	"os"
 	"regexp"
 	"strings"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // maxDiff is how much of a file is searched for the names in a diff.
@@ -14,7 +16,7 @@ const maxDiff = 4 << 20
 var diffTarget = regexp.MustCompile(`(?m)^(?:\+\+\+|---|\*\*\*|Index:|rename to|copy to|diff --git \S+) +"?([^\t\r\n"]+)`)
 
 // appliesDiff reports a git command that changes files by a diff.
-func appliesDiff(args []arg) bool {
+func appliesDiff(args []shell.Arg) bool {
 	ops := operands(args)
 	return len(ops) > 0 && (ops[0] == "apply" || ops[0] == "am")
 }
@@ -22,14 +24,14 @@ func appliesDiff(args []arg) bool {
 // diff denies a patch that changes a read-only file. How many leading
 // folders are taken off its names depends on options, so each way counts.
 // args are those of the command, which may name the folder to work in.
-func (c Context) diff(text string, args []arg) Decision {
+func (c Context) diff(text string, args []shell.Arg) Decision {
 	dirs := []string{""}
 	for i, a := range args {
-		if (a.text == "-d" || a.text == "--directory") && i+1 < len(args) {
-			dirs = append(dirs, args[i+1].text+"/")
-		} else if dir, ok := strings.CutPrefix(a.text, "--directory="); ok {
+		if (a.Text == "-d" || a.Text == "--directory") && i+1 < len(args) {
+			dirs = append(dirs, args[i+1].Text+"/")
+		} else if dir, ok := strings.CutPrefix(a.Text, "--directory="); ok {
 			dirs = append(dirs, dir+"/")
-		} else if dir, ok := strings.CutPrefix(a.text, "-d"); ok && dir != "" {
+		} else if dir, ok := strings.CutPrefix(a.Text, "-d"); ok && dir != "" {
 			dirs = append(dirs, dir+"/")
 		}
 	}
