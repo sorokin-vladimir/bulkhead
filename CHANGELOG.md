@@ -2,6 +2,30 @@
 
 bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
 
+## 0.2.0 - 2026-12-30
+
+### Features
+
+- Hold the agent to rules about commands
+- Follow aliases in rules about commands
+- Report rules about commands in doctor
+
+### Fixes
+
+- Judge the commands of the Monitor tool
+
+### Performance
+
+- Read each address only once when masking
+
+### Refactoring
+
+- Move command parsing to its own package
+
+### Documentation
+
+- Describe the rules about commands
+
 ## 0.1.2 - 2026-12-30
 
 ### Fixes
