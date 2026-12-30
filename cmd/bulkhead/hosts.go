@@ -7,6 +7,7 @@ import (
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
 	"github.com/sorokin-vladimir/bulkhead/internal/core"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
+	"github.com/sorokin-vladimir/bulkhead/internal/host/antigravity"
 	"github.com/sorokin-vladimir/bulkhead/internal/host/claude"
 	"github.com/sorokin-vladimir/bulkhead/internal/host/codex"
 	"github.com/sorokin-vladimir/bulkhead/internal/modules"
@@ -27,6 +28,7 @@ func adapters(e env, cfg config.Config, probe bool) []host.Adapter {
 	return []host.Adapter{
 		claude.New(),
 		codex.New(e.codexHome, codexProbe).WithAskFallback(codexAsk),
+		antigravity.New(),
 	}
 }
 

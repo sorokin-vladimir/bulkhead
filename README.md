@@ -4,7 +4,7 @@
 
 > **Not publicly released yet.** Until 1.0, commands, config and behavior may change without notice. For now bulkhead does what [secret-guard](https://github.com/sorokin-vladimir/secret-guard) did and holds agents to your own rules about commands; more comes with 1.0.
 
-Keeps secret values out of AI coding agents' context, and the commands you ban from running. Claude Code and Codex first.
+Keeps secret values out of AI coding agents' context, and the commands you ban from running. For Claude Code and Codex, and from 0.2.1 for Antigravity.
 
 ## Modules
 
@@ -125,9 +125,9 @@ Run in the project root:
 bulkhead install
 ```
 
-It sets up every host you use, which it knows by `~/.claude` and `~/.codex` (or `$CODEX_HOME`), and every host the project already has hooks for. At the end it says which hosts were set up and which were skipped. `--host claude` or `--host codex` sets up that one only, found or not.
+It sets up every host you use, which it knows by `~/.claude`, `~/.codex` (or `$CODEX_HOME`) and `~/.gemini/antigravity-cli`, and every host the project already has hooks for. At the end it says which hosts were set up and which were skipped. `--host claude`, `--host codex` or `--host antigravity` sets up that one only, found or not.
 
-It writes `.claude/settings.json` for Claude Code, `.codex/config.toml` and `.codex/hooks.json` for Codex, and keeps your own entries in them. Next to the Claude Code settings it keeps `.claude/bulkhead.json`, the list of entries it added itself: when your config stops yielding a rule, `install` removes it, and only it, so a rule you wrote by hand stays. Commit these files: the whole team gets the protection, and so does every worktree. `--dry-run` shows what would be written.
+It writes `.claude/settings.json` for Claude Code, `.codex/config.toml` and `.codex/hooks.json` for Codex, `.agents/hooks.json` for Antigravity, and keeps your own entries in them. Next to the Claude Code settings it keeps `.claude/bulkhead.json`, the list of entries it added itself: when your config stops yielding a rule, `install` removes it, and only it, so a rule you wrote by hand stays. Commit these files: the whole team gets the protection, and so does every worktree. `--dry-run` shows what would be written.
 
 Codex needs two steps from you:
 
@@ -135,6 +135,8 @@ Codex needs two steps from you:
 - **Approve the hooks.** Open `/hooks` in Codex and trust the bulkhead hooks. Codex asks again whenever a hook changes.
 
 If you run Codex with full access (no sandbox), `install` leaves your mode alone and writes only the hooks.
+
+Antigravity gets only the hooks, at every level. Its CLI, its app and its IDE read the same file, but only the CLI is what bulkhead is written for. In its own list, `/hooks`, the entry is called `bulkhead`.
 
 Then check the result:
 
@@ -150,7 +152,7 @@ bulkhead doctor
 bulkhead install --user
 ```
 
-This writes into your own host settings, `~/.claude/settings.json` and `~/.codex/hooks.json`, and the hooks then run in every project, whether it has bulkhead or not. Nothing goes into the projects, so it protects you and not the others who work on them.
+This writes into your own host settings, `~/.claude/settings.json`, `~/.codex/hooks.json` and `~/.gemini/config/hooks.json`, and the hooks then run in every project, whether it has bulkhead or not. Nothing goes into the projects, so it protects you and not the others who work on them.
 
 Hosts hold fewer rules of their own here than in a project, and the hooks do the rest:
 
@@ -190,6 +192,7 @@ In Codex only the profile in `.codex/config.toml` is updated, from the next sess
 |---|---|---|
 | Claude Code | read bans, hooks, masking | plus the sandbox |
 | Codex | read bans if you already run in the sandbox, hooks, masking | the sandbox profile always |
+| Antigravity | hooks, masking | the same: its sandbox is yours to turn on |
 | Your workflow | unchanged | network asks about domains; `gh`, `docker`, `ssh`, `open` fail inside the sandbox |
 
 The default level adds protection without changing how the agent works. `--strict` adds a ban at the operating-system level: no process the agent starts can read a protected file, whatever the command looks like. Use it when that matters more to you than `gh` and `docker`.
@@ -225,7 +228,7 @@ deny = [
 ask = ["gh pr merge"]
 ```
 
-A command under `deny` does not run: the agent is told to leave it to you and to go on with the rest of the task. For one under `ask` Claude Code asks you every time. Codex hooks cannot ask, so there it is refused, unless you set `ask = "allow"` under `[codex]`.
+A command under `deny` does not run: the agent is told to leave it to you and to go on with the rest of the task. For one under `ask` Claude Code and Antigravity ask you every time. Codex hooks cannot ask, so there it is refused, unless you set `ask = "allow"` under `[codex]`.
 
 A rule is the words of a command:
 
@@ -415,6 +418,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 - **A very wide pattern outside the project is not masked.** Masking looks at 2000 files and folders at most for each `~/` or absolute pattern, since it runs on every call. What `~/**/*.vault` covers beyond that stays banned from reading, but its values are not looked for in output. Name the folder instead: `~/vault/**`.
 - **Some failures in Claude Code are not masked.** The output of a failed command stays as it is when the command replaces or kills its own shell (`exec`, `kill $$`), sets an `EXIT` trap of its own, or runs on Windows. The error of a failed MCP tool cannot be masked either. For failed commands in Codex this is not checked yet.
 - **The lines of a Monitor in Claude Code are not masked.** Its command is checked before it starts, like any other, but each line it prints reaches the agent as a message, which a hook cannot change.
+- **Antigravity runs a call when its hook is cut off.** It takes no failure of a hook for a refusal, so bulkhead answers with one itself when something goes wrong, also when it is not installed. What is left is a hook that is killed or runs out of its 90 seconds. At a session start nothing is said about outdated hooks either, since only the model would read it: `bulkhead doctor` tells.
 - **Codex shows the output of a running command unmasked.** It calls the hook only when the command ends, so what the agent reads before that, from a dev server for example, does not pass through bulkhead.
 - **Codex cuts the middle out of a long output before the hook gets it.** A piece of a known value or token next to the gap is masked from four characters on. The end of a token bulkhead does not know is masked there only when it looks like a secret.
 - **What an agent types into a running shell gets past the hooks in Codex.** An agent that starts `sh` and then sends it `git push` or `cat .env` is not stopped, and what comes back is not masked: Codex calls no hook for it.

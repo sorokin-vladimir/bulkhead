@@ -73,6 +73,9 @@ var guardReadonly = []string{
 	".codex/**",
 	"~/.codex/config.toml",
 	"~/.codex/hooks.json",
+	".agents/hooks.json",
+	"~/.gemini/config/hooks.json",
+	"~/.gemini/antigravity-cli/settings.json",
 	".git/hooks/**",
 }
 

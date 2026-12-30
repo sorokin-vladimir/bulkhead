@@ -22,24 +22,34 @@ var (
 	errPanic = errors.New("internal error")
 )
 
-// hookCmd answers one hook event read from stdin. Any error before a call
-// exits 2, which both hosts treat as a refusal, so a broken hook blocks
-// instead of passing. After a call it is too late to refuse: the output is
-// replaced as a whole.
+// hookCmd answers one hook event read from stdin. Any error before a call is
+// a refusal, so a broken hook blocks instead of passing: exit code 2, or an
+// answer that says so where the host does not go by the code. After a call it
+// is too late to refuse: the output is replaced as a whole.
 func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
 	fs := flag.NewFlagSet("hook", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	name := fs.String("host", "", "claude or codex")
+	name := fs.String("host", "", "the host that calls the hook")
 	if err := fs.Parse(args); err != nil {
+		return "", err
+	}
+	a, err := adapterNamed(e, config.Config{}, *name)
+	if err != nil {
+		return "", errors.New("hook " + err.Error())
+	}
+	var ev host.Event
+	refuse := func(err error) (string, error) {
+		if out := a.Refuse(ev.HookEventName, err); out != nil {
+			return string(out), nil
+		}
 		return "", err
 	}
 	input, err := io.ReadAll(stdin)
 	if err != nil {
-		return "", err
+		return refuse(err)
 	}
-	ev, err := host.Parse(input)
-	if err != nil {
-		return "", err
+	if ev, err = a.Parse(input); err != nil {
+		return refuse(err)
 	}
 	e.cwd = ev.Cwd
 	deadline := e.deadline
@@ -47,12 +57,13 @@ func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
 		deadline = hookDeadline
 	}
 	out, err := guarded(deadline, func() (string, error) { return answer(e, *name, ev) })
-	if err == nil || ev.HookEventName != "PostToolUse" || ev.ToolResponse == nil {
-		return out, err
-	}
-	a, nameErr := adapterNamed(e, config.Config{}, *name)
-	if nameErr != nil {
-		return "", err
+	switch {
+	case err == nil && out == "":
+		return string(a.Nothing()), nil
+	case err == nil:
+		return out, nil
+	case ev.HookEventName != "PostToolUse" || ev.ToolResponse == nil:
+		return refuse(err)
 	}
 	data, err := a.Withhold(ev.ToolResponse)
 	return string(data), err

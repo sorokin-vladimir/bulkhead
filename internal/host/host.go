@@ -66,6 +66,11 @@ func Parse(input []byte) (Event, error) {
 	if err := json.Unmarshal(input, &ev); err != nil {
 		return Event{}, fmt.Errorf("hook input is not JSON: %w", err)
 	}
+	return ev.InDirectory()
+}
+
+// InDirectory is the event with the hook's own directory in place of none.
+func (ev Event) InDirectory() (Event, error) {
 	if ev.Cwd == "" {
 		cwd, err := os.Getwd()
 		if err != nil {
@@ -75,6 +80,23 @@ func Parse(input []byte) (Event, error) {
 	}
 	return ev, nil
 }
+
+// Parse implements Protocol.
+func (Host) Parse(input []byte) (Event, error) { return Parse(input) }
+
+// Nothing implements Protocol.
+func (Host) Nothing() []byte { return nil }
+
+// Message implements Protocol.
+func (Host) Message(lines []string) ([]byte, error) {
+	if len(lines) == 0 {
+		return nil, nil
+	}
+	return json.Marshal(map[string]string{"systemMessage": strings.Join(lines, " | ")})
+}
+
+// Refuse implements Protocol: exit code 2 does it.
+func (Host) Refuse(string, error) []byte { return nil }
 
 // Action turns a tool event into a core.Action; env is the environment the
 // hook inherited.

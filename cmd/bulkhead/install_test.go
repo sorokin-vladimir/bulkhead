@@ -233,7 +233,7 @@ func TestInstallWithoutHostSetsUpTheHostsInUse(t *testing.T) {
 				t.Errorf("%v %v: does not say %q: %s", tc.hosts, tc.args, s, r.stdout)
 			}
 		}
-		if len(tc.args) > 0 && strings.Contains(r.stdout, "skipped") {
+		if slices.Contains(tc.args, "--host") && strings.Contains(r.stdout, "skipped") {
 			t.Errorf("%v %v: nothing is skipped: %s", tc.hosts, tc.args, r.stdout)
 		}
 	}

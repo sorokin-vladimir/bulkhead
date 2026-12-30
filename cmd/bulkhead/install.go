@@ -20,7 +20,7 @@ func installCmd(args []string, e env) (string, int, error) {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	name := ""
-	fs.Func("host", "claude or codex; every host in use when left out", func(s string) error {
+	fs.Func("host", "one host; every host in use when left out", func(s string) error {
 		if name != "" {
 			return errors.New("only one host can be named; run install without --host to set up every host you use")
 		}

@@ -15,6 +15,16 @@ import (
 // Protocol is a host's hook protocol: Host implements it.
 type Protocol interface {
 	Name() string
+	// Parse reads the event a hook gets on stdin.
+	Parse(input []byte) (Event, error)
+	// Nothing is the output of a hook that has nothing to say.
+	Nothing() []byte
+	// Message is the output of a session start with lines only the person
+	// sees, where the host can show such.
+	Message(lines []string) ([]byte, error)
+	// Refuse is the output for a hook that failed with err, or nil where the
+	// host takes exit code 2 for a refusal. event may be unknown.
+	Refuse(event string, err error) []byte
 	Action(ev Event, env []string) core.Action
 	Pre(d core.Decision) ([]byte, error)
 	Post(out any, changed bool) ([]byte, error)

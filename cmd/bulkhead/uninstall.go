@@ -22,7 +22,7 @@ func uninstallCmd(args []string, e env) (string, int, error) {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	user := fs.Bool("user", false, "take it out of your own host settings instead of the project's")
-	name := fs.String("host", "", "claude or codex; every host when left out")
+	name := fs.String("host", "", "one host; every host when left out")
 	if err := fs.Parse(args); err != nil {
 		return "", 0, err
 	}

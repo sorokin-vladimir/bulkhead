@@ -26,25 +26,28 @@ const (
 var commands = []command{
 	{
 		name: "install", group: groupProject,
-		synopsis: "install [--user] [--host claude|codex] [--strict] [--dry-run] [--rules-update install|report]",
+		synopsis: "install [--user] [--host NAME] [--strict] [--dry-run] [--rules-update install|report]",
 		summary:  "write the hosts' own rules and hooks into this project",
 		details: `Writes the hosts' own rules and bulkhead's hooks into the project:
 .claude/settings.json (and .claude/settings.local.json for rules from your
 user config) for Claude Code, .codex/config.toml and .codex/hooks.json for
-Codex. Your own entries stay. Next to the Claude Code settings it keeps
+Codex, .agents/hooks.json for Antigravity. Your own entries stay. Next to
+the Claude Code settings it keeps
 .claude/bulkhead.json, the entries it added, so a rule the config no longer
 yields is removed.
 
-Without --host it sets up every host you use, which it knows by ~/.claude and
-~/.codex (or $CODEX_HOME), and every host the project already has hooks for.
+Without --host it sets up every host you use, which it knows by ~/.claude,
+~/.codex (or $CODEX_HOME) and ~/.gemini/antigravity-cli, and every host the
+project already has hooks for.
 When one of them fails, the others are set up anyway and the exit code is 2.
 
 With --user it writes into your own host settings instead, which hold in every
 project: hooks and the rules that mean the same everywhere for Claude Code,
-hooks only for Codex.
+hooks only for the others.
 
   --user          set up all your projects at once; not with --strict
-  --host          set up this host only, found on this computer or not
+  --host          claude, codex or antigravity: set up this host only, found
+                  on this computer or not
   --strict       also turn the host's sandbox on; changes how the agent works
   --dry-run       show what would be written, write nothing
   --rules-update  install: a session start writes missing rules and removes
@@ -58,7 +61,7 @@ Examples:
 	},
 	{
 		name: "uninstall", group: groupProject,
-		synopsis: "uninstall [--user] [--host claude|codex]",
+		synopsis: "uninstall [--user] [--host NAME]",
 		summary:  "print the command that takes bulkhead out",
 		details: `Changes nothing itself. It prints a command that shows and makes the change,
 for you to run in your own terminal: it takes the hooks and the rules install
@@ -174,11 +177,11 @@ Examples:
 	},
 	{
 		name: "hook", group: groupOther,
-		synopsis: "hook --host claude|codex",
+		synopsis: "hook --host NAME",
 		summary:  "answer one hook event from stdin (the host calls it)",
 		details: `Reads one hook event as JSON from stdin and prints the answer for the host.
-Hosts call it through the hooks install writes; any error exits 2, which both
-hosts treat as a refusal.`,
+Hosts call it through the hooks install writes. An error is a refusal: exit code
+2, or an answer that says so for a host that does not go by the code.`,
 	},
 	{
 		name: "help", group: groupOther,

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
@@ -19,7 +17,16 @@ import (
 // Its only output is one line for the person: nothing goes to the model, so
 // the agent does not act on it.
 func sessionStart(e env, a host.Adapter, ev host.Event, set *rules.Set, cfg config.Config) (string, error) {
-	var lines []string
+	lines, err := sessionLines(e, a, ev, set, cfg)
+	if err != nil {
+		return "", err
+	}
+	out, err := a.Message(lines)
+	return string(out), err
+}
+
+// sessionLines does the work of sessionStart and returns what to tell.
+func sessionLines(e env, a host.Adapter, ev host.Event, set *rules.Set, cfg config.Config) (lines []string, err error) {
 	if err := a.Begin(e.environ, cfg.MaskFailed && cfg.SecretsEnabled); err != nil {
 		lines = append(lines, "bulkhead: the output of failed commands is not masked in this session: "+err.Error())
 	}
@@ -31,34 +38,25 @@ func sessionStart(e env, a host.Adapter, ev host.Event, set *rules.Set, cfg conf
 	}
 	// The other sources continue a session whose rules were checked.
 	if ev.Source != "startup" && ev.Source != "resume" {
-		return personMessage(lines)
+		return lines, nil
 	}
 	_ = journal.Clean(dir, time.Duration(cfg.LogMaxAgeDays)*24*time.Hour, int64(cfg.LogMaxSizeMB)<<20, time.Now())
 	u, own, err := userLevel(e)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if l := a.SyncUser(u, own.RulesUpdate == config.RulesInstall); l != "" {
 		lines = append(lines, l)
 	}
 	if atHome(e, set.Root()) {
-		return personMessage(lines)
+		return lines, nil
 	}
 	p, err := project(e, set, cfg)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if l := a.Sync(p, cfg.RulesUpdate == config.RulesInstall); l != "" {
 		lines = append(lines, l)
 	}
-	return personMessage(lines)
-}
-
-// personMessage is hook output with lines only the person sees.
-func personMessage(lines []string) (string, error) {
-	if len(lines) == 0 {
-		return "", nil
-	}
-	out, err := json.Marshal(map[string]string{"systemMessage": strings.Join(lines, " | ")})
-	return string(out), err
+	return lines, nil
 }
