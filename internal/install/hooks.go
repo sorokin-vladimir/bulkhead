@@ -13,7 +13,7 @@ import (
 const ourHook = "bulkhead hook"
 
 // Claude Code tools that read or write files or run commands.
-const claudePreMatcher = "Bash|PowerShell|Read|Grep|Glob|Edit|MultiEdit|Write|NotebookEdit"
+const claudePreMatcher = "Bash|PowerShell|Monitor|Read|Grep|Glob|Edit|MultiEdit|Write|NotebookEdit"
 
 // hookCommand fails closed when bulkhead is not on PATH. A missing command
 // exits 127, which a host treats as a hook error and lets the call through:

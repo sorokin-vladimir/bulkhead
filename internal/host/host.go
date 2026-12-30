@@ -91,7 +91,7 @@ func (h Host) Action(ev Event, env []string) core.Action {
 		return out
 	}
 	switch ev.ToolName {
-	case "Bash", "PowerShell":
+	case "Bash", "PowerShell", "Monitor":
 		a.Kind, a.Command = core.Command, str("command")
 	case "Read":
 		a.Kind, a.Paths = core.Read, nonEmpty(str("file_path"))

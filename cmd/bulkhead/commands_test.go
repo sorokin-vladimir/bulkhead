@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -68,6 +69,45 @@ func TestTheHookHoldsTheRulesAboutCommands(t *testing.T) {
 	}
 	if out := call(e, "log"); !strings.Contains(out.stdout, "commands/git push") {
 		t.Errorf("the journal names the rule: %+v", out)
+	}
+}
+
+// Every tool of Claude Code that takes a shell command has to reach the hook
+// and be judged as one.
+func TestEveryToolThatRunsACommandIsJudged(t *testing.T) {
+	e, root := setup(t)
+	writeUserConfig(t, e, pushRules)
+	if r := call(e, "install", "--host", "claude"); r.code != 0 {
+		t.Fatalf("install: %+v", r)
+	}
+	data, err := os.ReadFile(filepath.Join(root, ".claude", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings struct {
+		Hooks struct {
+			PreToolUse []struct {
+				Matcher string `json:"matcher"`
+			} `json:"PreToolUse"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(data, &settings); err != nil || len(settings.Hooks.PreToolUse) != 1 {
+		t.Fatalf("%v: %s", err, data)
+	}
+	matcher := regexp.MustCompile("^(?:" + settings.Hooks.PreToolUse[0].Matcher + ")$")
+	for _, tool := range []string{"Bash", "PowerShell", "Monitor"} {
+		if !matcher.MatchString(tool) {
+			t.Errorf("%s does not reach the hook", tool)
+		}
+		for _, cmd := range []string{"cat .env", "while true; do git push; sleep 60; done"} {
+			if d := preDecision(t, e, root, tool, map[string]any{"command": cmd}); d != "deny" {
+				t.Errorf("%s %q: got %s", tool, cmd, d)
+			}
+		}
+	}
+	// A Monitor may also listen to a socket, without any command.
+	if d := preDecision(t, e, root, "Monitor", map[string]any{"ws": map[string]any{"url": "wss://example.com"}}); d != "allow" {
+		t.Errorf("got %s", d)
 	}
 }
 
