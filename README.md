@@ -4,7 +4,7 @@
 
 > **Not publicly released yet.** Until 1.0, commands, config and behavior may change without notice. For now bulkhead does what [secret-guard](https://github.com/sorokin-vladimir/secret-guard) did and holds agents to your own rules about commands; more comes with 1.0.
 
-Keeps secret values out of AI coding agents' context, and the commands you ban from running. For Claude Code and Codex, and from 0.2.1 for Antigravity.
+Keeps secret values out of AI coding agents' context, and the commands you ban from running. For Claude Code and Codex, and from 0.2.1 for Antigravity, [not checked live yet](#limits).
 
 ## Modules
 
@@ -136,7 +136,7 @@ Codex needs two steps from you:
 
 If you run Codex with full access (no sandbox), `install` leaves your mode alone and writes only the hooks.
 
-Antigravity gets only the hooks, at every level. Its CLI, its app and its IDE read the same file, but only the CLI is what bulkhead is written for. In its own list, `/hooks`, the entry is called `bulkhead`.
+Antigravity support is new and [not checked live yet](#limits). It gets only the hooks, at every level. Its CLI, its app and its IDE read the same file, but only the CLI is what bulkhead is written for. In its own list, `/hooks`, the entry is called `bulkhead`.
 
 Then check the result:
 
@@ -418,6 +418,7 @@ Agents that do not read Claude Code or Codex settings, such as Copilot agent mod
 - **A very wide pattern outside the project is not masked.** Masking looks at 2000 files and folders at most for each `~/` or absolute pattern, since it runs on every call. What `~/**/*.vault` covers beyond that stays banned from reading, but its values are not looked for in output. Name the folder instead: `~/vault/**`.
 - **Some failures in Claude Code are not masked.** The output of a failed command stays as it is when the command replaces or kills its own shell (`exec`, `kill $$`), sets an `EXIT` trap of its own, or runs on Windows. The error of a failed MCP tool cannot be masked either. For failed commands in Codex this is not checked yet.
 - **The lines of a Monitor in Claude Code are not masked.** Its command is checked before it starts, like any other, but each line it prints reaches the agent as a message, which a hook cannot change.
+- **Antigravity is not checked live yet.** Its adapter follows the documentation of its hooks and passes tests against it, but no session of Antigravity has run with it. Until then, do not rely on it there.
 - **Antigravity runs a call when its hook is cut off.** It takes no failure of a hook for a refusal, so bulkhead answers with one itself when something goes wrong, also when it is not installed. What is left is a hook that is killed or runs out of its 90 seconds. At a session start nothing is said about outdated hooks either, since only the model would read it: `bulkhead doctor` tells.
 - **Codex shows the output of a running command unmasked.** It calls the hook only when the command ends, so what the agent reads before that, from a dev server for example, does not pass through bulkhead.
 - **Codex cuts the middle out of a long output before the hook gets it.** A piece of a known value or token next to the gap is masked from four characters on. The end of a token bulkhead does not know is masked there only when it looks like a secret.
