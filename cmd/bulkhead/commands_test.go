@@ -1,0 +1,125 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/config"
+)
+
+func writeUserConfig(t *testing.T, e env, text string) {
+	t.Helper()
+	path := config.UserPath(e.home)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// runs is what the hook of a host answers to a command, and why.
+func runs(t *testing.T, e env, root, hostName, cmd string) (decision, reason string) {
+	t.Helper()
+	in, _ := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "session_id": "s-1", "tool_use_id": cmd,
+		"tool_name": "Bash", "tool_input": map[string]any{"command": cmd}, "cwd": root})
+	var out, errOut bytes.Buffer
+	if code := runWithInput([]string{"hook", "--host", hostName}, e, bytes.NewReader(in), &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if out.Len() == 0 {
+		return "", ""
+	}
+	var v struct {
+		Hook struct {
+			Decision string `json:"permissionDecision"`
+			Reason   string `json:"permissionDecisionReason"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &v); err != nil {
+		t.Fatal(err)
+	}
+	return v.Hook.Decision, v.Hook.Reason
+}
+
+const pushRules = "[commands]\ndeny = [\"git push\"]\nask = [\"gh pr merge\"]\n"
+
+func TestTheHookHoldsTheRulesAboutCommands(t *testing.T) {
+	e, root := setup(t)
+	writeUserConfig(t, e, pushRules)
+	for _, hostName := range []string{"claude", "codex"} {
+		if d, reason := runs(t, e, root, hostName, "cd src && git push"); d != "deny" || !strings.Contains(reason, "the user's own rule") {
+			t.Errorf("%s: got %q %q", hostName, d, reason)
+		}
+		if d, _ := runs(t, e, root, hostName, "git status"); d != "" {
+			t.Errorf("%s: got %q for a command no rule names", hostName, d)
+		}
+	}
+	if d, reason := runs(t, e, root, "claude", "gh pr merge 5"); d != "ask" || !strings.Contains(reason, "needs your approval") {
+		t.Errorf("claude: got %q %q", d, reason)
+	}
+	// Codex hooks cannot ask.
+	if d, reason := runs(t, e, root, "codex", "gh pr merge 5"); d != "deny" || !strings.Contains(reason, "Do not look for another way") {
+		t.Errorf("codex: got %q %q", d, reason)
+	}
+	if out := call(e, "log"); !strings.Contains(out.stdout, "commands/git push") {
+		t.Errorf("the journal names the rule: %+v", out)
+	}
+}
+
+func TestTheModuleOfCommandsCanBeTurnedOff(t *testing.T) {
+	e, root := setup(t)
+	writeUserConfig(t, e, pushRules+"enabled = false\n")
+	if d, _ := runs(t, e, root, "claude", "git push"); d != "" {
+		t.Errorf("got %q", d)
+	}
+	// It takes nothing from the other module, and that one nothing from it.
+	if d, _ := runs(t, e, root, "claude", "cat .env"); d != "deny" {
+		t.Errorf("secrets: got %q", d)
+	}
+	writeUserConfig(t, e, "[secrets]\nenabled = false\n\n"+pushRules)
+	if d, _ := runs(t, e, root, "claude", "git push"); d != "deny" {
+		t.Errorf("commands without secrets: got %q", d)
+	}
+}
+
+func TestAProjectAddsRulesButLiftsNone(t *testing.T) {
+	e, root := setup(t)
+	writeUserConfig(t, e, pushRules)
+	projectConfig(t, root, "[commands]\ndeny = [\"npm publish\"]\nallow = [\"git push\"]\nenabled = false\n")
+	if d, _ := runs(t, e, root, "claude", "git push"); d != "deny" {
+		t.Errorf("git push: got %q", d)
+	}
+	if d, reason := runs(t, e, root, "claude", "npm publish"); d != "deny" || !strings.Contains(reason, "a rule of this project") {
+		t.Errorf("npm publish: got %q %q", d, reason)
+	}
+	writeUserConfig(t, e, pushRules+"allow = [\"npm publish\"]\n")
+	if d, _ := runs(t, e, root, "claude", "npm publish"); d != "" {
+		t.Errorf("the user lifts a rule of the project: got %q", d)
+	}
+}
+
+func TestCheckShowsWhatEachModuleDecides(t *testing.T) {
+	e, _ := setup(t)
+	writeUserConfig(t, e, pushRules)
+	r := call(e, "check", "--", "git", "push", "origin")
+	if r.code != 1 || !strings.Contains(r.stdout, "secrets: allow\n") || !strings.Contains(r.stdout, "commands: deny by rule \"git push\"") {
+		t.Errorf("got %+v", r)
+	}
+	if r := call(e, "check", "--", "git status"); r.code != 0 || r.stdout != "secrets: allow\ncommands: allow\n" {
+		t.Errorf("got %+v", r)
+	}
+}
+
+func TestARuleThatCannotWorkStopsTheHook(t *testing.T) {
+	e, _ := setup(t)
+	writeUserConfig(t, e, "[commands]\ndeny = [\"git push *\"]\n")
+	r := call(e, "check", "--", "ls")
+	if r.code != 2 || !strings.Contains(r.stderr, `write "git push", it covers any arguments`) {
+		t.Errorf("got %+v", r)
+	}
+}

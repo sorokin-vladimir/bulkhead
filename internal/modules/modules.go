@@ -2,9 +2,12 @@
 package modules
 
 import (
+	"github.com/sorokin-vladimir/bulkhead/internal/config"
 	"github.com/sorokin-vladimir/bulkhead/internal/core"
+	"github.com/sorokin-vladimir/bulkhead/internal/modules/commands"
 	"github.com/sorokin-vladimir/bulkhead/internal/modules/secrets"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // Enabled says which modules, and options of theirs, the config turned on.
@@ -16,6 +19,11 @@ type Enabled struct {
 	IgnoreFormats []string
 	// MaskNames is the mask_names setting; empty for the default.
 	MaskNames string
+	// DenyCommands, AskCommands and AllowCommands are the rules of the
+	// commands module. It runs only when there are some.
+	DenyCommands  []config.CommandRule
+	AskCommands   []config.CommandRule
+	AllowCommands []shell.Pattern
 }
 
 // All is every module on.
@@ -35,5 +43,9 @@ func Engine(set *rules.Set, home string, on Enabled) core.Engine {
 	if !on.Secrets {
 		s = s.GuardOnly()
 	}
-	return core.Engine{Modules: []core.Module{s}}
+	e := core.Engine{Modules: []core.Module{s}}
+	if len(on.DenyCommands)+len(on.AskCommands) > 0 {
+		e.Modules = append(e.Modules, commands.New(home, on.DenyCommands, on.AskCommands, on.AllowCommands))
+	}
+	return e
 }

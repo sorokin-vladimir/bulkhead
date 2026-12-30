@@ -159,6 +159,9 @@ var (
 		"watch": true, "ssh": true, "su": true, "script": true, "parallel": true, "entr": true,
 		"hyperfine": true, "tmux": true, "screen": true, "flock": true,
 	}
+	// starters are line takers that also start the command in their words,
+	// after so many words of their own: ssh HOST git status.
+	starters = map[string]int{"watch": 0, "entr": 0, "parallel": 0, "ssh": 1, "flock": 1}
 	// textTakers only print or search their arguments, or keep them.
 	textTakers = map[string]bool{"echo": true, "printf": true, "print": true, "git": true, "grep": true, "rg": true, "gh": true}
 	// envValues are the env options that take the next argument.
@@ -224,6 +227,13 @@ func (w Walker) inside(c Call) (stop, done bool) {
 				return true, true
 			}
 		}
+		if before, ok := starters[name]; ok && w.startAfter(rest, before, c.Vars) {
+			return true, true
+		}
+	case name == "trap":
+		if i := slices.IndexFunc(rest, func(a Arg) bool { return !a.Lit || !strings.HasPrefix(a.Text, "-") }); i >= 0 {
+			return w.deeper().command(rest[i].reparse()), true
+		}
 	}
 	if textTakers[name] || Shells[name] {
 		return false, false
@@ -256,6 +266,25 @@ func (w Walker) anyStart(rest []Arg, vars []string) bool {
 			break
 		}
 		afterOption = false
+	}
+	return false
+}
+
+// startAfter follows the command after some words of the starter's own. Any
+// option may take one more word, so the command may start that much later.
+func (w Walker) startAfter(rest []Arg, own int, vars []string) bool {
+	latest, words := own, 0
+	for i, a := range rest {
+		if a.Lit && strings.HasPrefix(a.Text, "-") {
+			latest++
+			continue
+		}
+		if words >= own && w.deeper().args(rest[i:], vars) {
+			return true
+		}
+		if words++; words > latest {
+			break
+		}
 	}
 	return false
 }

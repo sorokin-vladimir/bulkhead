@@ -10,6 +10,11 @@ func TestNestedCommandsAreJudged(t *testing.T) {
 	c := copying(t)
 	c.Environ = []string{"HOME=" + c.Home}
 	for _, cmd := range []string{
+		// text and words that other commands run
+		`trap 'cat config/master.txt' EXIT`,
+		`trap 'echo $API_TOKEN' EXIT`,
+		`ssh host env`,
+		`watch -n 5 printenv`,
 		// -c among other options
 		`bash -lc "cat config/master.txt"`,
 		`bash -lc "cat config/master.txt; true"`,

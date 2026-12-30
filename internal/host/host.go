@@ -146,7 +146,8 @@ func (h Host) Sent(v core.Verdict) core.Verdict {
 func (h Host) Pre(d core.Decision) ([]byte, error) {
 	v, reason := h.Sent(d.Verdict), d.Reason
 	if v != d.Verdict {
-		reason = "this needs your confirmation, which " + h.name + " hooks cannot ask for, so it is refused: " + reason
+		reason = "this needs your confirmation, which " + h.name + " hooks cannot ask for, so it is refused: " + reason +
+			". Do not look for another way: tell the user what you wanted to do and leave it to them"
 	}
 	if v == core.Allow {
 		return nil, nil

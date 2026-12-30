@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
 // Sources of a config entry.
@@ -25,6 +27,12 @@ const (
 // Entry is one pattern and the file it came from.
 type Entry struct {
 	Pattern string
+	Source  string
+}
+
+// CommandRule is a rule about a command and the file it came from.
+type CommandRule struct {
+	Pattern shell.Pattern
 	Source  string
 }
 
@@ -91,6 +99,14 @@ type Config struct {
 	// NamesOutput or NamesAll. A project may only widen it.
 	MaskNames string
 
+	CommandsEnabled bool
+	// DenyCommands must not run, AskCommands only when the person agrees.
+	DenyCommands []CommandRule
+	AskCommands  []CommandRule
+	// AllowCommands run whatever the other two say. Only the user config may
+	// name them.
+	AllowCommands []shell.Pattern
+
 	// CodexAsk is AskDeny or AskAllow.
 	CodexAsk string
 
@@ -117,6 +133,12 @@ type file struct {
 		IgnoreFormats []string `toml:"ignore_formats"`
 		MaskNames     string   `toml:"mask_names"`
 	} `toml:"secrets"`
+	Commands struct {
+		Enabled *bool    `toml:"enabled"`
+		Deny    []string `toml:"deny"`
+		Ask     []string `toml:"ask"`
+		Allow   []string `toml:"allow"`
+	} `toml:"commands"`
 	Codex struct {
 		Ask string `toml:"ask"`
 	} `toml:"codex"`
@@ -145,14 +167,15 @@ func ProjectPath(root string) string {
 // their configs add up too.
 func Load(home string, roots ...string) (Config, error) {
 	cfg := Config{
-		RulesUpdate:    RulesReport,
-		SecretsEnabled: true,
-		UseDefaults:    true,
-		MaskFailed:     true,
-		MaskNames:      NamesOutput,
-		CodexAsk:       AskDeny,
-		LogMaxAgeDays:  DefaultLogMaxAgeDays,
-		LogMaxSizeMB:   DefaultLogMaxSizeMB,
+		RulesUpdate:     RulesReport,
+		SecretsEnabled:  true,
+		UseDefaults:     true,
+		MaskFailed:      true,
+		MaskNames:       NamesOutput,
+		CommandsEnabled: true,
+		CodexAsk:        AskDeny,
+		LogMaxAgeDays:   DefaultLogMaxAgeDays,
+		LogMaxSizeMB:    DefaultLogMaxSizeMB,
 	}
 	type layer struct {
 		path string
@@ -269,6 +292,38 @@ func (cfg *Config) apply(f file, user bool, md toml.MetaData) error {
 			for _, p := range s.Allow {
 				cfg.Allow = append(cfg.Allow, Entry{p, source})
 			}
+		}
+	}
+
+	if c := f.Commands; c.Enabled != nil {
+		switch {
+		case user:
+			cfg.CommandsEnabled = *c.Enabled
+		case !*c.Enabled:
+			ignore("commands.enabled", reasonWeakens)
+		}
+	}
+	for _, list := range []struct {
+		key   string
+		texts []string
+		add   func(shell.Pattern)
+	}{
+		{"commands.deny", f.Commands.Deny, func(p shell.Pattern) { cfg.DenyCommands = append(cfg.DenyCommands, CommandRule{p, source}) }},
+		{"commands.ask", f.Commands.Ask, func(p shell.Pattern) { cfg.AskCommands = append(cfg.AskCommands, CommandRule{p, source}) }},
+		{"commands.allow", f.Commands.Allow, func(p shell.Pattern) { cfg.AllowCommands = append(cfg.AllowCommands, p) }},
+	} {
+		if list.key == "commands.allow" && !user {
+			if len(list.texts) > 0 {
+				ignore(list.key, reasonWeakens)
+			}
+			continue
+		}
+		for _, text := range list.texts {
+			p, err := shell.ParsePattern(text)
+			if err != nil {
+				return fmt.Errorf("%s has %q: %w", list.key, text, err)
+			}
+			list.add(p)
 		}
 	}
 
