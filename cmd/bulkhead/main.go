@@ -199,7 +199,7 @@ func checkCommand(cmd string, e env) (string, int, error) {
 	for _, h := range adapters(e, cfg, false) {
 		// The hosts differ only in this: with aliases more is refused.
 		if on.Aliases == nil && h.InUse(e.home) {
-			on.Aliases = h.Aliases(e.home, e.environ)
+			on.Aliases = h.Aliases(e.home, e.environ).Find
 		}
 	}
 	var b strings.Builder

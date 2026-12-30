@@ -33,6 +33,10 @@ func doctorCmd(args []string, e env) (string, int, error) {
 		Ignored:  cfg.Ignored,
 		MaskDocs: cfg.MaskDocs,
 		Formats:  cfg.IgnoreFormats,
+
+		DenyCommands: len(cfg.DenyCommands),
+		AskCommands:  len(cfg.AskCommands),
+		CommandsOff:  !cfg.CommandsEnabled,
 	})
 	code := 0
 	if slices.ContainsFunc(findings, func(f doctor.Finding) bool { return f.Status == doctor.Fail }) {

@@ -42,9 +42,8 @@ type Adapter interface {
 	// SessionDir is the directory the session started in, from the hook's
 	// environment, or nothing when the host does not tell.
 	SessionDir(environ []string) string
-	// Aliases looks up the shell aliases the agent's commands may use; nil
-	// when the host runs them without any.
-	Aliases(home string, environ []string) func(name string) (string, bool)
+	// Aliases are the shell aliases the agent's commands may use.
+	Aliases(home string, environ []string) Aliases
 	// Begin sets up a session of the host. With maskFailed it makes sure the
 	// output of failed commands gets masked too, where the host needs that.
 	Begin(environ []string, maskFailed bool) error
@@ -75,6 +74,15 @@ type Adapter interface {
 	// them.
 	Remove(root string) ([]Edit, error)
 	RemoveUser(home string) ([]Edit, error)
+}
+
+// Aliases are the aliases of the shell a host runs commands in.
+type Aliases struct {
+	// Find gives the text of one; nil when the host runs commands without
+	// any.
+	Find func(name string) (string, bool)
+	// Readable tells whether the place the host keeps them in was found.
+	Readable func() bool
 }
 
 // Edit is a change of one host file that nobody has made yet.

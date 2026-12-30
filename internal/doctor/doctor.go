@@ -37,6 +37,7 @@ const (
 	CheckRules       = "rules"
 	CheckHosts       = "hosts"
 	CheckConfig      = "config"
+	CheckCommands    = "commands"
 	CheckHooks       = host.CheckHooks
 	CheckCommitted   = "committed"
 	CheckMasking     = "masking"
@@ -64,6 +65,10 @@ type Env struct {
 	MaskDocs bool
 	// Formats is the ignore_formats setting.
 	Formats []string
+	// DenyCommands and AskCommands count the rules about commands, and
+	// CommandsOff tells that the person turned their module off.
+	DenyCommands, AskCommands int
+	CommandsOff               bool
 }
 
 // Run performs every check. The findings come in the order of their groups.
@@ -90,6 +95,9 @@ func Run(e Env) []Finding {
 		out = append(out, f)
 	}
 	if f, ok := formats(e); ok {
+		out = append(out, f)
+	}
+	if f, ok := commands(e); ok {
 		out = append(out, f)
 	}
 	out = append(out, legacyConfigs(e, p)...)
@@ -202,6 +210,33 @@ func formats(e Env) (Finding, bool) {
 	}
 	f.Summary = "no format is called this"
 	return f, len(f.Items) > 0
+}
+
+// commands counts the rules about commands. A host that runs them with shell
+// aliases bulkhead cannot read lets an alias past them, so it is named.
+func commands(e Env) (Finding, bool) {
+	if e.DenyCommands+e.AskCommands == 0 {
+		return Finding{}, false
+	}
+	asks := " ask first"
+	if e.AskCommands == 1 {
+		asks = " asks first"
+	}
+	f := Finding{Status: OK, Group: host.Settings, Check: CheckCommands, Title: "commands",
+		Summary: strconv.Itoa(e.DenyCommands) + " banned, " + strconv.Itoa(e.AskCommands) + asks}
+	if e.CommandsOff {
+		f.Status = Warn
+		f.Summary += ", but the module is turned off in your user config"
+		return f, true
+	}
+	for _, h := range e.Hosts {
+		if a := h.Aliases(e.Home, e.Environ); a.Find != nil && h.InUse(e.Home) && !a.Readable() {
+			f.Status = Warn
+			f.Advice = "no shell aliases of " + h.Title() + " could be read, so an alias such as gp for git push gets past the rules there; " +
+				"it writes them down when a session starts"
+		}
+	}
+	return f, true
 }
 
 // legacyConfigs reports secret-guard's configs, which bulkhead does not read:

@@ -62,6 +62,34 @@ func (f *fixture) run() []Finding {
 	return Run(e)
 }
 
+// The rules about commands are counted, and a host whose shell aliases cannot
+// be read is named: there an alias gets past them.
+func TestCommandRulesAreReported(t *testing.T) {
+	f := newFixture(t)
+	if _, ok := find(f.run(), CheckCommands); ok {
+		t.Error("without rules there is nothing to say")
+	}
+	f.env.DenyCommands, f.env.AskCommands = 2, 1
+	x, ok := find(f.run(), CheckCommands)
+	if !ok || x.Status != Warn || !strings.Contains(x.Summary, "2 banned, 1 asks first") || !strings.Contains(x.Advice, "Claude Code") {
+		t.Errorf("no snapshot: got %+v", x)
+	}
+	dir := filepath.Join(f.env.Home, ".claude", "shell-snapshots")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "snapshot-zsh-a.sh"), []byte("# Snapshot file\n# Aliases\nalias -- g=git\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if x, _ := find(f.run(), CheckCommands); x.Status != OK || x.Advice != "" {
+		t.Errorf("with a snapshot: got %+v", x)
+	}
+	f.env.CommandsOff = true
+	if x, _ := find(f.run(), CheckCommands); x.Status != Warn || !strings.Contains(x.Summary, "turned off") {
+		t.Errorf("turned off: got %+v", x)
+	}
+}
+
 func (f *fixture) write(rel, text string) {
 	f.t.Helper()
 	p := filepath.Join(f.root, rel)

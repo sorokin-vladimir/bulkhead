@@ -109,7 +109,7 @@ func answer(e env, name string, ev host.Event) (string, error) {
 		return sessionStart(e, a, ev, set, cfg)
 	}
 	on := enabled(cfg)
-	on.Aliases = a.Aliases(e.home, e.environ)
+	on.Aliases = a.Aliases(e.home, e.environ).Find
 	engine := modules.Engine(set, e.home, on)
 	rec := newRecorder(e, a, ev, cfg)
 	if cfg.LogVerbose {

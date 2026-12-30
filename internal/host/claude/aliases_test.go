@@ -47,7 +47,7 @@ func TestAliasesComeFromTheShellSnapshot(t *testing.T) {
 	dir := filepath.Join(home, ".claude")
 	snapshot(t, dir, "snapshot-zsh-new.sh", snapshotText, time.Minute)
 	snapshot(t, dir, "snapshot-zsh-old.sh", "\n# Aliases\nalias -- gp='git pull'\nalias -- gone='ls'\n", time.Hour)
-	find := New().Aliases(home, nil)
+	find := New().Aliases(home, nil).Find
 	for name, want := range map[string]string{
 		"g": "git", "gp": "git push", "_": "sudo ", "...": "../..", "quoted": `awk '{print $1}' | sort`, "ll": "ls -l",
 	} {
@@ -65,18 +65,18 @@ func TestAliasesComeFromTheShellSnapshot(t *testing.T) {
 func TestAliasesFollowTheConfigFolder(t *testing.T) {
 	dir := t.TempDir()
 	snapshot(t, dir, "snapshot-bash-a.sh", snapshotText, 0)
-	if got, _ := New().Aliases(t.TempDir(), []string{"CLAUDE_CONFIG_DIR=" + dir})("gp"); got != "git push" {
+	if got, _ := New().Aliases(t.TempDir(), []string{"CLAUDE_CONFIG_DIR=" + dir}).Find("gp"); got != "git push" {
 		t.Errorf("got %q", got)
 	}
 }
 
 func TestWithoutASnapshotThereAreNoAliases(t *testing.T) {
 	home := t.TempDir()
-	if _, ok := New().Aliases(home, nil)("gp"); ok {
+	if _, ok := New().Aliases(home, nil).Find("gp"); ok {
 		t.Error("no snapshot, no alias")
 	}
 	snapshot(t, filepath.Join(home, ".claude"), "snapshot-zsh-x.sh", "alias -- gp='git push'\n", 0)
-	if _, ok := New().Aliases(home, nil)("gp"); ok {
+	if _, ok := New().Aliases(home, nil).Find("gp"); ok {
 		t.Error("a file of another form gives none")
 	}
 }

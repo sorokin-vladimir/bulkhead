@@ -8,6 +8,7 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
+	"github.com/sorokin-vladimir/bulkhead/internal/host"
 	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
@@ -22,12 +23,16 @@ const snapshotGlob = "shell-snapshots/snapshot-*.sh"
 const aliasSection = "\n# Aliases\n"
 
 // Aliases implements host.Adapter. The snapshot is read at the first question.
-func (Adapter) Aliases(home string, environ []string) func(name string) (string, bool) {
+func (Adapter) Aliases(home string, environ []string) host.Aliases {
+	// The section with the line break in front, or nothing.
 	text := sync.OnceValue(func() string {
-		_, after, _ := strings.Cut(newestSnapshot(home, environ), aliasSection)
+		_, after, ok := strings.Cut(newestSnapshot(home, environ), aliasSection)
+		if !ok {
+			return ""
+		}
 		return "\n" + after
 	})
-	return func(name string) (string, bool) {
+	find := func(name string) (string, bool) {
 		if name == "" || strings.ContainsAny(name, "/\n= ") {
 			return "", false
 		}
@@ -41,6 +46,7 @@ func (Adapter) Aliases(home string, environ []string) func(name string) (string,
 		}
 		return "", false
 	}
+	return host.Aliases{Find: find, Readable: func() bool { return text() != "" }}
 }
 
 // newestSnapshot is the text of the snapshot written last. Which one belongs
