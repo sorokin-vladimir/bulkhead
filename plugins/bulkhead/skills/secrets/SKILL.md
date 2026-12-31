@@ -21,6 +21,7 @@ bulkhead keeps secret values (`.env`, keys, credentials) out of your context. Th
   - `FILE:secrets/prod`: from this protected file, which gives no key. This kind can be a guess. When the hidden text is plainly no secret, such as a name or a version, tell the person so, and that if nothing in the whole file is secret they can open it (see below). That opens every value in the file, so the decision is theirs.
 - **A file you edit has a stub in what you saw of it:** the file holds the real value, and a stub written there would destroy it. Change the lines around it with a small edit whose old and new text both leave that line out. When the line itself has to change, describe the change to the person.
 - **`[bulkhead: the command failed with exit code N]` at the end of output:** the command failed, although the call counts as successful, also for a background command reported as finished with code 0. Go by this line. It is not part of the program's own output.
+- **A Monitor goes quiet or never reports its end:** a line with a secret in it is held back whole, and only the person is told. Read the Monitor's output file: every line is there, with the value masked.
 - **A key is missing or needs a new value:** tell the person which key, in which file, and what it is for. They edit the file, or create it when there is none yet: give them the command, such as `cp .env.example .env`. Templates such as `.env.example` you edit yourself, unless the person protected that one too.
 
 ## Choosing what is protected

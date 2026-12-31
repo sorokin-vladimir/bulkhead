@@ -73,6 +73,12 @@ const (
 	NamesAll    = "all"
 )
 
+// Values of prompts.
+const (
+	PromptsBlock = "block"
+	PromptsOff   = "off"
+)
+
 // Config is the merged bulkhead configuration.
 type Config struct {
 	// RulesUpdate is RulesInstall or RulesReport; the project's value wins.
@@ -98,6 +104,9 @@ type Config struct {
 	// MaskNames says where values are masked by the name next to them: NamesOff,
 	// NamesOutput or NamesAll. A project may only widen it.
 	MaskNames string
+	// Prompts is PromptsBlock or PromptsOff: whether a message with a secret
+	// in it is held back. A project may only turn it on.
+	Prompts string
 
 	CommandsEnabled bool
 	// DenyCommands must not run, AskCommands only when the person agrees.
@@ -132,6 +141,7 @@ type file struct {
 
 		IgnoreFormats []string `toml:"ignore_formats"`
 		MaskNames     string   `toml:"mask_names"`
+		Prompts       string   `toml:"prompts"`
 	} `toml:"secrets"`
 	Commands struct {
 		Enabled *bool    `toml:"enabled"`
@@ -167,6 +177,7 @@ func Default() Config {
 		UseDefaults:     true,
 		MaskFailed:      true,
 		MaskNames:       NamesOutput,
+		Prompts:         PromptsBlock,
 		CommandsEnabled: true,
 		CodexAsk:        AskDeny,
 		LogMaxAgeDays:   DefaultLogMaxAgeDays,
@@ -276,6 +287,19 @@ func (cfg *Config) apply(f file, user bool, md toml.MetaData) error {
 		case next < slices.Index(order, cfg.MaskNames):
 			ignore("secrets.mask_names", reasonWeakens)
 		}
+	}
+	switch s.Prompts {
+	case "":
+	case PromptsBlock:
+		cfg.Prompts = PromptsBlock
+	case PromptsOff:
+		if user {
+			cfg.Prompts = PromptsOff
+		} else {
+			ignore("secrets.prompts", reasonWeakens)
+		}
+	default:
+		return fmt.Errorf("secrets.prompts is %q, want %q or %q", s.Prompts, PromptsBlock, PromptsOff)
 	}
 	if len(s.IgnoreFormats) > 0 {
 		if user {

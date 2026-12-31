@@ -1,6 +1,9 @@
 package install
 
 import (
+	"encoding/json"
+	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -40,6 +43,52 @@ func TestHooksWithoutSessionStartAreOutdated(t *testing.T) {
 	}
 	if HooksCurrent([]byte(src), "claude") {
 		t.Error("hooks from before SessionStart are outdated")
+	}
+}
+
+// Unlike a call, a message goes through when bulkhead is gone: the person may
+// be asking the agent about just that.
+func TestThePromptHookLetsMessagesThroughWithoutBulkhead(t *testing.T) {
+	claude, _, err := Claude(nil, plan(), Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codex, _, err := CodexHooks(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"claude": claude, "codex": codex} {
+		var v struct {
+			Hooks map[string][]struct {
+				Matcher *string
+				Hooks   []struct{ Command, OnFailure string }
+			}
+		}
+		if err := json.Unmarshal(data, &v); err != nil {
+			t.Fatal(err)
+		}
+		groups := v.Hooks["UserPromptSubmit"]
+		if len(groups) != 1 || groups[0].Matcher != nil || groups[0].Hooks[0].OnFailure != "" {
+			t.Fatalf("%s: got %+v", name, groups)
+		}
+		command := groups[0].Hooks[0].Command
+		if !strings.Contains(command, "exec bulkhead hook --host "+name) {
+			t.Errorf("%s: got %s", name, command)
+		}
+		without := strings.Replace(string(data), "UserPromptSubmit", "Other", 1)
+		if HooksCurrent([]byte(without), name) {
+			t.Errorf("%s: hooks from before the check of messages are outdated", name)
+		}
+		if runtime.GOOS == "windows" {
+			continue
+		}
+		cmd := exec.Command("/bin/sh", "-c", command)
+		cmd.Env = []string{"PATH=/usr/bin:/bin"}
+		out, err := cmd.Output()
+		var answer map[string]string
+		if jsonErr := json.Unmarshal(out, &answer); err != nil || jsonErr != nil || !strings.Contains(answer["systemMessage"], "not checked for secrets") {
+			t.Errorf("%s: got %q, %v", name, out, err)
+		}
 	}
 }
 

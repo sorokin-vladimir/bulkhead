@@ -16,6 +16,10 @@ import (
 // does not answer. A host waits much longer, and then lets the call through.
 const hookDeadline = 60 * time.Second
 
+// promptDeadline is the same for a message: the person waits for it, and
+// Claude Code gives up after 30 s without a word about what was not checked.
+const promptDeadline = 10 * time.Second
+
 var (
 	errDeadline = errors.New("the hook took too long")
 	// The value of a panic may quote what was being read, so it is not shown.
@@ -56,12 +60,20 @@ func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
 	if deadline == 0 {
 		deadline = hookDeadline
 	}
+	if ev.HookEventName == host.PromptEvent {
+		deadline = min(deadline, promptDeadline)
+	}
 	out, err := guarded(deadline, func() (string, error) { return answer(e, *name, ev) })
 	switch {
 	case err == nil && out == "":
 		return string(a.Nothing()), nil
 	case err == nil:
 		return out, nil
+	case ev.HookEventName == host.PromptEvent:
+		// The one failure that refuses nothing: with a broken bulkhead the
+		// person could not even ask the agent for help.
+		data, err := a.Message([]string{"bulkhead: this message was not checked for secrets: " + err.Error() + ". Run bulkhead doctor"})
+		return string(data), err
 	case ev.HookEventName != "PostToolUse" || ev.ToolResponse == nil:
 		return refuse(err)
 	}
@@ -118,6 +130,9 @@ func answer(e env, name string, ev host.Event) (string, error) {
 	}
 	if ev.HookEventName == "SessionStart" {
 		return sessionStart(e, a, ev, set, cfg)
+	}
+	if ev.HookEventName == host.PromptEvent {
+		return promptAnswer(e, a, ev, set, cfg)
 	}
 	on := enabled(cfg)
 	on.Aliases = a.Aliases(e.home, e.environ).Find

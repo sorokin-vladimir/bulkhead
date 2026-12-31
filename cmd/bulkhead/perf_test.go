@@ -119,6 +119,13 @@ func TestHookTime(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The line of a secret is looked for only once there is one.
+	message, err := json.Marshal(map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "perf", "cwd": manySecrets,
+		"prompt": big + "ghp_" + strings.Repeat("aB3dE6gH9", 4)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	cases := []struct {
 		name  string
 		args  []string
@@ -135,6 +142,7 @@ func TestHookTime(t *testing.T) {
 		{"post: 200 secrets files", hook, event("PostToolUse", manySecrets, "ls", line), 15 * time.Millisecond},
 		{"post: 200 secrets files, 1 MB output", hook, event("PostToolUse", manySecrets, "ls", big), 22 * time.Millisecond},
 		{"post: 200 secrets files, verbose journal", hook, event("PostToolUse", manySecrets, "ls", line), 20 * time.Millisecond},
+		{"message: 200 secrets files, 1 MB, held back", hook, message, 50 * time.Millisecond},
 	}
 	verboseHome := t.TempDir()
 	settings := filepath.Join(verboseHome, ".config", "bulkhead", "config.toml")

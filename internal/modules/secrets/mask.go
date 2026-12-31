@@ -34,6 +34,9 @@ type Secret struct {
 	File string
 	// Guess is true when the value only looks like a secret.
 	Guess bool
+	// Sure is true when the value is a secret by its name or place, and not
+	// only one of the values of a protected file.
+	Sure bool
 }
 
 // stub is what the agent sees in place of a value.
@@ -237,7 +240,7 @@ func fileSecrets(set *rules.Set, name, abs string, docs bool) ([]Secret, core.So
 		}
 		found := forms(v.Text)
 		for _, form := range found {
-			out = append(out, Secret{Kind: v.Kind, Name: label, Value: form, File: name, Guess: v.Guess})
+			out = append(out, Secret{Kind: v.Kind, Name: label, Value: form, File: name, Guess: v.Guess, Sure: surelySecret(v)})
 		}
 		if len(found) > 0 {
 			source.Values++
@@ -318,7 +321,7 @@ func EnvSecrets(environ []string) []Secret {
 			continue
 		}
 		for _, form := range forms(value) {
-			out = append(out, Secret{Kind: kindEnv, Name: name, Value: form})
+			out = append(out, Secret{Kind: kindEnv, Name: name, Value: form, Sure: secretName(name)})
 		}
 	}
 	return out
@@ -351,11 +354,16 @@ type masker struct {
 	classes map[string]nameClass
 	// replaced, when not nil, counts what mask replaced.
 	replaced map[core.Replaced]int
+	// seen, when not nil, is told of every replacement.
+	seen func(Secret)
 }
 
 // count notes one replacement by its kind and source, never by the name of
 // the key: a name comes from the content of the file.
 func (m *masker) count(s Secret) {
+	if m.seen != nil {
+		m.seen(s)
+	}
 	if m.replaced == nil {
 		return
 	}

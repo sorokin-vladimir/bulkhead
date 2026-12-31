@@ -31,10 +31,8 @@ type Enabled struct {
 // All is every module on.
 var All = Enabled{Secrets: true}
 
-// Engine is the engine with the enabled modules for the project whose rule
-// set is set; home is the person's home directory. A module turned off keeps
-// whatever self-protection it carries.
-func Engine(set *rules.Set, home string, on Enabled) core.Engine {
+// Secrets is the secrets module as the config sets it up.
+func Secrets(set *rules.Set, home string, on Enabled) *secrets.Module {
 	s := secrets.New(set, home).IgnoreFormats(on.IgnoreFormats)
 	if on.MaskNames != "" {
 		s = s.MaskNames(on.MaskNames)
@@ -45,7 +43,14 @@ func Engine(set *rules.Set, home string, on Enabled) core.Engine {
 	if !on.Secrets {
 		s = s.GuardOnly()
 	}
-	e := core.Engine{Modules: []core.Module{s}}
+	return s
+}
+
+// Engine is the engine with the enabled modules for the project whose rule
+// set is set; home is the person's home directory. A module turned off keeps
+// whatever self-protection it carries.
+func Engine(set *rules.Set, home string, on Enabled) core.Engine {
+	e := core.Engine{Modules: []core.Module{Secrets(set, home, on)}}
 	if len(on.DenyCommands)+len(on.AskCommands) > 0 {
 		e.Modules = append(e.Modules, commands.New(home, on.DenyCommands, on.AskCommands, on.AllowCommands).WithAliases(on.Aliases))
 	}

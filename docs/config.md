@@ -23,6 +23,7 @@ allow = ["deploy/schema.json"]   # open a file a rule would protect
 # mask_failed = false            # see masking.md
 # ignore_formats = ["twilio-key"]  # see masking.md
 # mask_names = "output"          # see masking.md
+# prompts = "off"                # see masking.md
 
 [commands]                   # see commands.md
 allow = ["git stash list"]       # run it whatever a rule says

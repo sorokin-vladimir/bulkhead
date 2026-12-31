@@ -23,13 +23,16 @@ type Host struct {
 	// canReplace tells that a hook can put another output in place of a
 	// tool's result.
 	canReplace bool
+	// echoes tells that the host prints a message a hook held back, unless
+	// the hook says not to.
+	echoes bool
 	// cut matches the mark of a gap in an output the host shortened before
 	// its hooks get it.
 	cut *regexp.Regexp
 }
 
 // Claude is Claude Code.
-var Claude = Host{name: "claude", canAsk: true, canReplace: true}
+var Claude = Host{name: "claude", canAsk: true, canReplace: true, echoes: true}
 
 // Codex is the Codex CLI. Its hooks parse an ask but do not support it: the
 // hook run counts as failed and the tool call goes ahead. So an ask never
@@ -61,6 +64,17 @@ type Event struct {
 	ToolResponse  any            `json:"tool_response"`
 	ToolUseID     string         `json:"tool_use_id"`
 	Cwd           string         `json:"cwd"`
+	// Prompt is the message of a PromptEvent.
+	Prompt string `json:"prompt"`
+}
+
+// PromptEvent is the event of a message on its way to the agent.
+const PromptEvent = "UserPromptSubmit"
+
+// Automatic tells a message the host wrote, such as a line of a Monitor, from
+// one the person typed.
+func (ev Event) Automatic() bool {
+	return strings.HasPrefix(strings.TrimSpace(ev.Prompt), "<task-notification>")
 }
 
 // Parse reads a hook event. An empty cwd becomes the hook's own directory.
@@ -96,6 +110,17 @@ func (Host) Message(lines []string) ([]byte, error) {
 		return nil, nil
 	}
 	return json.Marshal(map[string]string{"systemMessage": strings.Join(lines, " | ")})
+}
+
+// HoldBack implements Protocol. Only Claude Code knows suppressOriginalPrompt:
+// Codex takes an answer with an unknown field for a failed hook and sends the
+// message.
+func (h Host) HoldBack(reason string) ([]byte, error) {
+	out := map[string]any{"decision": "block", "reason": reason}
+	if h.echoes {
+		out["hookSpecificOutput"] = map[string]any{"hookEventName": PromptEvent, "suppressOriginalPrompt": true}
+	}
+	return json.Marshal(out)
 }
 
 // Refuse implements Protocol: exit code 2 does it.

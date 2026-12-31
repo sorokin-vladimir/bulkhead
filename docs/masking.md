@@ -31,6 +31,22 @@ A password has no format of its own. In the output of commands and MCP tools bul
 
 The project's config may only widen it. Known values and token formats are masked everywhere, whatever this setting says.
 
+## Messages to the agent
+
+A token pasted into a message would reach the agent like any other text. No host lets a hook change a message, so bulkhead holds back one with a secret in it and tells you the line and which secret it is. Take the value out and send it again.
+
+It looks for less than masking does, since there is no way around a refusal:
+
+- token formats;
+- values from protected files and the environment that are surely secret: stored under a name such as `API_TOKEN`, a password for a host or inside a URL, a private key, or a value that looks random in a file without key names. `APP_NAME=orders-service` from your `.env` does not hold a message back;
+- not a password known only by the name next to it.
+
+Claude Code also hands the agent messages nobody typed: the lines of a Monitor, reports of subagents. They are held back in the same way. The agent does not hear of it, only you do. If it waits for a Monitor, ask it to read the output file, where the value is masked.
+
+When the check itself fails, on a broken config for example, the message goes through and you see a warning: you may be asking the agent for help with just that. Its tools stay refused until bulkhead works again. In Antigravity there is no place for that warning.
+
+To turn the check off, set `prompts = "off"` under `[secrets]` in your user config. A project's config may only turn it on, with `"block"`.
+
 ## Text that only looks like a token
 
 When a stub such as `[REDACTED:FORMAT:twilio-key]` hides something that is no secret, turn that format off in your user config with the name from the stub:

@@ -49,6 +49,10 @@ var hookCommand = func() string {
 	return "bulkhead hook --host " + Name + " || printf %s '" + string(answer) + "'"
 }()
 
+// promptCommand is the one before a call of the model. Without an answer the
+// message goes through, as on the other hosts; there is no way to say so.
+const promptCommand = "bulkhead hook --host " + Name + " || echo '{}'"
+
 // Adapter is the Antigravity adapter.
 type Adapter struct{}
 
@@ -78,23 +82,24 @@ func (Adapter) Begin([]string, bool) error { return nil }
 
 // entry is bulkhead's hook as this version installs it.
 func entry() *ojson.Object {
-	handler := func() *ojson.Object {
+	handler := func(command string) *ojson.Object {
 		h := ojson.NewObject()
 		h.Set("type", "command")
-		h.Set("command", hookCommand)
+		h.Set("command", command)
 		h.Set("timeout", json.Number(fmt.Sprint(hookTimeout)))
 		return h
 	}
 	group := func(matcher string) []any {
 		g := ojson.NewObject()
 		g.Set("matcher", matcher)
-		g.Set("hooks", []any{handler()})
+		g.Set("hooks", []any{handler(hookCommand)})
 		return []any{g}
 	}
 	e := ojson.NewObject()
 	e.Set("PreToolUse", group(judged))
 	e.Set("PostToolUse", group("*"))
-	e.Set("SessionStart", []any{handler()})
+	e.Set("SessionStart", []any{handler(hookCommand)})
+	e.Set(beforeModel, []any{handler(promptCommand)})
 	return e
 }
 

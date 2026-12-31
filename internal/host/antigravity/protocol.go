@@ -29,7 +29,13 @@ type event struct {
 	} `json:"toolCall"`
 	Result string `json:"result"`
 	Error  string `json:"error"`
+	// LastUserInput is the last message of the person.
+	LastUserInput string `json:"lastUserInput"`
 }
+
+// beforeModel is the event before each call of the model. It is the only one
+// that comes between a message and the model.
+const beforeModel = "PreInvocation"
 
 // Name implements host.Protocol.
 func (Adapter) Name() string { return Name }
@@ -54,9 +60,12 @@ func (Adapter) Parse(input []byte) (host.Event, error) {
 	if ev.Cwd == "" && len(in.WorkspacePaths) > 0 {
 		ev.Cwd = in.WorkspacePaths[0]
 	}
-	if in.HookEventName == "SessionStart" {
+	switch in.HookEventName {
+	case "SessionStart":
 		// It fires for a new conversation only.
 		ev.Source = "startup"
+	case beforeModel:
+		ev.HookEventName, ev.Prompt = host.PromptEvent, in.LastUserInput
 	}
 	if in.Result != "" || in.Error != "" {
 		ev.ToolResponse = map[string]any{"result": in.Result, "error": in.Error}
@@ -141,6 +150,16 @@ func (Adapter) Nothing() []byte { return []byte("{}") }
 // Message implements host.Protocol. There is no way to tell the person alone:
 // a message goes to the model, or marks the turn as failed.
 func (a Adapter) Message([]string) ([]byte, error) { return a.Nothing(), nil }
+
+// HoldBack implements host.Protocol: the turn ends before the model is called.
+// Whether the message then leaves the history is not documented.
+func (Adapter) HoldBack(reason string) ([]byte, error) {
+	reason += "\nStart a new conversation for it: this one may keep the message and send it along with your next"
+	return json.Marshal(map[string]any{
+		"injectSteps":         []any{map[string]any{"errorMessage": map[string]string{"userMessage": reason}}},
+		"terminationBehavior": "terminate",
+	})
+}
 
 // Refuse implements host.Protocol. The host runs the call when a hook fails,
 // whatever its exit code, so a failure has to be put as an answer. When the

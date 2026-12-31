@@ -14,7 +14,7 @@ Keeps secret values out of the context of AI coding agents, and the commands you
 DB_PASSWORD=[REDACTED:KEY:DB_PASSWORD]
 ```
 
-Programs keep working: `npm test` may load `.env`, only the agent does not see the values. More in [protected files](docs/secrets.md) and [output masking](docs/masking.md).
+Programs keep working: `npm test` may load `.env`, only the agent does not see the values. A message of yours with a secret in it is held back before it reaches the agent. More in [protected files](docs/secrets.md) and [output masking](docs/masking.md).
 
 **Commands you ban do not run.** "Never push" in `CLAUDE.md` is a request the agent may forget. A rule is held by the hook:
 

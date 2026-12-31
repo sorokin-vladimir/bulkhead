@@ -23,6 +23,9 @@ type Protocol interface {
 	// Message is the output of a session start with lines only the person
 	// sees, where the host can show such.
 	Message(lines []string) ([]byte, error)
+	// HoldBack is the output that keeps a message from the agent and tells
+	// the person why.
+	HoldBack(reason string) ([]byte, error)
 	// Refuse is the output for a hook that failed with err, or nil where the
 	// host takes exit code 2 for a refusal. event may be unknown.
 	Refuse(event string, err error) []byte

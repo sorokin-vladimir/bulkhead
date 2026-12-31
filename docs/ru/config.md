@@ -23,6 +23,7 @@ allow = ["deploy/schema.json"]   # открыть файл, который пр�
 # mask_failed = false            # см. masking.md
 # ignore_formats = ["twilio-key"]  # см. masking.md
 # mask_names = "output"          # см. masking.md
+# prompts = "off"                # см. masking.md
 
 [commands]                   # см. commands.md
 allow = ["git stash list"]       # выполнять, что бы ни говорили правила

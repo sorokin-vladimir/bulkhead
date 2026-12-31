@@ -59,6 +59,18 @@ func (r recorder) Decided(a core.Action, d core.Decision, sent core.Verdict) {
 	_ = r.j.Decision(a, d, sent, target, r.call())
 }
 
+// heldBack records a message that did not go out. Its text is the person's own
+// and no action of the agent, so it is left out, masked or not.
+func (r recorder) heldBack(a core.Action, found []secrets.Found) {
+	var lines []string
+	for _, f := range found {
+		lines = append(lines, fmt.Sprintf("line %d: %s", f.Line, f.Source))
+	}
+	a.Tool = "message"
+	d := core.Decision{Verdict: core.Deny, Module: secrets.Name, Rule: "prompt", Reason: r.masked(a, strings.Join(lines, "; "))}
+	_ = r.j.Decision(a, d, core.Deny, "(text not recorded)", "")
+}
+
 // Ran implements host.Observer.
 func (r recorder) Ran(core.Action) { _ = r.j.Ran(r.call()) }
 

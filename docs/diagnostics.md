@@ -23,7 +23,7 @@ In Codex it also tries to read every protected file through `codex sandbox`. It 
 
 ## Journal
 
-`bulkhead log` shows what the protection asked and denied in the latest session: module, rule, reason and the command, with secret values masked, whether you allowed an ask, and how many calls went through. Allowed calls are only counted, never recorded. `bulkhead log --list` lists the sessions, `bulkhead log <id>` picks one. The journal keeps one file per session in `~/.local/state/bulkhead/log` (`$XDG_STATE_HOME` when set) for 30 days or up to 50 MB in all, whichever comes first; `[log]` in your user config changes both.
+`bulkhead log` shows what the protection asked and denied in the latest session: module, rule, reason and the command, with secret values masked, whether you allowed an ask, and how many calls went through. Allowed calls are only counted, never recorded. Of a message held back it keeps the line and where the secret is from, not the text. `bulkhead log --list` lists the sessions, `bulkhead log <id>` picks one. The journal keeps one file per session in `~/.local/state/bulkhead/log` (`$XDG_STATE_HOME` when set) for 30 days or up to 50 MB in all, whichever comes first; `[log]` in your user config changes both.
 
 With `verbose = true` under `[log]` the journal also records how each hook call went: how long it took, how many values were masked and from which file, whether they were known or guessed, and how each protected file was read. `bulkhead log --verbose` shows it. That helps when something is masked that should not be, or the other way round.
 

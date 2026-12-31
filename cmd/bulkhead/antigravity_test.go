@@ -181,6 +181,14 @@ func TestInstallAntigravity(t *testing.T) {
 	if v["linter"] == nil || ours["PreToolUse"] == nil || ours["PostToolUse"] == nil || ours["SessionStart"] == nil {
 		t.Fatalf("got %v", v)
 	}
+	// Without bulkhead a message goes through, so this one has no refusal in it.
+	before, _ := ours["PreInvocation"].([]any)
+	if len(before) != 1 {
+		t.Fatalf("no check of messages: %v", ours)
+	}
+	if cmd, _ := before[0].(map[string]any)["command"].(string); cmd != "bulkhead hook --host antigravity || echo '{}'" {
+		t.Errorf("got %q", cmd)
+	}
 	if r := call(e, "install", "--host", "antigravity"); !strings.Contains(r.stdout, ".agents/hooks.json is up to date") {
 		t.Errorf("a second time: %+v", r)
 	}
