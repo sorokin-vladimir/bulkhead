@@ -193,6 +193,25 @@ func TestDoctorKnowsTheUserInstall(t *testing.T) {
 	}
 }
 
+func TestDoctorAdvisesTheLevelThePersonUses(t *testing.T) {
+	const forAll, forProject = "bulkhead install --user --host codex", "bulkhead install --host codex"
+	e, _ := setup(t)
+	e = withHosts(t, e, "claude", "codex")
+	call(e, "install", "--host", "claude")
+	out := flat(call(e, "doctor").stdout)
+	hasAll(t, out, "not set up", forProject)
+	hasNone(t, out, forAll)
+
+	call(e, "install", "--user", "--host", "claude")
+	out = flat(call(e, "doctor").stdout)
+	hasAll(t, out, "not set up", forAll)
+	hasNone(t, out, forProject)
+
+	// What is wrong in the project is still put right there.
+	call(e, "install", "--host", "codex")
+	hasNone(t, flat(call(e, "doctor").stdout), "not set up", forAll)
+}
+
 func TestDoctorChecksBothLevels(t *testing.T) {
 	e, root := setup(t)
 	e = withHosts(t, e, "claude")

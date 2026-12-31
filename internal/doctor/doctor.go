@@ -123,6 +123,8 @@ func atHome(e Env) bool { return e.User != nil && host.SameFolder(e.Root, e.Home
 func hosts(e Env, p host.Project) []Finding {
 	var out []Finding
 	var names []string
+	// Whoever has set up one host for all projects wants the others so too.
+	userLevel := e.User != nil && slices.ContainsFunc(e.Hosts, func(h host.Adapter) bool { return h.SetUpForUser(e.Home) })
 	for _, h := range e.Hosts {
 		names = append(names, h.Name())
 		inUse, everywhere := h.InUse(e.Home), e.User != nil && h.SetUpForUser(e.Home)
@@ -134,6 +136,8 @@ func hosts(e Env, p host.Project) []Finding {
 		case everywhere && !h.SetUp(p):
 			out = append(out, Finding{Status: OK, Check: CheckHooks, Title: h.Title(),
 				Summary: "this project has no install of its own; the hooks from your user settings protect it for you, not for others who work on it"})
+		case userLevel && inUse && !h.SetUp(p) && h.Hooks(p) == host.HooksAbsent:
+			out = append(out, h.CheckUser(*e.User)...)
 		case inUse || h.Hooks(p) != host.HooksAbsent:
 			out = append(out, h.Check(p)...)
 		}
