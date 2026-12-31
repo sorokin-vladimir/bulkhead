@@ -299,6 +299,20 @@ func TestUncommittedSettingsWarn(t *testing.T) {
 	expect(t, f.run(), CheckCommitted, OK)
 }
 
+// Without a sandbox install writes the hooks for Codex and no profile, so
+// they are all there is to commit.
+func TestUncommittedCodexHooksWarn(t *testing.T) {
+	f := newFixture(t, ".env")
+	hooks, _, err := install.CodexHooks(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.write(".codex/hooks.json", string(hooks))
+	expect(t, f.run(), CheckCommitted, Warn, ".codex/hooks.json")
+	f.tracked[".codex/hooks.json"] = true
+	expect(t, f.run(), CheckCommitted, OK)
+}
+
 func TestCommittedIsSilentWithNothingToCommit(t *testing.T) {
 	f := newFixture(t, ".env")
 	if got, ok := find(f.run(), CheckCommitted); ok {

@@ -56,7 +56,7 @@ func (Adapter) Title() string { return "Codex" }
 func (a Adapter) InUse(string) bool { return host.Exists(a.home, "") }
 
 // Committed implements host.Adapter.
-func (Adapter) Committed() []string { return []string{ConfigRel} }
+func (Adapter) Committed() []string { return []string{ConfigRel, HooksRel} }
 
 // SessionDir implements host.Adapter. Codex does not tell.
 func (Adapter) SessionDir([]string) string { return "" }
