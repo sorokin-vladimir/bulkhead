@@ -24,6 +24,8 @@ archives:
       - LICENSE
       - README.md
       - README.ru.md
+      # In GoReleaser docs/**/* leaves out the files right in docs/.
+      - docs/*.md
       - docs/**/*
 
 checksum:
