@@ -2,6 +2,23 @@
 
 bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
 
+## 0.4.0 - 2026-12-31
+
+### Features
+
+- Add ban and unban for command rules
+- Count the rules uninstall leaves behind
+
+### Fixes
+
+- Mask values from YAML with mistakes in it
+- Do not name a sandbox in the keys answer
+- Suggest --user to who installs for all projects
+
+### Refactoring
+
+- Share file writing and hook lookup
+
 ## 0.3.0 - 2026-12-31
 
 ### Features
