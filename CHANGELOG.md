@@ -2,6 +2,21 @@
 
 bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
 
+## 0.5.0 - 2026-12-31
+
+### Features
+
+- Hold back messages with a secret in them
+- Add an agent skill for rules about commands
+
+### Fixes
+
+- Check that Codex hooks are committed
+
+### Tests
+
+- Make two tests fail on what they guard
+
 ## 0.4.1 - 2026-12-31
 
 ### Documentation
