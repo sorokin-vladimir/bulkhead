@@ -4,7 +4,7 @@
 
 > **Not publicly released yet.** Until 1.0, commands, config and behavior may change without notice. For now bulkhead does what [secret-guard](https://github.com/sorokin-vladimir/secret-guard) did and holds agents to your own rules about commands; more comes with 1.0.
 
-Keeps secret values out of AI coding agents' context, and the commands you ban from running. For Claude Code and Codex, and from 0.2.1 for Antigravity, [not checked live yet](#limits).
+Keeps secret values out of AI coding agents' context, and the commands you ban from running. For Claude Code and Codex, and from 0.3.0 for Antigravity, [not checked live yet](#limits).
 
 ## Modules
 
