@@ -43,8 +43,8 @@ func TestCommandHelp(t *testing.T) {
 
 func TestHelpAfterDoubleDashIsPartOfTheCommand(t *testing.T) {
 	e, _ := setup(t)
-	if r := call(e, "check", "--", "ls", "--help"); strings.Contains(r.stdout, "usage:") {
-		t.Errorf("--help after -- belongs to the checked command: %q", r.stdout)
+	if r := call(e, "check", "--", "ls", "--help"); r.code != 0 || r.stdout != "secrets: allow\n" {
+		t.Errorf("--help after -- belongs to the checked command: %+v", r)
 	}
 }
 

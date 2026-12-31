@@ -67,7 +67,7 @@ func TestAskOutcome(t *testing.T) {
 	}
 	s, _ := Sessions(dir)
 	records, _ := Read(s[0].Path)
-	if len(records) != 2 || records[1].Event != "ask-outcome" || records[1].Call != "c1" {
+	if len(records) != 2 || records[1].Event != "ask-outcome" || records[1].Call != "c1" || records[1].Outcome != "ran" {
 		t.Errorf("one outcome, only for the asked call, only once: %+v", records)
 	}
 }
