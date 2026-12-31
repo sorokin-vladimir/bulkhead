@@ -100,6 +100,33 @@ func (p Pattern) Match(c Call) Match {
 	return pick(p.name, c.Args, p.words)
 }
 
+// Covers tells whether every command that fits q fits p too.
+func (p Pattern) Covers(q Pattern) bool {
+	if p.name != q.name || len(p.words) > len(q.words) || !slices.Equal(p.words, q.words[:len(p.words)]) {
+		return false
+	}
+	args := make([]Arg, len(q.flags))
+	for i, f := range q.flags {
+		args[i] = Arg{Text: f, Lit: true}
+	}
+	return !slices.ContainsFunc(p.flags, func(f string) bool { return !hasFlag(args, f) })
+}
+
+// Same tells whether the same commands fit p and q, however they are written.
+func (p Pattern) Same(q Pattern) bool { return p.Covers(q) && q.Covers(p) }
+
+// Overlaps tells whether some command fits both p and q.
+func (p Pattern) Overlaps(q Pattern) bool {
+	n := min(len(p.words), len(q.words))
+	return p.name == q.name && slices.Equal(p.words[:n], q.words[:n])
+}
+
+// HasLongFlag tells whether p names an option such as --force, which does not
+// stand for its short form.
+func (p Pattern) HasLongFlag() bool {
+	return slices.ContainsFunc(p.flags, func(f string) bool { return strings.HasPrefix(f, "--") })
+}
+
 // hasFlag looks for an option among args. Short ones may stand in any group:
 // -rf is in -r -f and in -vfr.
 func hasFlag(args []Arg, flag string) bool {

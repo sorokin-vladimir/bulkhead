@@ -248,6 +248,18 @@ deny = ["git stash"]
 allow = ["git stash list"]
 ```
 
+`bulkhead ban` writes a rule for you and keeps the rest of the file as it is:
+
+```sh
+bulkhead ban "git push"
+bulkhead ban --ask "gh pr merge"
+bulkhead ban --project "npm publish"   # into .bulkhead.toml, for everyone
+```
+
+Without `--project` the rule goes into your user config, unlike `protect`, which writes to the project's. The agent may run `ban`, since it only tightens: it turns an `ask` into a `deny`, never the other way round. When an `allow` wins over the whole rule, it writes nothing and names that `allow`.
+
+`bulkhead unban "git push"` is the way back. Like `unprotect`, it changes nothing itself and prints a command for you to run in your own terminal; the hook refuses that command to the agent. When only a wider rule or one of the project covers the command, what it prints adds an `allow` to your user config. `unban --project` takes the rule out for everyone.
+
 `bulkhead check -- git push origin main` shows what a command would get.
 
 ## doctor

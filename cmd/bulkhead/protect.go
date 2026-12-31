@@ -175,6 +175,12 @@ func handOver(e env, set *rules.Set, cfg config.Config, change config.Change, wh
 	if len(inProject) > 0 {
 		after = append(append(after, "cd "+shellQuoted(set.Root())), inProject...)
 	}
+	return forThePerson(change, what, after, commit), nil
+}
+
+// forThePerson shows the command that makes a change and then runs each of
+// after.
+func forThePerson(change config.Change, what string, after []string, commit bool) string {
 	out := "nothing has changed yet. This " + what + "; run it in your own terminal:\n\n" + patchCommand(change, after)
 	if commit {
 		out += "\nthen commit " + filepath.Base(change.Path)
@@ -183,7 +189,7 @@ func handOver(e env, set *rules.Set, cfg config.Config, change config.Change, wh
 		}
 		out += "\n"
 	}
-	return out, nil
+	return out
 }
 
 // afterEdit shows the rule that covers path now, brings every set-up host up

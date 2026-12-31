@@ -256,9 +256,17 @@ func render(rulesUpdate string, useDefaults *bool, protect, readonly, allow []st
 		if b.Len() > 0 {
 			b.WriteString("\n")
 		}
-		b.WriteString(secretsHeader + "\n" + s.String())
+		b.WriteString("[" + sectionSecrets + "]\n" + s.String())
 	}
 	return b.String()
+}
+
+func renderList(values []string) string {
+	out := make([]string, len(values))
+	for i, v := range values {
+		out[i] = quoted(v)
+	}
+	return "[" + strings.Join(out, ", ") + "]"
 }
 
 func writeNew(path, text string) error {

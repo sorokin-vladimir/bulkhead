@@ -104,6 +104,10 @@ func runWithInput(args []string, e env, stdin io.Reader, stdout, stderr io.Write
 		out, code, err = protectCmd(args[1:], e)
 	case "unprotect":
 		out, code, err = unprotectCmd(args[1:], e)
+	case "ban":
+		out, code, err = banCmd(args[1:], e)
+	case "unban":
+		out, code, err = unbanCmd(args[1:], e)
 	case "install":
 		out, code, err = installCmd(args[1:], e)
 	case "uninstall":

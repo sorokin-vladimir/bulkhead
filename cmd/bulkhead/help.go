@@ -19,6 +19,7 @@ type command struct {
 const (
 	groupProject = "Set up a project"
 	groupFiles   = "Choose what is protected"
+	groupRules   = "Choose which commands may run"
 	groupCheck   = "Check"
 	groupOther   = "Other"
 )
@@ -116,6 +117,54 @@ Examples:
   bulkhead unprotect .env.ci`,
 	},
 	{
+		name: "ban", group: groupRules,
+		synopsis: "ban [--ask] [--project] \"<command>\"",
+		summary:  "add a rule about a command to the config",
+		details: `Adds the command to deny under [commands] in your user config, so the rule
+holds in every project. protect does it the other way round: a path belongs to
+a project, a rule about commands to you.
+
+Write the command in quotes, as one argument. The rule covers any further
+arguments and any way to write the command, but not another command that does
+the same: a long option does not cover its short form.
+
+A rule under ask moves to deny. Nothing is written and the exit code is 1 when
+an allow wins over the whole rule, when the rules about commands are turned
+off, and for --ask on a banned command: ban only tightens, so take the ban out
+with unban first.
+
+  --ask      ask you each time instead of refusing
+  --project  write to the project config, .bulkhead.toml, for everyone who
+             works on the project
+  --user     write to your user config, as without it
+
+Examples:
+  bulkhead ban "git push"
+  bulkhead ban --ask "gh pr merge"
+  bulkhead ban --project "npm publish"`,
+	},
+	{
+		name: "unban", group: groupRules,
+		synopsis: "unban [--project] \"<command>\"",
+		summary:  "print the command that lets a banned command run",
+		details: `Changes nothing itself. It prints a command that shows and makes the change,
+for you to run in your own terminal: it takes the rule out of deny and ask in
+your user config. When only a wider rule or one of the project covers the
+command, it adds an allow to your user config instead.
+
+The agent may run unban and pass the command on to you. The hook does not let
+it run the command.
+
+  --project  take the rule out of the project config, for everyone. An allow
+             has no effect there, so for a wider rule the exit code is 1
+  --user     look in your user config first, as without it
+
+Examples:
+  bulkhead unban "git push"
+  bulkhead unban "git stash list"
+  bulkhead unban --project "npm publish"`,
+	},
+	{
 		name: "check", group: groupCheck,
 		synopsis: "check <path>... | check -- <command>",
 		summary:  "tell what the protection would do with a path or a command",
@@ -207,7 +256,7 @@ Hosts call it through the hooks install writes. An error is a refusal: exit code
 func overview() string {
 	var b strings.Builder
 	b.WriteString("usage: bulkhead <command> [args]\n")
-	for _, group := range []string{groupProject, groupFiles, groupCheck, groupOther} {
+	for _, group := range []string{groupProject, groupFiles, groupRules, groupCheck, groupOther} {
 		fmt.Fprintf(&b, "\n%s:\n", group)
 		for _, c := range commands {
 			if c.group == group {
