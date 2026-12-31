@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/BurntSushi/toml"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 func parseJSON(data []byte) ([]entry, error) {
@@ -71,13 +74,8 @@ func flatten(v any) ([]entry, error) {
 		}
 	}
 	walk("", v)
-	for _, e := range out {
-		if e.name == "" {
-			return nil, ErrNoNames
-		}
-	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].name < out[j].name })
-	return out, nil
+	return named(out)
 }
 
 func join(prefix, name string) string {
@@ -112,22 +110,87 @@ func parseYAML(data []byte) ([]entry, error) {
 			break
 		}
 		if err != nil {
-			return out, fmt.Errorf("YAML is %w", errSyntax)
+			return append(out, yamlLines(normal(data), out)...), fmt.Errorf("YAML is %w", errSyntax)
 		}
 		for _, n := range doc.Content {
 			out = append(out, yamlEntries("", n)...)
 		}
 	}
-	for _, e := range out {
-		if e.name == "" {
-			return nil, ErrNoNames
-		}
-	}
 	if len(out) == 0 {
 		return nil, ErrNoNames
 	}
+	return named(out)
+}
+
+// named leaves out the entries without a name, and tells when there were any.
+func named(entries []entry) ([]entry, error) {
+	out := slices.DeleteFunc(slices.Clone(entries), func(e entry) bool { return e.name == "" })
+	if len(out) < len(entries) {
+		return out, ErrNoNames
+	}
 	return out, nil
 }
+
+var (
+	// yamlLine is a key and what follows it on the line.
+	yamlLine = regexp.MustCompile(`^\s*(?:-\s+)*("[^"]+"|'[^']+'|[\w./$-]+)\s*:\s+(\S.*)$`)
+	// yamlProperties are the tag and the anchor in front of a value.
+	yamlProperties = regexp.MustCompile(`^(?:[!&]\S*\s+)+`)
+)
+
+// yamlLines takes the plain values of a broken YAML file, those that stand on
+// one line with their key, unless known has them. One mistake makes the parser
+// refuse the whole file, while the other lines still hold what they seem to.
+func yamlLines(text string, known []entry) []entry {
+	var out []entry
+	for _, line := range strings.Split(text, "\n") {
+		m := yamlLine.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		v, ok := plainYAML(yamlProperties.ReplaceAllString(m[2], ""))
+		if !ok || slices.ContainsFunc(known, func(e entry) bool { return slices.Contains(e.values, v) }) {
+			continue
+		}
+		out = append(out, entry{name: strings.Trim(m[1], `"'`), values: []string{v}})
+	}
+	return out
+}
+
+// plainYAML reads a value up to its comment. It is none when it goes on below,
+// holds others or is a placeholder of a template.
+func plainYAML(s string) (string, bool) {
+	switch s[0] {
+	case '"':
+		end := closingQuote(s[1:])
+		if end < 0 {
+			return "", false
+		}
+		v, err := strconv.Unquote(s[:end+2])
+		if err != nil {
+			v = s[1 : end+1]
+		}
+		s = v
+	case '\'':
+		end := yamlQuoted.FindString(s)
+		if end == "" {
+			return "", false
+		}
+		s = strings.ReplaceAll(end[1:len(end)-1], "''", "'")
+	case '|', '>', '[', '{', '*', '&', '!', '#':
+		return "", false
+	default:
+		if i := strings.Index(s, " #"); i >= 0 {
+			s = s[:i]
+		}
+		if s = strings.TrimSpace(s); s == "~" || s == "null" {
+			return "", false
+		}
+	}
+	return s, s != "" && !strings.Contains(s, "{{")
+}
+
+var yamlQuoted = regexp.MustCompile(`^'(?:[^']|'')*'`)
 
 func yamlEntries(name string, n *yaml.Node) []entry {
 	switch n.Kind {

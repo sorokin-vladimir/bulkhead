@@ -100,6 +100,55 @@ func TestBrokenFileFallsBackToTheGuess(t *testing.T) {
 	}
 }
 
+// A parser gives up on the whole file for one bad line, and the guess alone
+// misses what is short or has no digits.
+func TestBrokenYAMLIsReadLineByLine(t *testing.T) {
+	for name, tc := range map[string]struct {
+		src  string
+		want []string
+	}{
+		"a comment right after a value": {
+			"db:\n  password: \"hunter2\"#old\n  user: 'it''s-me' # who\napi: tok-123 # mine\n",
+			[]string{"KEY password=hunter2", "KEY user=it's-me", "KEY api=tok-123"},
+		},
+		"the parent key commented out": {
+			"# db:\n  password: hunter2\napi:\n  - \"token\": tok-123\n",
+			[]string{"KEY password=hunter2", "KEY token=tok-123"},
+		},
+		"a document read before the error": {
+			"db:\n  password: hunter2\n---\nb: {\ntoken: tok-123\n",
+			[]string{"KEY db.password=hunter2", "KEY token=tok-123"},
+		},
+		"what is no plain value": {
+			"a: [\nb: |\nc: *x\nd: {{ .Values.d }}\ne: \"{{ .Values.e }}\"\nf: ~\ng:\n# h: hunter2\ni: \"open\nj: http://x\nk: !!str &y tok-123\n",
+			[]string{"KEY j=http://x", "KEY k=tok-123"},
+		},
+	} {
+		c := Read("x.yml", []byte(tc.src))
+		if got := flat(c.Values); !c.Guessed || !slices.Equal(got, tc.want) {
+			t.Errorf("%s:\n got %q\nwant %q", name, got, tc.want)
+		}
+	}
+	if got, err := Parse("x.yml", []byte("a: [\nb: hunter2\n")); err == nil || len(got) != 0 {
+		t.Errorf("the names of a broken file are not listed: %+v", got)
+	}
+}
+
+func TestAKeyWithoutANameCostsNoOtherValue(t *testing.T) {
+	for name, src := range map[string]string{
+		"x.yml":  "token: hunter2\n: Kx92mfPq71Lz\n",
+		"x.json": `{"token": "hunter2", "": "Kx92mfPq71Lz"}`,
+	} {
+		got := flat(values(name, []byte(src)))
+		if want := []string{"KEY token=hunter2", "FILE =Kx92mfPq71Lz"}; !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+		if got, err := Parse(name, []byte(src)); !errors.Is(err, ErrNoNames) || len(got) != 0 {
+			t.Errorf("%s: got %+v, %v", name, got, err)
+		}
+	}
+}
+
 func TestPrivateKeyIsOneValueAndACertificateNone(t *testing.T) {
 	body := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("not a real key, only a test. ", 6)))
 	block := func(kind string) string {
