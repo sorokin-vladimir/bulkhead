@@ -2,6 +2,21 @@
 
 bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
 
+## 0.3.0 - 2026-12-31
+
+### Features
+
+- Support Antigravity as a third host
+
+### Fixes
+
+- Count hooks for fewer tools as outdated
+
+### Documentation
+
+- Say that Antigravity is not checked live
+- Name 0.3.0 as the first with Antigravity
+
 ## 0.2.0 - 2026-12-30
 
 ### Features
