@@ -2,6 +2,12 @@
 
 bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
 
+## 0.4.1 - 2026-12-31
+
+### Documentation
+
+- Split the README into a short one and docs/
+
 ## 0.4.0 - 2026-12-31
 
 ### Features
@@ -104,7 +110,7 @@ Run `bulkhead install` in each project. It replaces the hooks and the Codex prof
 
 A project config can no longer open a file (`allow`) or drop the built-in list (`use_defaults = false`), since it comes with the repository. `install` prints the line to put into your user config instead.
 
-Keep secret-guard installed until every project has moved: without the program its hooks refuse every command. The [README](https://github.com/sorokin-vladimir/bulkhead#coming-from-secret-guard) has the details.
+Keep secret-guard installed until every project has moved: without the program its hooks refuse every command. The [documentation](https://github.com/sorokin-vladimir/bulkhead/blob/main/docs/secret-guard.md) has the details.
 
 ### Features
 
