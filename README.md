@@ -41,7 +41,7 @@ brew trust sorokin-vladimir/tap
 brew install sorokin-vladimir/tap/bulkhead
 ```
 
-Binaries for macOS, Linux and Windows, building from source and the skill that teaches the agent to work without the values: [install](docs/install.md).
+Binaries for macOS, Linux and Windows, building from source and the skills that teach the agent to work without the values and to respect your rules: [install](docs/install.md).
 
 ## Set up a project
 

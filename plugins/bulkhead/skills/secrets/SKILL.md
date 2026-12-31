@@ -1,6 +1,6 @@
 ---
 name: secrets
-description: Working with protected secrets files (.env, keys, credentials) you may not read. Use when a task touches .env or another secrets file (its keys, a variable, code that needs a secret), when reading one or running a command is denied, when output shows [REDACTED:...], or when the person asks to protect a file, open one up or take bulkhead out.
+description: Working with protected secrets files (.env, keys, credentials) you may not read. Use when a task touches .env or another secrets file (its keys, a variable, code that needs a secret), when reading one is denied or a command is refused because of a secret, when output shows [REDACTED:...], or when the person asks to protect a file, open one up or take bulkhead out.
 ---
 
 bulkhead keeps secret values (`.env`, keys, credentials) out of your context. The person set it up on purpose: the permission rules that deny reading these files come from it, and a refusal from it is the protection working as intended. Each question you have about a secret has an answer that does not show the value:

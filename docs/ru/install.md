@@ -20,7 +20,7 @@ go install github.com/sorokin-vladimir/bulkhead/cmd/bulkhead@latest
 
 ## Скилл для агента
 
-Скилл объясняет агенту, почему чтение отклоняется и как работать без значений. Он поставляется плагином в маркетплейсе [sorokin-skills](https://github.com/sorokin-vladimir/skills/blob/main/README.ru.md), рядом с другими скиллами того же автора.
+С bulkhead идут два скилла. `secrets` объясняет агенту, почему чтение отклоняется и как работать без значений. `commands` говорит, что делать с запрещённой командой и как записать правило, когда ты об этом просишь. Они поставляются одним плагином в маркетплейсе [sorokin-skills](https://github.com/sorokin-vladimir/skills/blob/main/README.ru.md), рядом с другими скиллами того же автора.
 
 **Claude Code**
 

@@ -41,7 +41,7 @@ brew trust sorokin-vladimir/tap
 brew install sorokin-vladimir/tap/bulkhead
 ```
 
-Бинари для macOS, Linux и Windows, сборка из исходников и скилл, который учит агента работать без значений: [установка](docs/ru/install.md).
+Бинари для macOS, Linux и Windows, сборка из исходников и скиллы, которые учат агента работать без значений и соблюдать твои правила: [установка](docs/ru/install.md).
 
 ## Настройка проекта
 

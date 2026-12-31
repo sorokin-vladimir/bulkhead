@@ -20,7 +20,7 @@ The hooks call `bulkhead` from `PATH`. If the binary is missing, they refuse eve
 
 ## The agent skill
 
-The skill tells the agent why reads are refused and how to work without the values. It ships as a plugin in the [sorokin-skills](https://github.com/sorokin-vladimir/skills) marketplace, next to other skills of the same author.
+Two skills go with bulkhead. `secrets` tells the agent why reads are refused and how to work without the values, `commands` what to do about a banned command and how to write a rule when you ask for one. They ship as one plugin in the [sorokin-skills](https://github.com/sorokin-vladimir/skills) marketplace, next to other skills of the same author.
 
 **Claude Code**
 
