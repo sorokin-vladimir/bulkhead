@@ -20,13 +20,16 @@ type Host struct {
 	// askFallback is what an ask becomes on a host that cannot ask.
 	askFallback core.Verdict
 	canAsk      bool
+	// canReplace tells that a hook can put another output in place of a
+	// tool's result.
+	canReplace bool
 	// cut matches the mark of a gap in an output the host shortened before
 	// its hooks get it.
 	cut *regexp.Regexp
 }
 
 // Claude is Claude Code.
-var Claude = Host{name: "claude", canAsk: true}
+var Claude = Host{name: "claude", canAsk: true, canReplace: true}
 
 // Codex is the Codex CLI. Its hooks parse an ask but do not support it: the
 // hook run counts as failed and the tool call goes ahead. So an ask never
@@ -186,7 +189,7 @@ func (h Host) Post(out any, changed bool) ([]byte, error) {
 	if !changed {
 		return nil, nil
 	}
-	if h.canAsk {
+	if h.canReplace {
 		// Claude Code replaces the result in place.
 		return json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
 			"hookEventName":     "PostToolUse",
@@ -214,7 +217,7 @@ const Withheld = "[REDACTED:ERROR:masking-failed] bulkhead could not mask this o
 
 // Withhold renders the answer that puts Withheld in place of out.
 func (h Host) Withhold(out any) ([]byte, error) {
-	if !h.canAsk {
+	if !h.canReplace {
 		return h.Post(Withheld, true)
 	}
 	return h.Post(withheld("", out), true)

@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/sorokin-vladimir/bulkhead/internal/files"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
 	"github.com/sorokin-vladimir/bulkhead/internal/install"
 )
@@ -16,12 +17,8 @@ const (
 
 // userHooks reads the person's hooks file; shown is its name for messages.
 func (a Adapter) userHooks(home string) (data []byte, shown string, err error) {
-	shown = filepath.ToSlash(filepath.Join(a.home, userHooksRel))
-	if rel, err := filepath.Rel(home, a.home); err == nil && filepath.IsLocal(rel) {
-		shown = "~/" + filepath.ToSlash(rel) + "/" + userHooksRel
-	}
 	data, err = host.ReadFile(a.home, userHooksRel)
-	return data, shown, err
+	return data, files.Tilde(home, filepath.Join(a.home, userHooksRel)), err
 }
 
 // SetUpForUser implements host.Adapter.

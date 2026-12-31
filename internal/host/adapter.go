@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/core"
+	"github.com/sorokin-vladimir/bulkhead/internal/files"
 	"github.com/sorokin-vladimir/bulkhead/internal/install"
 )
 
@@ -263,15 +264,7 @@ func Exists(root, rel string) bool {
 
 // WriteFile replaces a project file, keeping its permissions, or creates it.
 func WriteFile(root, rel string, data []byte) error {
-	path := filepath.Join(root, filepath.FromSlash(rel))
-	perm := fs.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		perm = info.Mode().Perm()
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, perm)
+	return files.Write(filepath.Join(root, filepath.FromSlash(rel)), data)
 }
 
 // Apply writes one host file for install, or shows it on a dry run, and

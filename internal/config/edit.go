@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/sorokin-vladimir/bulkhead/internal/files"
 	"github.com/sorokin-vladimir/bulkhead/internal/shell"
 )
 
@@ -51,16 +51,7 @@ type Change struct {
 }
 
 // Write makes the edit, creating the file when needed.
-func (c Change) Write() error {
-	perm := fs.FileMode(0o644)
-	if info, err := os.Stat(c.Path); err == nil {
-		perm = info.Mode().Perm()
-	}
-	if err := os.MkdirAll(filepath.Dir(c.Path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(c.Path, []byte(c.After), perm)
-}
+func (c Change) Write() error { return files.Write(c.Path, []byte(c.After)) }
 
 // WithPattern is the edit that adds pattern to the list key of [secrets].
 func WithPattern(path, key, pattern string) (Change, error) {

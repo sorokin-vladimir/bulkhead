@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/files"
 )
 
 // The files secret-guard, which bulkhead grew out of, read. Other tools of
@@ -220,10 +222,7 @@ func MigrateProject(home, root string) ([]string, error) {
 // boundTo is a pattern of the project at root rewritten to name the same
 // files from the user config, which applies to every project.
 func boundTo(home, root, pattern string) string {
-	base := filepath.ToSlash(root)
-	if rel, err := filepath.Rel(home, root); err == nil && !strings.HasPrefix(rel, "..") {
-		base = "~/" + filepath.ToSlash(rel)
-	}
+	base := files.Tilde(home, root)
 	switch {
 	case strings.HasPrefix(pattern, "~/"), strings.HasPrefix(pattern, "/"):
 		return pattern
@@ -274,8 +273,5 @@ func writeNew(path, text string) error {
 	if _, err := toml.Decode(text, &check); err != nil {
 		return fmt.Errorf("the moved settings would not be valid: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, []byte(text), 0o644)
+	return files.Write(path, []byte(text))
 }

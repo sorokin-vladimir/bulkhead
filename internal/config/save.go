@@ -4,9 +4,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/sorokin-vladimir/bulkhead/internal/files"
 )
 
 // SaveRulesUpdate sets rules_update in the user config and returns the
@@ -18,15 +19,8 @@ func SaveRulesUpdate(home, mode string) (string, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	perm := fs.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		perm = info.Mode().Perm()
-	}
 	out := withTopKey(string(data), "rules_update", "rules_update = "+strconv.Quote(mode))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return "", err
-	}
-	return path, os.WriteFile(path, []byte(out), perm)
+	return path, files.Write(path, []byte(out))
 }
 
 // withTopKey puts line at the top level of text, before any section: in

@@ -44,6 +44,9 @@ const (
 	codexStartMatcher  = "^(startup|resume|clear|compact|fork)$"
 )
 
+// hookEvents are the events bulkhead hooks.
+var hookEvents = []string{"PreToolUse", "PostToolUse", "SessionStart"}
+
 // matchers are what each hook is called for, by host and event.
 var matchers = map[string]map[string]string{
 	"claude": {"PreToolUse": claudePreMatcher, "PostToolUse": "*", "SessionStart": claudeStartMatcher},
@@ -70,7 +73,7 @@ func CodexHooks(data []byte) ([]byte, bool, error) {
 		obj = v.(*ojson.Object)
 	}
 	hooks := obj.Child("hooks")
-	for _, event := range []string{"PreToolUse", "PostToolUse", "SessionStart"} {
+	for _, event := range hookEvents {
 		setGroup(hooks, event, matchers["codex"][event], codexCommand, false)
 	}
 	out, err := ojson.Encode(obj)
@@ -118,100 +121,52 @@ func setGroup(hooks *ojson.Object, event, matcher, command string, failClosed bo
 // AnyHooks reports a hook of bulkhead in a settings or hooks file, whether the
 // others are there or not.
 func AnyHooks(data []byte) bool {
-	return slices.ContainsFunc([]string{"PreToolUse", "PostToolUse", "SessionStart"},
-		func(event string) bool { return hasOurGroup(data, event) })
+	obj, err := settingsObject(data)
+	return err == nil && anyGroup(obj, isOurs, hookEvents...)
+}
+
+// groupsFor lists the hook groups of an event in a settings or hooks file.
+func groupsFor(obj *ojson.Object, event string) []any {
+	hooks, ok := obj.Path("hooks")
+	if !ok {
+		return nil
+	}
+	v, _ := hooks.Get(event)
+	groups, _ := v.([]any)
+	return groups
+}
+
+// anyGroup tells whether a hook group of one of the events is as wanted.
+func anyGroup(obj *ojson.Object, wanted func(group any) bool, events ...string) bool {
+	return slices.ContainsFunc(events, func(event string) bool {
+		return slices.ContainsFunc(groupsFor(obj, event), wanted)
+	})
 }
 
 // HasHooks reports whether a settings or hooks file carries bulkhead's
 // PreToolUse and PostToolUse hooks.
 func HasHooks(data []byte) bool {
-	v, err := ojson.Parse(data)
-	if err != nil {
-		return false
-	}
-	hooks, _ := v.(*ojson.Object).Get("hooks")
-	obj, ok := hooks.(*ojson.Object)
-	if !ok {
-		return false
-	}
-	for _, event := range []string{"PreToolUse", "PostToolUse"} {
-		if !ourGroupIn(obj, event) {
-			return false
-		}
-	}
-	return true
-}
-
-// hasOurGroup reports whether a settings or hooks file has a bulkhead
-// group for event.
-func hasOurGroup(data []byte, event string) bool {
-	v, err := ojson.Parse(data)
-	if err != nil {
-		return false
-	}
-	hooks, _ := v.(*ojson.Object).Get("hooks")
-	obj, ok := hooks.(*ojson.Object)
-	return ok && ourGroupIn(obj, event)
-}
-
-func ourGroupIn(hooks *ojson.Object, event string) bool {
-	groups, _ := hooks.Get(event)
-	list, _ := groups.([]any)
-	for _, g := range list {
-		if isOurs(g) {
-			return true
-		}
-	}
-	return false
+	obj, err := settingsObject(data)
+	return err == nil && anyGroup(obj, isOurs, "PreToolUse") && anyGroup(obj, isOurs, "PostToolUse")
 }
 
 // HasLegacyHooks reports a secret-guard hook in a settings or hooks file.
 func HasLegacyHooks(data []byte) bool {
-	v, err := ojson.Parse(data)
-	if err != nil {
-		return false
-	}
-	obj, ok := v.(*ojson.Object)
-	if !ok {
-		return false
-	}
-	hooks, ok := obj.Path("hooks")
-	if !ok {
-		return false
-	}
-	for _, event := range []string{"PreToolUse", "PostToolUse", "SessionStart"} {
-		groups, _ := hooks.Get(event)
-		list, _ := groups.([]any)
-		for _, g := range list {
-			if runs(g, legacyHook) {
-				return true
-			}
-		}
-	}
-	return false
+	obj, err := settingsObject(data)
+	return err == nil && anyGroup(obj, func(g any) bool { return runs(g, legacyHook) }, hookEvents...)
 }
 
 // HooksCurrent reports whether a settings or hooks file has the SessionStart
 // hook, and every bulkhead hook in it is called for the tools or sources and
 // runs the command this version installs for host ("claude", "codex").
 func HooksCurrent(data []byte, host string) bool {
-	if !hasOurGroup(data, "SessionStart") {
-		return false
-	}
-	v, err := ojson.Parse(data)
-	if err != nil {
-		return false
-	}
-	hooks, _ := v.(*ojson.Object).Get("hooks")
-	obj, ok := hooks.(*ojson.Object)
-	if !ok {
+	obj, err := settingsObject(data)
+	if err != nil || !anyGroup(obj, isOurs, "SessionStart") {
 		return false
 	}
 	want := hookCommand(host)
-	for _, event := range []string{"PreToolUse", "PostToolUse", "SessionStart"} {
-		groups, _ := obj.Get(event)
-		list, _ := groups.([]any)
-		for _, g := range list {
+	for _, event := range hookEvents {
+		for _, g := range groupsFor(obj, event) {
 			if !isOurs(g) {
 				continue
 			}

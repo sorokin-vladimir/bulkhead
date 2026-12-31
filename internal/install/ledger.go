@@ -214,20 +214,7 @@ func intersect(a, b []string) []string {
 
 // hasAnyHooks reports a hook of bulkhead or of secret-guard in a settings file.
 func hasAnyHooks(obj *ojson.Object) bool {
-	hooks, ok := obj.Path("hooks")
-	if !ok {
-		return false
-	}
-	for _, event := range []string{"PreToolUse", "PostToolUse", "SessionStart"} {
-		groups, _ := hooks.Get(event)
-		list, _ := groups.([]any)
-		for _, g := range list {
-			if isOurs(g) || runs(g, legacyHook) {
-				return true
-			}
-		}
-	}
-	return false
+	return anyGroup(obj, func(g any) bool { return isOurs(g) || runs(g, legacyHook) }, hookEvents...)
 }
 
 // runs reports whether a hook group has a command that contains marker.

@@ -59,9 +59,8 @@ func removeHooks(obj *ojson.Object) {
 	if !ok {
 		return
 	}
-	for _, event := range []string{"PreToolUse", "PostToolUse", "SessionStart"} {
-		v, _ := hooks.Get(event)
-		groups, _ := v.([]any)
+	for _, event := range hookEvents {
+		groups := groupsFor(obj, event)
 		var kept []any
 		for _, g := range groups {
 			if !isOurs(g) {

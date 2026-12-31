@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
+	"github.com/sorokin-vladimir/bulkhead/internal/files"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
 )
@@ -142,7 +143,7 @@ func offerAllow(e env, set *rules.Set, cfg config.Config, path, abs string, rule
 	if rule.Source != rules.DefaultSource {
 		why = shown(e, sourceFile(e, filepath.Dir(abs), rule.Source)) + ", and covers more than this file"
 	}
-	allow := personalPattern(e, abs)
+	allow := files.Tilde(e.home, abs)
 	change, err := config.WithPattern(config.UserPath(e.home), config.KeyAllow, allow)
 	if err != nil {
 		return "", 0, err
@@ -267,16 +268,7 @@ func patternFor(e env, root, p string, user bool) string {
 			return filepath.ToSlash(rel)
 		}
 	}
-	return personalPattern(e, abs)
-}
-
-// personalPattern names one file for the user config: under home with ~/,
-// else by its absolute path.
-func personalPattern(e env, abs string) string {
-	if rel, err := filepath.Rel(e.home, abs); err == nil && !strings.HasPrefix(rel, "..") {
-		return "~/" + filepath.ToSlash(rel)
-	}
-	return filepath.ToSlash(abs)
+	return files.Tilde(e.home, abs)
 }
 
 func configFile(e env, root string, user bool) string {
@@ -293,10 +285,5 @@ func sourceFile(e env, dir, source string) string {
 	return config.ProjectPath(projectRoot(dir))
 }
 
-// shown is a config path for messages, with ~/ for the home directory.
-func shown(e env, p string) string {
-	if rel, err := filepath.Rel(e.home, p); err == nil && !strings.HasPrefix(rel, "..") {
-		return "~/" + filepath.ToSlash(rel)
-	}
-	return filepath.ToSlash(p)
-}
+// shown is a config path for messages.
+func shown(e env, p string) string { return files.Tilde(e.home, p) }
