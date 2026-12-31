@@ -144,7 +144,7 @@ func TestPreDeniesEditsOfReadonlyFiles(t *testing.T) {
 	}
 }
 
-func TestPreAnswersKeysFromOutsideTheSandbox(t *testing.T) {
+func TestPreAnswersKeysItself(t *testing.T) {
 	set, _ := maskProject(t)
 	for _, cmd := range []string{"bulkhead keys .env", "bulkhead.exe keys .env"} {
 		v := handle(t, Claude, set, map[string]any{
@@ -157,6 +157,10 @@ func TestPreAnswersKeysFromOutsideTheSandbox(t *testing.T) {
 		}
 		if strings.Contains(reason, "tok-7f3a9c11") {
 			t.Fatal("keys must never show values")
+		}
+		// Most sessions have no sandbox at all.
+		if strings.Contains(reason, "sandbox") {
+			t.Errorf("the answer says how the host is set up: %s", reason)
 		}
 	}
 }

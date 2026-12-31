@@ -159,8 +159,8 @@ func (m *Module) Filter(a core.Action, out any) (any, bool, error) {
 	return masked, changed, nil
 }
 
-// keysCall recognises `bulkhead keys FILE`: inside a sandbox the command
-// itself cannot read FILE, so the hook, which runs outside it, answers.
+// keysCall recognises `bulkhead keys FILE`. The module answers it instead of
+// letting it run: the command may be kept from reading FILE as any other.
 func keysCall(cmd string) (string, bool) {
 	file, err := syntax.NewParser().Parse(strings.NewReader(cmd), "")
 	if err != nil || len(file.Stmts) != 1 {
@@ -194,6 +194,6 @@ func (c Context) keys(file string) Decision {
 	if err != nil {
 		return Decision{Deny: true, Rule: ruleKeys, Reason: fmt.Sprintf("bulkhead keys %s: %v", file, err)}
 	}
-	return Decision{Deny: true, Rule: ruleKeys, Reason: fmt.Sprintf("bulkhead answered this from outside the sandbox; keys in %s, values withheld:\n%s",
+	return Decision{Deny: true, Rule: ruleKeys, Reason: fmt.Sprintf("bulkhead answered this call itself; keys in %s, values withheld:\n%s",
 		file, keys.Render(list))}
 }

@@ -36,7 +36,9 @@ type Expansion struct {
 	Files   []string
 }
 
-// Projection is what a module asks the hosts to enforce on their own.
+// Projection is what a module asks the hosts to enforce on their own. It holds
+// only what every host can: bans without exceptions. A module lists the files
+// in place of a glob that would need one, as it alone knows what a rule covers.
 type Projection struct {
 	Paths    []PathRule
 	Expanded []Expansion

@@ -7,9 +7,9 @@ import (
 )
 
 // Project implements core.Projector: protected paths lose reading and
-// changing, read-only paths lose changing. No host can carve an exception
-// out of a ban, so a glob that also covers an allowed file in the project is
-// replaced by the protected files that exist now.
+// changing, read-only paths lose changing. A projection has no exceptions, so
+// a glob that also covers an allowed file in the project is replaced by the
+// protected files that exist now.
 func (m *Module) Project() (core.Projection, error) {
 	files, _, err := m.set.Walk(m.set.Root())
 	if err != nil {
