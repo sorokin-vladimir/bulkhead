@@ -167,7 +167,7 @@ Claude Code with `CLAUDE_CONFIG_DIR` set to another folder is not supported here
 
 ### Take it out
 
-`bulkhead uninstall` in a project, or `bulkhead uninstall --user` for your own settings, prints a command for you to read and run in your own terminal. It changes nothing itself, and the hook does not let the agent run the command. Only what `install` added goes; your config and the journal stay.
+`bulkhead uninstall` in a project, or `bulkhead uninstall --user` for your own settings, prints a command for you to read and run in your own terminal. It changes nothing itself, and the hook does not let the agent run the command. Only what `install` added goes; your config and the journal stay. Rules that were there before and are the same as bulkhead's own stay too, since they may be yours: `uninstall` says how many there are and in which file.
 
 Remove the program last. Hooks that are still in a project refuse every call without it.
 

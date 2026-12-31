@@ -3,9 +3,12 @@ package claude
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 
+	"github.com/sorokin-vladimir/bulkhead/internal/core"
 	"github.com/sorokin-vladimir/bulkhead/internal/host"
 	"github.com/sorokin-vladimir/bulkhead/internal/install"
+	"github.com/sorokin-vladimir/bulkhead/internal/native"
 )
 
 // Remove implements host.Adapter.
@@ -21,6 +24,46 @@ func (Adapter) Remove(root string) ([]host.Edit, error) {
 // RemoveUser implements host.Adapter.
 func (Adapter) RemoveUser(home string) ([]host.Edit, error) {
 	return remove(home, SettingsRel, LedgerRel)
+}
+
+// Kept is a settings file that Remove or RemoveUser leaves with rules like
+// bulkhead's own: install did not add them, so nobody can tell whose they are.
+type Kept struct {
+	// File is relative to the project, or under ~/ for the person's settings.
+	File  string
+	Rules int
+}
+
+// KeptInProject counts such rules in a project once edits are made.
+func KeptInProject(root string, proj core.Projection, edits []host.Edit) []Kept {
+	plan := native.Build(proj)
+	// Rules of either file may have come into the other by hand.
+	want := install.Want(plan.Claude, install.Strict)
+	want.Deny = append(slices.Clone(want.Deny), plan.Local.Deny...)
+	return kept(root, "", want, edits, SettingsRel, LocalRel)
+}
+
+// KeptForUser counts them in the person's own settings.
+func KeptForUser(u host.User, edits []host.Edit) []Kept {
+	return kept(u.Home, tilde, install.Want(native.BuildUser(u.Projection).Claude, install.Strict), edits, SettingsRel)
+}
+
+func kept(root, under string, want install.Owned, edits []host.Edit, rels ...string) []Kept {
+	var out []Kept
+	for _, rel := range rels {
+		data, err := host.ReadFile(root, rel)
+		if err != nil {
+			continue
+		}
+		path := filepath.Join(root, rel)
+		if i := slices.IndexFunc(edits, func(e host.Edit) bool { return e.Path == path }); i >= 0 {
+			data = []byte(edits[i].After)
+		}
+		if n := install.Same(data, want); n > 0 {
+			out = append(out, Kept{File: under + rel, Rules: n})
+		}
+	}
+	return out
 }
 
 // remove takes what the ledger lists, and the hooks, out of one settings

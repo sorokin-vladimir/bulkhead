@@ -98,6 +98,56 @@ func TestUninstallInAProject(t *testing.T) {
 	}
 }
 
+func TestUninstallCountsTheRulesThatStay(t *testing.T) {
+	const shared, local = ".claude/settings.json", ".claude/settings.local.json"
+	e, root := setup(t)
+	globalConfig(t, e, "[secrets]\nreadonly = [\"~/notes.txt\"]\n")
+	// As secret-guard left them: no hooks, so install does not take them over.
+	writeFile(t, root, shared, `{"permissions":{"deny":["Read(**/.env)","Edit(**/.env)","Bash(rm:*)"]}}`)
+	writeFile(t, root, local, `{"permissions":{"deny":["Edit(~/notes.txt)"]}}`)
+	want := []string{
+		"2 rules in " + shared + " are the same as bulkhead's own and stay", "they may be yours",
+		"1 rule in " + local + " is the same as one of bulkhead's own and stays", "it may be yours",
+	}
+	hasAll(t, call(e, "uninstall").stdout, append(want, "nothing to remove")...)
+
+	call(e, "install", "--host", "claude")
+	r := call(e, "uninstall")
+	hasAll(t, r.stdout, append(want, "nothing has changed yet")...)
+	runUninstall(t, r.stdout)
+	hasAll(t, read(t, filepath.Join(root, shared)), "Read(**/.env)", "Bash(rm:*)")
+
+	hasNone(t, call(e, "uninstall", "--host", "codex").stdout, "bulkhead's own")
+	hasNone(t, call(e, "uninstall", "--user").stdout, "bulkhead's own")
+}
+
+func TestUninstallCountsTheUsersRulesThatStay(t *testing.T) {
+	e, _ := setup(t)
+	writeFile(t, e.home, ".claude/settings.json", `{"permissions":{"deny":["Read(~/.npmrc)"]}}`)
+	call(e, "install", "--user", "--host", "claude")
+	hasAll(t, call(e, "uninstall", "--user").stdout, "1 rule in ~/.claude/settings.json is the same")
+}
+
+// Taking bulkhead out must not depend on a config that can be read.
+func TestUninstallWithABrokenConfig(t *testing.T) {
+	e, root := setup(t)
+	writeFile(t, root, ".claude/settings.json", `{"permissions":{"deny":["Read(**/.env)"]}}`)
+	call(e, "install", "--host", "claude")
+	globalConfig(t, e, "[secrets\n")
+	r := call(e, "uninstall")
+	if r.code != 0 {
+		t.Fatalf("got %+v", r)
+	}
+	hasAll(t, r.stdout, "nothing has changed yet", "1 rule in .claude/settings.json")
+}
+
+func TestUninstallIsSilentWhenNoRuleStays(t *testing.T) {
+	e, root := setup(t)
+	writeFile(t, root, ".claude/settings.json", `{"permissions":{"deny":["Bash(rm:*)"]}}`)
+	call(e, "install", "--host", "claude")
+	hasNone(t, call(e, "uninstall").stdout, "bulkhead's own")
+}
+
 func TestUninstallOneHost(t *testing.T) {
 	e, _ := setup(t)
 	e = withHosts(t, e, "claude", "codex")

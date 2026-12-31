@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
@@ -69,6 +70,15 @@ func uninstallCmd(args []string, e env) (string, int, error) {
 			}
 		}
 	}
+	if slices.ContainsFunc(hosts, func(a host.Adapter) bool { return a.Name() == host.Claude.Name() }) {
+		for _, k := range keptRules(e, *user, edits) {
+			if k.Rules == 1 {
+				fmt.Fprintf(&out, "1 rule in %s is the same as one of bulkhead's own and stays: install did not add it, so it may be yours\n", k.File)
+				continue
+			}
+			fmt.Fprintf(&out, "%d rules in %s are the same as bulkhead's own and stay: install did not add them, so they may be yours\n", k.Rules, k.File)
+		}
+	}
 	if everywhere {
 		out.WriteString("your own host settings still have bulkhead, for every project; to take it out there: bulkhead uninstall --user\n")
 	}
@@ -80,6 +90,29 @@ func uninstallCmd(args []string, e env) (string, int, error) {
 	}
 	out.WriteString("remove the program itself last: hooks left in any project refuse every call without it\n")
 	return out.String(), 0, nil
+}
+
+// keptRules counts the rules like bulkhead's own that stay after edits. With
+// a config that cannot be read it goes by the built-in list: taking bulkhead
+// out must not wait until the config is mended.
+func keptRules(e env, user bool, edits []host.Edit) []claude.Kept {
+	if user {
+		cfg, err := config.Load(e.home)
+		if err != nil {
+			cfg = config.Default()
+		}
+		return claude.KeptForUser(userFor(e, cfg), edits)
+	}
+	roots := e.roots()
+	cfg, err := config.Load(e.home, roots...)
+	if err != nil {
+		cfg = config.Default()
+	}
+	p, err := project(e, setFor(e, roots, cfg), cfg)
+	if err != nil {
+		return nil
+	}
+	return claude.KeptInProject(p.Root, p.Projection, edits)
 }
 
 // leftBehind names what bulkhead keeps for the person and does not remove.

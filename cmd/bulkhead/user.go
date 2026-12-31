@@ -16,12 +16,17 @@ func userLevel(e env) (host.User, config.Config, error) {
 	if err != nil {
 		return host.User{}, config.Config{}, err
 	}
+	return userFor(e, cfg), cfg, nil
+}
+
+// userFor is the user level under cfg.
+func userFor(e env, cfg config.Config) host.User {
 	set := setFor(e, []string{e.home}, cfg)
 	return host.User{
 		Home:       e.home,
 		Projection: modules.Engine(set, e.home, enabled(cfg)).ProjectUser(),
 		Environ:    e.environ,
-	}, cfg, nil
+	}
 }
 
 // atHome tells whether root is the person's home directory. What would be a

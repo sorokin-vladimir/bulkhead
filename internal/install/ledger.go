@@ -86,6 +86,17 @@ func AdoptLocal(local, shared []byte, want Owned) Owned {
 	return matching(obj, want)
 }
 
+// Same counts the entries of a settings file that are the same as those of
+// want, whoever wrote them. A file that is not valid has none.
+func Same(settings []byte, want Owned) int {
+	obj, err := settingsObject(settings)
+	if err != nil {
+		return 0
+	}
+	m := matching(obj, want)
+	return len(m.Deny) + len(m.Ask) + len(m.DenyWrite)
+}
+
 // matching is what a settings file already holds of want.
 func matching(obj *ojson.Object, want Owned) Owned {
 	return Owned{

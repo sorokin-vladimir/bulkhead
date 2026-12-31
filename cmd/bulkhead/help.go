@@ -67,7 +67,8 @@ Examples:
 		details: `Changes nothing itself. It prints a command that shows and makes the change,
 for you to run in your own terminal: it takes the hooks and the rules install
 added out of this project's host files. Your own entries, your config and the
-journal stay.
+journal stay. Rules that were there before install stay as well; when some are
+the same as bulkhead's own, it says how many and in which file.
 
 The agent may run uninstall and pass the command on to you. The hook does not
 let it run the command.

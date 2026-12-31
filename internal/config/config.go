@@ -159,14 +159,9 @@ func ProjectPath(root string) string {
 	return filepath.Join(root, ".bulkhead.toml")
 }
 
-// Load merges the user and the project config. A missing file is fine; a
-// broken one, or one with a key bulkhead does not know, is an error, so a
-// typo never leaves a file unprotected without a word.
-//
-// Several roots are projects that hold at once; as each may only tighten,
-// their configs add up too.
-func Load(home string, roots ...string) (Config, error) {
-	cfg := Config{
+// Default is the configuration without any config file.
+func Default() Config {
+	return Config{
 		RulesUpdate:     RulesReport,
 		SecretsEnabled:  true,
 		UseDefaults:     true,
@@ -177,6 +172,16 @@ func Load(home string, roots ...string) (Config, error) {
 		LogMaxAgeDays:   DefaultLogMaxAgeDays,
 		LogMaxSizeMB:    DefaultLogMaxSizeMB,
 	}
+}
+
+// Load merges the user and the project config. A missing file is fine; a
+// broken one, or one with a key bulkhead does not know, is an error, so a
+// typo never leaves a file unprotected without a word.
+//
+// Several roots are projects that hold at once; as each may only tighten,
+// their configs add up too.
+func Load(home string, roots ...string) (Config, error) {
+	cfg := Default()
 	type layer struct {
 		path string
 		user bool
