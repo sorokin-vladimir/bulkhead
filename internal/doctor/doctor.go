@@ -387,7 +387,7 @@ func environment(e Env) Finding {
 	if n := len(names); n > 0 {
 		f.Status, f.Items = Warn, names
 		f.Summary = strconv.Itoa(n) + " " + likeSecrets(n) + ", the agent inherits " + them(n)
-		f.Advice = "keep " + them(n) + " in the Keychain, see README"
+		f.Advice = "keep " + them(n) + " in the Keychain, bulkhead docs links how"
 	}
 	return f
 }

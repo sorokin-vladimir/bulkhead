@@ -51,7 +51,7 @@ Files
 Environment
   warn  variables     1 looks like a secret, the agent inherits it
                       DEMO_API_TOKEN
-                      -> keep it in the Keychain, see README
+                      -> keep it in the Keychain, bulkhead docs links how
 
 4 warnings, 0 failures
 `

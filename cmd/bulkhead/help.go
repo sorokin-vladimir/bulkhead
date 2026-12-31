@@ -243,7 +243,7 @@ Hosts call it through the hooks install writes. An error is a refusal: exit code
 		name: "docs", group: groupOther,
 		synopsis: "docs",
 		summary:  "print links to the documentation",
-		details:  `Prints links to the README and its main sections.`,
+		details:  `Prints links to the README and the main documents.`,
 	},
 	{
 		name: "version", group: groupOther,
@@ -300,13 +300,17 @@ func docs() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "guide:      %s#readme\n", repo)
 	fmt.Fprintf(&b, "in Russian: %s/blob/main/README.ru.md\n\n", repo)
-	for _, s := range []struct{ name, anchor string }{
-		{"set up a project", "set-up-a-project"},
-		{"config", "config"},
-		{"what is refused", "what-is-refused"},
-		{"limits", "limits"},
+	for _, s := range []struct{ name, file string }{
+		{"set up", "setup.md"},
+		{"protected files", "secrets.md"},
+		{"output masking", "masking.md"},
+		{"rules about commands", "commands.md"},
+		{"config", "config.md"},
+		{"limits", "limits.md"},
+		{"secrets in the environment", "environment.md"},
+		{"everything", "README.md"},
 	} {
-		fmt.Fprintf(&b, "%-17s %s#%s\n", s.name+":", repo, s.anchor)
+		fmt.Fprintf(&b, "%-27s %s/blob/main/docs/%s\n", s.name+":", repo, s.file)
 	}
 	return b.String()
 }

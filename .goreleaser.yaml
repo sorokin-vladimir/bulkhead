@@ -24,6 +24,7 @@ archives:
       - LICENSE
       - README.md
       - README.ru.md
+      - docs/**/*
 
 checksum:
   name_template: "checksums.txt"

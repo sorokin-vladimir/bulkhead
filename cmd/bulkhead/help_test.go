@@ -1,6 +1,9 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -52,8 +55,18 @@ func TestVersionAndDocs(t *testing.T) {
 			t.Errorf("%s: got %+v", v, r)
 		}
 	}
-	if r := call(e, "docs"); r.code != 0 || !strings.Contains(r.stdout, repo+"#readme") || !strings.Contains(r.stdout, "README.ru.md") {
+	r := call(e, "docs")
+	if r.code != 0 || !strings.Contains(r.stdout, repo+"#readme") || !strings.Contains(r.stdout, "README.ru.md") {
 		t.Errorf("got %+v", r)
+	}
+	files := regexp.MustCompile(`/blob/main/(\S+)`).FindAllStringSubmatch(r.stdout, -1)
+	if len(files) < 5 {
+		t.Errorf("the documents are linked: %q", r.stdout)
+	}
+	for _, m := range files {
+		if _, err := os.Stat(filepath.Join("..", "..", filepath.FromSlash(m[1]))); err != nil {
+			t.Errorf("a link leads nowhere: %v", err)
+		}
 	}
 }
 
