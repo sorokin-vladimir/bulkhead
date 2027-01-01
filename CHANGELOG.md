@@ -2,6 +2,18 @@
 
 bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
 
+## 0.6.0 - 2027-01-01
+
+### Features
+
+- Ask before deleting files for good
+
+### Fixes
+
+- Ship the English docs in release archives
+- **deps:** Update module github.com/bmatcuk/doublestar/v4 to v4.10.9
+- Say a held back message is in the input
+
 ## 0.5.0 - 2026-12-31
 
 ### Features
