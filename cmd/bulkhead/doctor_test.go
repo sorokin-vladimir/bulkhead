@@ -35,6 +35,7 @@ Config
   warn  ignored       1 entry of .bulkhead.toml has no effect: only the user
                       config may weaken the protection
                       secrets.allow
+  ok    commands      deleting for good asks first
 
 Files
   ok    guessed       1 file of unknown format, 1 value masked by guess

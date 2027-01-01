@@ -155,6 +155,29 @@ func TestCheckShowsWhatEachModuleDecides(t *testing.T) {
 	}
 }
 
+func TestDeletingForGoodAsksWithoutAnyRule(t *testing.T) {
+	e, root := setup(t)
+	if d, reason := runs(t, e, root, "claude", `rm -rf "$dir"`); d != "ask" || !strings.Contains(reason, "Allow it?") {
+		t.Errorf("claude: got %q %q", d, reason)
+	}
+	// Codex hooks cannot ask, and what the agent gets is no question.
+	if d, reason := runs(t, e, root, "codex", `rm -rf "$dir"`); d != "deny" || strings.Contains(reason, "Allow it?") ||
+		!strings.Contains(reason, "what it deletes. Do not look for another way") {
+		t.Errorf("codex: got %q %q", d, reason)
+	}
+	if r := call(e, "check", "--", `rm -rf "$dir"`); !strings.Contains(r.stdout, `commands: ask by rule "rm -r"`) {
+		t.Errorf("check: got %+v", r)
+	}
+	writeUserConfig(t, e, "[commands]\ndestructive = \"off\"\n")
+	if d, _ := runs(t, e, root, "claude", `rm -rf "$dir"`); d != "" {
+		t.Errorf("turned off: got %q", d)
+	}
+	projectConfig(t, root, "[commands]\ndestructive = \"ask\"\n")
+	if d, _ := runs(t, e, root, "claude", `rm -rf "$dir"`); d != "ask" {
+		t.Errorf("turned on by the project: got %q", d)
+	}
+}
+
 func TestAliasesOfTheShellCountWhereTheHostHasThem(t *testing.T) {
 	e, root := setup(t)
 	writeUserConfig(t, e, pushRules)

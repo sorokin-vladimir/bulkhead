@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"cmp"
 	"maps"
 	"os"
 	"path/filepath"
@@ -17,10 +18,14 @@ type Line struct {
 	Home string
 	// Environ is the environment the line starts in, as KEY=VALUE.
 	Environ []string
+	// Temp is the path $(mktemp) stands for; unknown when empty.
+	Temp string
 
 	// dirs are the directories the line has moved to so far; an empty one
 	// stands for a directory that cannot be told from the text.
 	dirs []string
+	// here is dirs without the moves of subshells that are over.
+	here []string
 	// vars is set while a line is walked.
 	vars *variables
 }
@@ -49,6 +54,51 @@ type variables struct {
 // Dirs are the directories the line has moved to so far. An empty one cannot
 // be told from the text.
 func (l Line) Dirs() []string { return l.dirs }
+
+// Dir is the one directory the line is in by now, or empty when the text does
+// not tell it. Dirs is for who would rather look at too many.
+func (l Line) Dir() string {
+	if n := len(l.here); n > 0 {
+		return l.here[n-1]
+	}
+	return l.Cwd
+}
+
+// goes returns l.here after x. Of several directories none is known to be the
+// one, and neither is that of a popd.
+func (l Line) goes(x *syntax.CallExpr) []string {
+	if len(x.Args) == 0 {
+		return l.here
+	}
+	if name, _ := Literal(x.Args[0]); name == "popd" {
+		return append(slices.Clone(l.here), "")
+	}
+	at := l
+	at.dirs = l.here
+	out := at.moved(x)
+	if len(out) > len(l.here)+1 {
+		out = append(out, "")
+	}
+	return out
+}
+
+// Show is text for a person or the agent: values from the environment of at
+// least shortest characters go by their names, as they may be secrets.
+func (l Line) Show(text string, shortest int) string {
+	shown := l.Shown()
+	values := make([]string, 0, len(shown))
+	for v := range shown {
+		// Shorter ones are no secret and would garble the text.
+		if len(v) >= shortest {
+			values = append(values, v)
+		}
+	}
+	slices.SortFunc(values, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
+	for _, v := range values {
+		text = strings.ReplaceAll(text, v, "$"+shown[v])
+	}
+	return strings.ReplaceAll(text, Unknown, "...")
+}
 
 // Shown maps the values taken from the environment so far to their names.
 func (l Line) Shown() map[string]string {
@@ -124,6 +174,8 @@ func (l Line) expandParts(parts []syntax.WordPart, escapable string) []string {
 			values = []string{Unknown}
 			if file, ok := l.located(p); ok {
 				values = []string{file}
+			} else if l.Temp != "" && makesTemp(p) {
+				values = []string{l.Temp}
 			}
 		default:
 			values = []string{Unknown}
@@ -406,6 +458,20 @@ func (l Line) located(x *syntax.CmdSubst) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// makesTemp tells whether x is $(mktemp ...): a file or folder that is new,
+// wherever it is.
+func makesTemp(x *syntax.CmdSubst) bool {
+	if len(x.Stmts) != 1 {
+		return false
+	}
+	call, ok := x.Stmts[0].Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Args) == 0 {
+		return false
+	}
+	name, ok := Literal(call.Args[0])
+	return ok && (CommandName(name) == "mktemp" || CommandName(name) == "gmktemp")
 }
 
 // Environment is a variable of the hook's environment.

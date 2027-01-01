@@ -65,9 +65,11 @@ type Env struct {
 	MaskDocs bool
 	// Formats is the ignore_formats setting.
 	Formats []string
-	// DenyCommands and AskCommands count the rules about commands, and
-	// CommandsOff tells that the person turned their module off.
+	// DenyCommands and AskCommands count the rules about commands,
+	// Destructive tells that the built-in list is on, and CommandsOff that the
+	// person turned their module off.
 	DenyCommands, AskCommands int
+	Destructive               bool
 	CommandsOff               bool
 }
 
@@ -219,18 +221,28 @@ func formats(e Env) (Finding, bool) {
 // commands counts the rules about commands. A host that runs them with shell
 // aliases bulkhead cannot read lets an alias past them, so it is named.
 func commands(e Env) (Finding, bool) {
-	if e.DenyCommands+e.AskCommands == 0 {
+	own := e.DenyCommands+e.AskCommands > 0
+	var says []string
+	if own {
+		asks := " ask first"
+		if e.AskCommands == 1 {
+			asks = " asks first"
+		}
+		says = append(says, strconv.Itoa(e.DenyCommands)+" banned", strconv.Itoa(e.AskCommands)+asks)
+	}
+	if e.Destructive {
+		says = append(says, "deleting for good asks first")
+	}
+	if len(says) == 0 {
 		return Finding{}, false
 	}
-	asks := " ask first"
-	if e.AskCommands == 1 {
-		asks = " asks first"
-	}
-	f := Finding{Status: OK, Group: host.Settings, Check: CheckCommands, Title: "commands",
-		Summary: strconv.Itoa(e.DenyCommands) + " banned, " + strconv.Itoa(e.AskCommands) + asks}
+	f := Finding{Status: OK, Group: host.Settings, Check: CheckCommands, Title: "commands", Summary: strings.Join(says, ", ")}
 	if e.CommandsOff {
 		f.Status = Warn
 		f.Summary += ", but the module is turned off in your user config"
+		return f, true
+	}
+	if !own {
 		return f, true
 	}
 	for _, h := range e.Hosts {

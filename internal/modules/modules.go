@@ -20,10 +20,12 @@ type Enabled struct {
 	// MaskNames is the mask_names setting; empty for the default.
 	MaskNames string
 	// DenyCommands, AskCommands and AllowCommands are the rules of the
-	// commands module. It runs only when there are some.
+	// commands module. It runs when there are some, or with Destructive.
 	DenyCommands  []config.CommandRule
 	AskCommands   []config.CommandRule
 	AllowCommands []shell.Pattern
+	// Destructive turns on its built-in list.
+	Destructive bool
 	// Aliases looks up the aliases of the agent's shell; nil without any.
 	Aliases func(name string) (string, bool)
 }
@@ -51,8 +53,12 @@ func Secrets(set *rules.Set, home string, on Enabled) *secrets.Module {
 // whatever self-protection it carries.
 func Engine(set *rules.Set, home string, on Enabled) core.Engine {
 	e := core.Engine{Modules: []core.Module{Secrets(set, home, on)}}
-	if len(on.DenyCommands)+len(on.AskCommands) > 0 {
-		e.Modules = append(e.Modules, commands.New(home, on.DenyCommands, on.AskCommands, on.AllowCommands).WithAliases(on.Aliases))
+	if len(on.DenyCommands)+len(on.AskCommands) > 0 || on.Destructive {
+		m := commands.New(home, on.DenyCommands, on.AskCommands, on.AllowCommands).WithAliases(on.Aliases)
+		if on.Destructive {
+			m = m.Destructive()
+		}
+		e.Modules = append(e.Modules, m)
 	}
 	return e
 }

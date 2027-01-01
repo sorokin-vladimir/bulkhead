@@ -46,6 +46,26 @@ func TestOnlyTheUserLiftsCommandRules(t *testing.T) {
 	}
 }
 
+// The built-in list is on by default, and a project may only turn it on.
+func TestOnlyTheUserTurnsTheDestructiveListOff(t *testing.T) {
+	const off, on = "[commands]\ndestructive = \"off\"\n", "[commands]\ndestructive = \"ask\"\n"
+	for _, c := range []struct {
+		user, project, want string
+		ignored             []string
+	}{
+		{"", "", DestructiveAsk, nil},
+		{off, "", DestructiveOff, nil},
+		{"", off, DestructiveAsk, []string{"commands.destructive"}},
+		{off, on, DestructiveAsk, nil},
+		{off, off, DestructiveOff, nil},
+	} {
+		cfg := load(t, c.user, c.project)
+		if cfg.Destructive != c.want || !slices.Equal(cfg.IgnoredKeys(), c.ignored) {
+			t.Errorf("user %q, project %q: got %q, ignored %v", c.user, c.project, cfg.Destructive, cfg.IgnoredKeys())
+		}
+	}
+}
+
 func TestACommandRuleThatCannotWorkIsAnError(t *testing.T) {
 	for text, hint := range map[string]string{
 		"git push *":           `write "git push", it covers any arguments`,

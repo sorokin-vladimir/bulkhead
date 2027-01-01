@@ -89,14 +89,30 @@ func (w Walker) command(cmd string) bool {
 	}
 	visit := w.judge.File(w.Line, file)
 	stop := false
+	// open has, for each node being walked, where the line was before it, if
+	// it comes back there after the node.
+	type back struct {
+		to   []string
+		does bool
+	}
+	var open []back
 	syntax.Walk(file, func(n syntax.Node) bool {
 		if stop {
 			return false
+		}
+		if n == nil {
+			if last := open[len(open)-1]; last.does {
+				w.Line.here = last.to
+			}
+			open = open[:len(open)-1]
 		}
 		w.Line.learn(n)
 		step := visit(w, n)
 		if stop = step.Stop; stop || step.Skip {
 			return false
+		}
+		if n != nil {
+			open = append(open, back{w.Line.here, ownFolder(n)})
 		}
 		switch x := n.(type) {
 		case *syntax.Stmt:
@@ -109,11 +125,23 @@ func (w Walker) command(cmd string) bool {
 				by = step.Judge
 			}
 			stop = w.Follow(x, by)
-			w.Line.dirs = w.Line.moved(x)
+			w.Line.dirs, w.Line.here = w.Line.moved(x), w.Line.goes(x)
 		}
 		return true
 	})
 	return stop
+}
+
+// ownFolder tells whether a cd inside n does not move what comes after n: it
+// runs in a shell of its own, or, in a function, not yet.
+func ownFolder(n syntax.Node) bool {
+	switch x := n.(type) {
+	case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst, *syntax.FuncDecl:
+		return true
+	case *syntax.Stmt:
+		return x.Background
+	}
+	return false
 }
 
 func (w Walker) call(x *syntax.CallExpr) bool {

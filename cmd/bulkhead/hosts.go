@@ -49,6 +49,7 @@ func enabled(cfg config.Config) modules.Enabled {
 	on := modules.Enabled{Secrets: cfg.SecretsEnabled, MaskDocs: cfg.MaskDocs, IgnoreFormats: cfg.IgnoreFormats, MaskNames: cfg.MaskNames}
 	if cfg.CommandsEnabled {
 		on.DenyCommands, on.AskCommands, on.AllowCommands = cfg.DenyCommands, cfg.AskCommands, cfg.AllowCommands
+		on.Destructive = cfg.Destructive == config.DestructiveAsk
 	}
 	return on
 }

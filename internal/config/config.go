@@ -79,6 +79,12 @@ const (
 	PromptsOff   = "off"
 )
 
+// Values of destructive.
+const (
+	DestructiveAsk = "ask"
+	DestructiveOff = "off"
+)
+
 // Config is the merged bulkhead configuration.
 type Config struct {
 	// RulesUpdate is RulesInstall or RulesReport; the project's value wins.
@@ -115,6 +121,10 @@ type Config struct {
 	// AllowCommands run whatever the other two say. Only the user config may
 	// name them.
 	AllowCommands []shell.Pattern
+	// Destructive is DestructiveAsk or DestructiveOff: whether the built-in
+	// list of commands that delete for good asks first. A project may only
+	// turn it on.
+	Destructive string
 
 	// CodexAsk is AskDeny or AskAllow.
 	CodexAsk string
@@ -148,6 +158,8 @@ type file struct {
 		Deny    []string `toml:"deny"`
 		Ask     []string `toml:"ask"`
 		Allow   []string `toml:"allow"`
+
+		Destructive string `toml:"destructive"`
 	} `toml:"commands"`
 	Codex struct {
 		Ask string `toml:"ask"`
@@ -179,6 +191,7 @@ func Default() Config {
 		MaskNames:       NamesOutput,
 		Prompts:         PromptsBlock,
 		CommandsEnabled: true,
+		Destructive:     DestructiveAsk,
 		CodexAsk:        AskDeny,
 		LogMaxAgeDays:   DefaultLogMaxAgeDays,
 		LogMaxSizeMB:    DefaultLogMaxSizeMB,
@@ -331,6 +344,15 @@ func (cfg *Config) apply(f file, user bool, md toml.MetaData) error {
 		case !*c.Enabled:
 			ignore("commands.enabled", reasonWeakens)
 		}
+	}
+	switch d := f.Commands.Destructive; {
+	case d == "":
+	case d != DestructiveAsk && d != DestructiveOff:
+		return fmt.Errorf("commands.destructive is %q, want %q or %q", d, DestructiveAsk, DestructiveOff)
+	case d == DestructiveAsk || user:
+		cfg.Destructive = d
+	case cfg.Destructive != DestructiveOff:
+		ignore("commands.destructive", reasonWeakens)
 	}
 	for _, list := range []struct {
 		key   string

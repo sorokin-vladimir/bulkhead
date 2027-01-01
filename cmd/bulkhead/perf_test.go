@@ -89,6 +89,12 @@ func TestHookTime(t *testing.T) {
 	small := perfProject(t, 20, 5)
 	manyFiles := perfProject(t, 20000, 5)
 	manySecrets := perfProject(t, 20, 200)
+	// A deletion looks at git, in a repository that is a real one. Outside the
+	// folder for temporary files, as in there nothing is looked at.
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	line := "2026-01-02T03:04:05Z INFO request handled path=/api/v1/items/42 status=200 bytes=5120\n"
 	big := strings.Repeat(line, 1<<20/len(line))
@@ -135,6 +141,7 @@ func TestHookTime(t *testing.T) {
 		{"process start", []string{"version"}, nil, 10 * time.Millisecond},
 		{"pre: simple command", hook, event("PreToolUse", small, "go test ./...", ""), 10 * time.Millisecond},
 		{"pre: 30 nested shells", hook, event("PreToolUse", small, long, ""), 15 * time.Millisecond},
+		{"pre: rm -r inside a project", hook, event("PreToolUse", here, "rm -rf ../../internal", ""), 25 * time.Millisecond},
 		{"post: short output", hook, event("PostToolUse", small, "ls", line), 10 * time.Millisecond},
 		{"post: 1 MB output", hook, event("PostToolUse", small, "ls", big), 15 * time.Millisecond},
 		{"post: 20000 files", hook, event("PostToolUse", manyFiles, "ls", line), 100 * time.Millisecond},

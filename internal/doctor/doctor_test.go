@@ -84,9 +84,23 @@ func TestCommandRulesAreReported(t *testing.T) {
 	if x, _ := find(f.run(), CheckCommands); x.Status != OK || x.Advice != "" {
 		t.Errorf("with a snapshot: got %+v", x)
 	}
+	f.env.Destructive = true
+	if x, _ := find(f.run(), CheckCommands); x.Status != OK || x.Summary != "2 banned, 1 asks first, deleting for good asks first" {
+		t.Errorf("with the built-in list: got %+v", x)
+	}
 	f.env.CommandsOff = true
 	if x, _ := find(f.run(), CheckCommands); x.Status != Warn || !strings.Contains(x.Summary, "turned off") {
 		t.Errorf("turned off: got %+v", x)
+	}
+}
+
+// The built-in list is on for everyone, so missing aliases alone are no
+// reason to warn.
+func TestTheDestructiveListAloneIsReported(t *testing.T) {
+	f := newFixture(t)
+	f.env.Destructive = true
+	if x, ok := find(f.run(), CheckCommands); !ok || x.Status != OK || x.Advice != "" || x.Summary != "deleting for good asks first" {
+		t.Errorf("got %+v", x)
 	}
 }
 

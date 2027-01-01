@@ -22,9 +22,9 @@ Programs keep working: `npm test` may load `.env`, only the agent does not see t
 bulkhead ban "git push"
 ```
 
-It also stops `git -C ../lib push`, `cd x && git push` and your alias for it. There are no built-in rules about commands yet. More in [rules about commands](docs/commands.md).
+It also stops `git -C ../lib push`, `cd x && git push` and your alias for it. Without any rule of yours, `rm -r` and `find -delete` ask you first when they would delete what neither git nor a new build brings back. More in [rules about commands](docs/commands.md).
 
-Planned for 1.0: a built-in list of destructive commands, and `persistence`, which keeps the agent from planting what runs without it, such as git hooks and shell profiles.
+Planned for 1.0: more destructive commands that ask first, such as `git reset --hard`, and `persistence`, which keeps the agent from planting what runs without it, such as git hooks and shell profiles.
 
 ## How it holds
 

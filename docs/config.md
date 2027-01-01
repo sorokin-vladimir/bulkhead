@@ -27,6 +27,7 @@ allow = ["deploy/schema.json"]   # open a file a rule would protect
 
 [commands]                   # see commands.md
 allow = ["git stash list"]       # run it whatever a rule says
+# destructive = "off"            # do not ask before deleting for good
 # enabled = false                # turn the module off
 
 [codex]

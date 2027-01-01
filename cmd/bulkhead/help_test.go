@@ -43,7 +43,7 @@ func TestCommandHelp(t *testing.T) {
 
 func TestHelpAfterDoubleDashIsPartOfTheCommand(t *testing.T) {
 	e, _ := setup(t)
-	if r := call(e, "check", "--", "ls", "--help"); r.code != 0 || r.stdout != "secrets: allow\n" {
+	if r := call(e, "check", "--", "ls", "--help"); r.code != 0 || r.stdout != "secrets: allow\ncommands: allow\n" {
 		t.Errorf("--help after -- belongs to the checked command: %+v", r)
 	}
 }
@@ -97,7 +97,7 @@ func TestCheckCommandShowsEachModule(t *testing.T) {
 	if r.code != 1 || !strings.Contains(r.stdout, "secrets: deny by rule \".env\"") {
 		t.Errorf("got %+v", r)
 	}
-	if r := call(e, "check", "--", "go", "test", "./..."); r.code != 0 || r.stdout != "secrets: allow\n" {
+	if r := call(e, "check", "--", "go", "test", "./..."); r.code != 0 || r.stdout != "secrets: allow\ncommands: allow\n" {
 		t.Errorf("got %+v", r)
 	}
 	if r := call(e, "check", "--"); r.code != 2 {

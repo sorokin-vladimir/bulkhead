@@ -27,6 +27,7 @@ allow = ["deploy/schema.json"]   # открыть файл, который пр�
 
 [commands]                   # см. commands.md
 allow = ["git stash list"]       # выполнять, что бы ни говорили правила
+# destructive = "off"            # не спрашивать о безвозвратном удалении
 # enabled = false                # выключить модуль
 
 [codex]

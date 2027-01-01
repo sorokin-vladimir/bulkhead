@@ -152,7 +152,10 @@ func check(paths []string, e env) (string, int, error) {
 	if err != nil {
 		return "", 0, err
 	}
-	engine := modules.Engine(set, e.home, enabled(cfg))
+	on := enabled(cfg)
+	// Rules about commands say nothing of a path.
+	on.DenyCommands, on.AskCommands, on.Destructive = nil, nil, false
+	engine := modules.Engine(set, e.home, on)
 	var b strings.Builder
 	code := 0
 	for _, p := range paths {

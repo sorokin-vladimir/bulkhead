@@ -4,6 +4,7 @@ package commands
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -26,6 +27,11 @@ type Module struct {
 	ask   []config.CommandRule
 	allow []shell.Pattern
 
+	// destructive turns the built-in list on.
+	destructive bool
+	// temps are the folders for temporary files, next to $TMPDIR.
+	temps []string
+
 	// shellAlias finds an alias of the agent's shell; nil when it has none.
 	shellAlias func(name string) (string, bool)
 	// gitAlias finds an alias of git in the first folder of dirs that exists.
@@ -43,11 +49,16 @@ func (m *Module) Name() string { return Name }
 
 // Decide implements core.Module.
 func (m *Module) Decide(a core.Action) core.Decision {
-	if a.Kind != core.Command || len(m.deny)+len(m.ask) == 0 {
+	if a.Kind != core.Command || len(m.deny)+len(m.ask) == 0 && !m.destructive {
 		return core.Decision{}
 	}
 	var d core.Decision
-	shell.Walk(a.Command, shell.Line{Cwd: a.Cwd, Home: m.home, Environ: a.Env}, judge{m: m, out: &d})
+	l := shell.Line{Cwd: a.Cwd, Home: m.home, Environ: a.Env}
+	if len(m.temps) > 0 {
+		// Nothing is there yet, which is what matters about it.
+		l.Temp = filepath.Join(m.temps[0], "bulkhead-mktemp")
+	}
+	shell.Walk(a.Command, l, judge{m: m, out: &d, around: &surroundings{}})
 	return d
 }
 
@@ -111,7 +122,8 @@ type judge struct {
 	m   *Module
 	out *core.Decision
 	// seen are the aliases this command came from.
-	seen []string
+	seen   []string
+	around *surroundings
 }
 
 func (j judge) add(d core.Decision) bool {
@@ -120,7 +132,18 @@ func (j judge) add(d core.Decision) bool {
 }
 
 func (j judge) Start(l shell.Line, c shell.Call) bool {
-	return j.add(j.m.command(c)) || !j.m.allows(c) && j.aliases(l, c)
+	if j.add(j.m.command(c)) {
+		return true
+	}
+	j.around.enter(c)
+	if j.m.allows(c) {
+		return false
+	}
+	// The first question is the one shown, so there is no need for another.
+	if j.m.destructive && j.out.Verdict < core.Ask {
+		j.add(j.destroys(l, c))
+	}
+	return j.aliases(l, c)
 }
 
 // Unparsed looks for the words of a rule anywhere in the text.
@@ -130,14 +153,22 @@ func (j judge) Unparsed(_ shell.Line, words []string) bool {
 		args[i] = shell.Arg{Text: w, Lit: true}
 	}
 	for i := range args {
-		if j.add(j.m.command(shell.Call{Name: shell.CommandOf(args[i:]), Args: args[i+1:]})) {
+		c := shell.Call{Name: shell.CommandOf(args[i:]), Args: args[i+1:]}
+		if j.add(j.m.command(c)) {
 			return true
+		}
+		// Where the targets end is not known, so none is looked at.
+		if d, ok := deletes(c); ok && j.m.destructive && !j.m.allows(c) {
+			j.add(ask(d.rule, "this may be `"+d.rule+"`"+cannotTell))
 		}
 	}
 	return false
 }
 
 func (j judge) TooDeep(what string) bool {
+	if len(j.m.deny)+len(j.m.ask) == 0 {
+		return j.add(ask(ruleNesting, "the command nests "+what+" too deeply to tell whether it deletes anything for good"))
+	}
 	return j.add(core.Decision{
 		Verdict: core.Deny, Module: Name, Rule: ruleNesting,
 		Reason: "bulkhead: the command nests " + what + " too deeply to check it against the rules about commands",
@@ -148,7 +179,10 @@ func (j judge) File(shell.Line, *syntax.File) func(shell.Walker, syntax.Node) sh
 	return func(shell.Walker, syntax.Node) shell.Step { return shell.Step{} }
 }
 
-func (j judge) Run(shell.Line, shell.Call) bool { return false }
+func (j judge) Run(_ shell.Line, c shell.Call) bool {
+	j.around.leave(c)
+	return false
+}
 
 func (j judge) Input(shell.Line, []shell.Arg, int, string) bool { return false }
 

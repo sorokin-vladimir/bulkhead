@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"slices"
 
+	"github.com/sorokin-vladimir/bulkhead/internal/config"
 	"github.com/sorokin-vladimir/bulkhead/internal/doctor"
 )
 
@@ -36,6 +37,7 @@ func doctorCmd(args []string, e env) (string, int, error) {
 
 		DenyCommands: len(cfg.DenyCommands),
 		AskCommands:  len(cfg.AskCommands),
+		Destructive:  cfg.Destructive == config.DestructiveAsk,
 		CommandsOff:  !cfg.CommandsEnabled,
 	})
 	code := 0

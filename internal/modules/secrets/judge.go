@@ -1,7 +1,6 @@
 package secrets
 
 import (
-	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -152,21 +151,7 @@ func (c Context) rule(abs string, kind byte, ask func(string) (rules.Rule, bool)
 }
 
 // show is text for a denial: values from the environment go by their names.
-func (c Context) show(text string) string {
-	shown := c.line.Shown()
-	values := make([]string, 0, len(shown))
-	for v := range shown {
-		// Shorter ones are no secret and would garble the text.
-		if len(v) >= minSecret {
-			values = append(values, v)
-		}
-	}
-	slices.SortFunc(values, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
-	for _, v := range values {
-		text = strings.ReplaceAll(text, v, "$"+shown[v])
-	}
-	return strings.ReplaceAll(text, shell.Unknown, "...")
-}
+func (c Context) show(text string) string { return c.line.Show(text, minSecret) }
 
 // partialPath reports whether a text with unknown parts still names a path
 // worth checking: it needs a folder or a file name of its own.
