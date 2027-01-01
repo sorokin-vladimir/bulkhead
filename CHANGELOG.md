@@ -2,6 +2,12 @@
 
 bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
 
+## 0.6.2 - 2027-01-01
+
+### Features
+
+- Teach the agent about deleting for good
+
 ## 0.6.1 - 2027-01-01
 
 ### Fixes
