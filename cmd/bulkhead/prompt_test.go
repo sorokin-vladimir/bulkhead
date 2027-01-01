@@ -34,7 +34,7 @@ func refusal(t *testing.T, r result) string {
 func TestAPromptWithASecretIsHeldBack(t *testing.T) {
 	e, root := setup(t)
 	reason := refusal(t, say(t, e, root, "claude", "Why does this fail?\n\ncurl -H 'X-Key: hunter2' localhost"))
-	for _, want := range []string{"line 3", "API_TOKEN from .env", "↑", `prompts = "off"`} {
+	for _, want := range []string{"line 3", "API_TOKEN from .env", "still in your input", "↑", `prompts = "off"`} {
 		if !strings.Contains(reason, want) {
 			t.Errorf("no %q in %q", want, reason)
 		}

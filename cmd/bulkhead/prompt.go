@@ -61,7 +61,7 @@ func heldBack(found []secrets.Found, automatic bool) string {
 	}
 	text := "bulkhead: this message was not sent: " + what +
 		"Take the value out and send it again: the agent can use it by its name. " +
-		"The message is in your prompt history (↑).\n"
+		"The message is still in your input, or in the prompt history (↑).\n"
 	if len(formats) > 0 {
 		text += "If it is no secret: ignore_formats = [" + strings.Join(formats, ", ") + "] under [secrets] in " + userConfigShown + "\n"
 	}
