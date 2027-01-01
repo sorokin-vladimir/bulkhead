@@ -261,13 +261,13 @@ type ground struct {
 // temps are the folders for temporary files, with their links resolved.
 func (j judge) temps(l shell.Line) []string {
 	list := j.m.temps
-	if own, _ := l.Environment("TMPDIR"); filepath.IsAbs(own) {
+	if own, _ := l.Environment("TMPDIR"); filepath.IsAbs(l.Native(own)) {
 		list = append(slices.Clone(list), own)
 	}
 	var out []string
 	for _, t := range list {
 		// A variable that names half the disk makes none of it temporary.
-		if t = resolved(t); !within(resolved(j.m.home), t) {
+		if t = resolved(l.Native(t)); !within(resolved(j.m.home), t) {
 			out = append(out, t)
 		}
 	}
@@ -313,6 +313,10 @@ const maxMatches = 200
 // not tell the folder it starts from.
 func places(l shell.Line, text string) (paths []string, ok bool) {
 	dirs := []string{""}
+	if l.Lost(text) {
+		return nil, false
+	}
+	text = l.Native(text)
 	if text == "~" || strings.HasPrefix(text, "~/") {
 		text = l.Home + text[1:]
 	} else if !filepath.IsAbs(text) {

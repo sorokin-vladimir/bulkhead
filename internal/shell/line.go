@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -26,6 +27,8 @@ type Line struct {
 	dirs []string
 	// here is dirs without the moves of subshells that are over.
 	here []string
+	// native makes cd read the paths of Git Bash, as Native does.
+	native bool
 	// vars is set while a line is walked.
 	vars *variables
 }
@@ -74,13 +77,48 @@ func (l Line) goes(x *syntax.CallExpr) []string {
 		return append(slices.Clone(l.here), "")
 	}
 	at := l
-	at.dirs = l.here
+	at.dirs, at.native = l.here, true
 	out := at.moved(x)
 	if len(out) > len(l.here)+1 {
 		out = append(out, "")
 	}
 	return out
 }
+
+// Native is p as the system knows it. Only on Windows is it another one: Git
+// Bash has /c/Users for C:\Users, and /tmp for the folder in TEMP.
+func (l Line) Native(p string) string {
+	if runtime.GOOS != "windows" {
+		return p
+	}
+	temp, _ := l.Environment("TEMP")
+	return fromGitBash(p, temp)
+}
+
+func fromGitBash(p, temp string) string {
+	if p == "/tmp" || strings.HasPrefix(p, "/tmp/") {
+		if temp == "" {
+			return p
+		}
+		return filepath.ToSlash(temp) + p[len("/tmp"):]
+	}
+	if len(p) < 2 || p[0] != '/' || len(p) > 2 && p[2] != '/' {
+		return p
+	}
+	if c := p[1] | 0x20; c < 'a' || c > 'z' {
+		return p
+	}
+	// Without a slash C: is the folder that drive is in.
+	return p[1:2] + ":/" + strings.TrimPrefix(p[2:], "/")
+}
+
+// rooted tells whether p starts from a root that is not one of the system's,
+// as /usr does in Git Bash.
+func rooted(p string) bool { return strings.HasPrefix(p, "/") && !filepath.IsAbs(p) }
+
+// Lost tells whether p is in a folder of the shell's own that the system has
+// elsewhere.
+func (l Line) Lost(p string) bool { return rooted(l.Native(p)) }
 
 // Show is text for a person or the agent: values from the environment of at
 // least shortest characters go by their names, as they may be secrets.
@@ -404,6 +442,11 @@ func (l Line) moved(x *syntax.CallExpr) []string {
 // from resolves a cd target against the directory the line is in by now; it
 // is empty when that directory is unknown.
 func (l Line) from(target string) string {
+	if l.native {
+		if target = l.Native(target); rooted(target) {
+			return ""
+		}
+	}
 	if len(l.dirs) == 0 || filepath.IsAbs(target) || strings.HasPrefix(target, "~/") {
 		// Unlike other commands, cd folds ".." in the text of the path.
 		return filepath.Clean(l.Abs(target))

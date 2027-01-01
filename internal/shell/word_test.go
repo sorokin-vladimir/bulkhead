@@ -7,6 +7,33 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
+// The rules of Git Bash hold in a test on any system; what the module makes of
+// them is tested on Windows.
+func TestPathsOfGitBashAreTranslated(t *testing.T) {
+	for p, want := range map[string]string{
+		"/c/Users/x": "c:/Users/x",
+		"/D/x/":      "D:/x/",
+		"/c":         "c:/",
+		"/c/":        "c:/",
+		"/tmp":       "C:/Temp",
+		"/tmp/a":     "C:/Temp/a",
+		"/tmpx":      "/tmpx",
+		"/usr/share": "/usr/share",
+		"/":          "/",
+		"/1/a":       "/1/a",
+		"C:/x":       "C:/x",
+		"a/c/b":      "a/c/b",
+		"":           "",
+	} {
+		if got := fromGitBash(p, "C:/Temp"); got != want {
+			t.Errorf("%q: got %q, want %q", p, got, want)
+		}
+	}
+	if got := fromGitBash("/tmp/a", ""); got != "/tmp/a" {
+		t.Errorf("without TEMP: got %q", got)
+	}
+}
+
 func TestAnsiCQuotes(t *testing.T) {
 	for in, want := range map[string]string{
 		`a\x6db`: "amb", `\155`: "m", `\u002e`: ".", `\U0000002eenv`: ".env", `\n\t\\\'`: "\n\t\\'",

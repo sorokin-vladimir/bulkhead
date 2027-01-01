@@ -56,7 +56,7 @@ func (m *Module) Decide(a core.Action) core.Decision {
 	l := shell.Line{Cwd: a.Cwd, Home: m.home, Environ: a.Env}
 	if len(m.temps) > 0 {
 		// Nothing is there yet, which is what matters about it.
-		l.Temp = filepath.Join(m.temps[0], "bulkhead-mktemp")
+		l.Temp = filepath.ToSlash(m.temps[0]) + "/bulkhead-mktemp"
 	}
 	shell.Walk(a.Command, l, judge{m: m, out: &d, around: &surroundings{}})
 	return d

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -62,6 +63,10 @@ func (p place) git(args ...string) {
 		p.t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 }
+
+// slashTmp is the temporary folder as a command line has it: a shell drops the
+// backslashes of Windows.
+func (p place) slashTmp() string { return filepath.ToSlash(p.tmp) }
 
 func (p place) decide(cmd string) core.Decision {
 	return p.m.Decide(core.Action{Kind: core.Command, Command: cmd, Cwd: p.root,
@@ -188,17 +193,17 @@ func TestWhatTheTextDoesNotTellAsksFirst(t *testing.T) {
 func TestTemporaryFilesAreDeletedWithoutAQuestion(t *testing.T) {
 	p := newPlace(t)
 	p.expect(core.Allow,
-		`rm -rf `+p.tmp+`/work`,
-		`rm -rf `+p.tmp+`/*`,
-		`cd `+p.tmp+` && rm -rf work`,
+		`rm -rf `+p.slashTmp()+`/work`,
+		`rm -rf `+p.slashTmp()+`/*`,
+		`cd `+p.slashTmp()+` && rm -rf work`,
 		`rm -rf "$WORK"`,
-		`find `+p.tmp+`/work -delete`,
+		`find `+p.slashTmp()+`/work -delete`,
 		`d=$(mktemp -d); rm -rf "$d"`,
 		`d="$(mktemp -d -t app)" && trap 'rm -rf "$d"' EXIT && ls "$d"`,
 		`cd "$(mktemp -d)" && mkdir x && rm -rf x`,
 	)
-	p.says(`rm -rf `+p.tmp, "the whole folder for temporary files")
-	p.says(`find `+p.tmp+` -name 'x*' -delete`, "the whole folder for temporary files")
+	p.says(`rm -rf `+p.slashTmp(), "the whole folder for temporary files")
+	p.says(`find `+p.slashTmp()+` -name 'x*' -delete`, "the whole folder for temporary files")
 	// TMPDIR counts, unless it holds the home folder.
 	own := filepath.Join(filepath.Dir(p.home), "own")
 	p.write("own/x/a", "x")
@@ -209,7 +214,7 @@ func TestTemporaryFilesAreDeletedWithoutAQuestion(t *testing.T) {
 	if got := decide(own+"/", `rm -rf "$TMPDIR/x"`); got != core.Allow {
 		t.Errorf("inside TMPDIR: got %s", got)
 	}
-	if got := decide(filepath.Dir(p.home), `rm -rf `+own); got != core.Ask {
+	if got := decide(filepath.Dir(p.home), `rm -rf `+filepath.ToSlash(own)); got != core.Ask {
 		t.Errorf("TMPDIR over the home folder: got %s", got)
 	}
 }
@@ -225,13 +230,13 @@ func TestLinksAreFollowed(t *testing.T) {
 	link(p.root, filepath.Join(p.tmp, "app"))
 	link(filepath.Join(p.tmp, "work"), filepath.Join(p.root, "dist"))
 	p.expect(core.Ask,
-		`rm -rf `+p.tmp+`/app/notes`,
-		`rm -rf `+p.tmp+`/app/`,
-		`rm -rf `+p.tmp+`/app/../app/notes`,
-		`find `+p.tmp+`/app -delete`,
+		`rm -rf `+p.slashTmp()+`/app/notes`,
+		`rm -rf `+p.slashTmp()+`/app/`,
+		`rm -rf `+p.slashTmp()+`/app/../app/notes`,
+		`find `+p.slashTmp()+`/app -delete`,
 	)
 	// rm takes the link alone.
-	p.expect(core.Allow, `rm -rf `+p.tmp+`/app`, `rm -rf dist/a.txt`)
+	p.expect(core.Allow, `rm -rf `+p.slashTmp()+`/app`, `rm -rf dist/a.txt`)
 }
 
 func TestWhatABuildMakesAgainIsDeletedWithoutAQuestion(t *testing.T) {
@@ -265,11 +270,45 @@ func TestTheProjectAndWhatIsOutsideAskFirst(t *testing.T) {
 	p.says(`rm -rf .git/hooks`, "it holds the history of the project")
 	p.says(`rm -rf "$PWD"`, "deletes ~/app for good: it holds the whole project")
 	p.says(`rm -rf ~`, "it holds the whole project")
-	p.says(`rm -rf /`, "it holds the whole project")
+	p.expect(core.Ask, `rm -rf /`, `rm -rf /*`)
 	p.says(`rm -rf sub`, "it is a git repository of its own")
 	// The outer repository says nothing of files in this one.
 	p.says(`rm -rf sub/new`, "1 file that git does not have")
 	p.expect(core.Allow, `rm -rf ~/gone`, `rm -rf ../gone`)
+}
+
+// Git Bash writes C:\Users as /c/Users, and has a /tmp of its own.
+func TestPathsOfGitBash(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("only Windows has them")
+	}
+	p := newPlace(t)
+	p.m.temps = []string{"/tmp"}
+	p.write("home/app/notes/a.md", "x")
+	p.write("home/other/a", "x")
+	bash := func(path string) string {
+		path = filepath.ToSlash(path)
+		return "/" + strings.ToLower(path[:1]) + path[2:]
+	}
+	decide := func(cmd string) core.Decision {
+		return p.m.Decide(core.Action{Kind: core.Command, Command: cmd, Cwd: p.root, Env: []string{"TEMP=" + p.tmp, "PATH=" + os.Getenv("PATH")}})
+	}
+	for cmd, want := range map[string]core.Verdict{
+		`rm -rf ` + bash(p.root) + `/notes`:              core.Ask,
+		`rm -rf ` + bash(p.home) + `/other`:              core.Ask,
+		`cd ` + bash(p.home) + ` && rm -rf other`:        core.Ask,
+		`rm -rf ` + bash(p.root) + `/gone`:               core.Allow,
+		`rm -rf /tmp/work`:                               core.Allow,
+		`cd /tmp && rm -rf work`:                         core.Allow,
+		`rm -rf /tmp`:                                    core.Ask,
+		`rm -rf /usr/share/doc`:                          core.Ask,
+		`d=$(mktemp -d); rm -rf "$d"`:                    core.Allow,
+		`cd "$(mktemp -d)" && mkdir x && rm -rf x && ls`: core.Allow,
+	} {
+		if d := decide(cmd); d.Verdict != want {
+			t.Errorf("%s: got %s, want %s: %s", cmd, d.Verdict, want, d.Reason)
+		}
+	}
 }
 
 func TestWithoutGitNothingBringsFilesBack(t *testing.T) {
