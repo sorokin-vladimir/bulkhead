@@ -1,6 +1,6 @@
 {
   "name": "bulkhead",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Tells the agent how to work when bulkhead keeps secret values out of its context or refuses a command, how to protect a file and how to ban a command.",
   "author": {
     "name": "Vladimir Sorokin",
