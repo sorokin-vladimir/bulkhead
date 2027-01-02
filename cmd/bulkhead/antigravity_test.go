@@ -139,10 +139,7 @@ func TestAntigravityFailuresRefuse(t *testing.T) {
 		t.Fatal(err)
 	}
 	slow := e
-	slow.deadline = time.Nanosecond
-	// The work goes on after the answer, and must not write into a folder the
-	// test removes: no journal can be kept under a device.
-	slow.stateDir = os.DevNull
+	neverAnswers(t, &slow)
 	broken(slow, "no answer in time")
 
 	for _, input := range []string{"not json", "{}", ""} {

@@ -3,10 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"strings"
 	"testing"
-	"time"
 )
 
 // say sends a message to the agent, as Claude Code and Codex tell a hook.
@@ -110,7 +108,7 @@ func TestAFailedPromptCheckLetsTheMessageThrough(t *testing.T) {
 	for name, breakIt := range map[string]func(*testing.T, *env, string){
 		"broken config": func(t *testing.T, _ *env, root string) { projectConfig(t, root, "not toml") },
 		"no home":       func(_ *testing.T, e *env, _ string) { e.home = "" },
-		"no time":       func(_ *testing.T, e *env, _ string) { e.deadline, e.stateDir = time.Nanosecond, os.DevNull },
+		"no time":       func(t *testing.T, e *env, _ string) { neverAnswers(t, e) },
 	} {
 		for _, hostName := range []string{"claude", "codex"} {
 			t.Run(name+" "+hostName, func(t *testing.T) {

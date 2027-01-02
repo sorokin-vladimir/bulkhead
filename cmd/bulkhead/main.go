@@ -12,6 +12,7 @@ import (
 
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
 	"github.com/sorokin-vladimir/bulkhead/internal/core"
+	"github.com/sorokin-vladimir/bulkhead/internal/host"
 	"github.com/sorokin-vladimir/bulkhead/internal/keys"
 	"github.com/sorokin-vladimir/bulkhead/internal/modules"
 	"github.com/sorokin-vladimir/bulkhead/internal/rules"
@@ -43,6 +44,9 @@ type env struct {
 	color bool
 	// deadline is for the hook; hookDeadline when zero.
 	deadline time.Duration
+	// answer is what the hook runs within the deadline; the function of that
+	// name when nil. A test of a missed deadline needs one that never ends.
+	answer func(env, string, host.Event) (string, error)
 }
 
 func main() {

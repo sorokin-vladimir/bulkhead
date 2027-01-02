@@ -63,7 +63,11 @@ func hookCmd(args []string, e env, stdin io.Reader) (string, error) {
 	if ev.HookEventName == host.PromptEvent {
 		deadline = min(deadline, promptDeadline)
 	}
-	out, err := guarded(deadline, func() (string, error) { return answer(e, *name, ev) })
+	work := e.answer
+	if work == nil {
+		work = answer
+	}
+	out, err := guarded(deadline, func() (string, error) { return work(e, *name, ev) })
 	switch {
 	case err == nil && out == "":
 		return string(a.Nothing()), nil

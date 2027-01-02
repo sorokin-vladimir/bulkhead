@@ -24,6 +24,19 @@ func post(t *testing.T, e env, root, hostName string, output any) result {
 	return result{code, out.String(), errOut.String()}
 }
 
+// neverAnswers makes the hook miss its deadline. A short deadline alone is not
+// enough: on a busy machine the work may be done by the time anyone looks.
+func neverAnswers(t *testing.T, e *env) {
+	t.Helper()
+	end := make(chan struct{})
+	t.Cleanup(func() { close(end) })
+	e.deadline = time.Millisecond
+	e.answer = func(env, string, host.Event) (string, error) {
+		<-end
+		return "", nil
+	}
+}
+
 func TestUnreadableFolderDoesNotTurnMaskingOff(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Getuid() == 0 {
 		t.Skip("permissions do not hide a folder here")
@@ -45,7 +58,7 @@ func TestOutputThatCannotBeMaskedIsWithheld(t *testing.T) {
 	for name, breakIt := range map[string]func(*testing.T, *env, string){
 		"broken config": broken,
 		"no home":       func(_ *testing.T, e *env, _ string) { e.home = "" },
-		"no time":       func(_ *testing.T, e *env, _ string) { e.deadline = time.Nanosecond },
+		"no time":       func(t *testing.T, e *env, _ string) { neverAnswers(t, e) },
 	} {
 		for _, hostName := range []string{"claude", "codex"} {
 			t.Run(name+" "+hostName, func(t *testing.T) {
