@@ -1,8 +1,8 @@
 package native
 
 import (
-	"github.com/sorokin-vladimir/bulkhead/internal/modules/secrets"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/modules/secrets"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // buildSet projects a rule set through the secrets module and builds the

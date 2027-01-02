@@ -83,7 +83,7 @@ func TestSaveRulesUpdateCreatesTheFolder(t *testing.T) {
 	if _, err := SaveRulesUpdate(home, RulesReport); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".config", "bulkhead", "config.toml")); err != nil {
+	if _, err := os.Stat(filepath.Join(home, ".config", "cippus", "config.toml")); err != nil {
 		t.Error(err)
 	}
 }

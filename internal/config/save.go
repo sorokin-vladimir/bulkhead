@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/files"
+	"github.com/sorokin-vladimir/cippus/internal/files"
 )
 
 // SaveRulesUpdate sets rules_update in the user config and returns the

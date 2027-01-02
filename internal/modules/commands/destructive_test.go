@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/config"
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/config"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // place is a home with a project under git in it, next to a folder for
@@ -97,7 +97,7 @@ func TestDeletingWhatGitDoesNotHaveAsksFirst(t *testing.T) {
 	p.write("home/app/notes/a.md", "x")
 	p.write("home/app/notes/deep/b.md", "x")
 	p.write("home/app/data/local.db", "x")
-	p.says(`rm -rf notes`, "bulkhead: `rm -rf notes` deletes notes for good: 2 files that git does not have. Allow it?")
+	p.says(`rm -rf notes`, "cippus: `rm -rf notes` deletes notes for good: 2 files that git does not have. Allow it?")
 	// Being ignored by git does not mean that a build makes it again.
 	p.says(`rm -rf data`, "deletes data for good: 1 file that git does not have")
 	p.says(`rm -rf notes data gone`, "deletes notes, data for good: 3 files")

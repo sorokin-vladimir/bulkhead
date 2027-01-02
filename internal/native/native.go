@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // Entry is one path of a Codex permission profile, relative to the workspace root.

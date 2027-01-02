@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/install"
+	"github.com/sorokin-vladimir/cippus/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/install"
 )
 
 // Remove implements host.Adapter.

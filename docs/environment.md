@@ -2,7 +2,7 @@
 
 [All documentation](README.md) · [Русская версия](ru/environment.md)
 
-bulkhead protects files. An exported variable is a different matter: every process started from your shell inherits it, the agent included, and `env` prints it. An `export GITHUB_TOKEN=...` in `~/.zshenv` or `~/.zshrc` is readable by any agent you start from that shell.
+cippus protects files. An exported variable is a different matter: every process started from your shell inherits it, the agent included, and `env` prints it. An `export GITHUB_TOKEN=...` in `~/.zshenv` or `~/.zshrc` is readable by any agent you start from that shell.
 
 Keep such secrets in the macOS Keychain and hand them only to the program that needs them.
 

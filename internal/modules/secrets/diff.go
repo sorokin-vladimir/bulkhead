@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // maxDiff is how much of a file is searched for the names in a diff.

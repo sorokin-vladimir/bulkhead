@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/native"
 )
 
 func personalPlan() native.Plan {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/native"
 )
 
 func TestHooksIncludeSessionStart(t *testing.T) {
@@ -46,9 +46,9 @@ func TestHooksWithoutSessionStartAreOutdated(t *testing.T) {
 	}
 }
 
-// Unlike a call, a message goes through when bulkhead is gone: the person may
+// Unlike a call, a message goes through when cippus is gone: the person may
 // be asking the agent about just that.
-func TestThePromptHookLetsMessagesThroughWithoutBulkhead(t *testing.T) {
+func TestThePromptHookLetsMessagesThroughWithoutCippus(t *testing.T) {
 	claude, _, err := Claude(nil, plan(), Default)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestThePromptHookLetsMessagesThroughWithoutBulkhead(t *testing.T) {
 			t.Fatalf("%s: got %+v", name, groups)
 		}
 		command := groups[0].Hooks[0].Command
-		if !strings.Contains(command, "exec bulkhead hook --host "+name) {
+		if !strings.Contains(command, "exec cippus hook --host "+name) {
 			t.Errorf("%s: got %s", name, command)
 		}
 		without := strings.Replace(string(data), "UserPromptSubmit", "Other", 1)
@@ -137,7 +137,7 @@ func TestMissingClaudeRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Edit(**/.env)", "Edit(/.bulkhead.toml)", "mcp__claude-vscode__getTerminalCommands"}
+	want := []string{"Edit(**/.env)", "Edit(/.cippus.toml)", "mcp__claude-vscode__getTerminalCommands"}
 	if !slices.Equal(missing, want) {
 		t.Errorf("got %v, want %v", missing, want)
 	}
@@ -153,7 +153,7 @@ func TestMissingClaudeRules(t *testing.T) {
 func TestMissingCodexPaths(t *testing.T) {
 	missing, ok, err := MissingCodex([]byte("model = \"x\"\n"), plan())
 	if err != nil || ok || missing != nil {
-		t.Errorf("no bulkhead profile: got %v %v %v", missing, ok, err)
+		t.Errorf("no cippus profile: got %v %v %v", missing, ok, err)
 	}
 	full, _, err := Codex(nil, plan())
 	if err != nil {

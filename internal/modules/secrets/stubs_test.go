@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // The agent saw a stub where the file has a real value. Writing the stub back
@@ -31,7 +31,7 @@ func TestAStubIsNotWrittenOverAValue(t *testing.T) {
 		{"over the value", "client_test.go", "const token = \"" + own + "\"\n", true},
 		{"into a new file", "copy_test.go", "x := \"" + own + "\"", true},
 		{"another stub than the file has", "README.md", "see " + stub(kindEnv, "API_TOKEN"), true},
-		{"the notice for a failed masking", "client_test.go", "[REDACTED:ERROR:masking-failed] bulkhead could not", true},
+		{"the notice for a failed masking", "client_test.go", "[REDACTED:ERROR:masking-failed] cippus could not", true},
 		{"text without a stub", "client_test.go", "const token = \"x\"\n", false},
 		{"a stub the file has", "README.md", "now the agent sees " + own, false},
 		{"a marker of another tool", "client_test.go", "[REDACTED] and [REDACTED:other]", false},

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // goBuilds are the files go build -o and go install write.
@@ -17,10 +17,10 @@ func (c Context) goBuilds(args []shell.Arg) []string {
 	var out []string
 	for i, a := range args {
 		if v, ok := strings.CutPrefix(a.Text, "-o="); ok {
-			out = append(out, v, v+"/bulkhead")
+			out = append(out, v, v+"/cippus")
 		}
 		if a.Text == "-o" && i+1 < len(args) {
-			out = append(out, args[i+1].Text, args[i+1].Text+"/bulkhead")
+			out = append(out, args[i+1].Text, args[i+1].Text+"/cippus")
 		}
 	}
 	if ops[0] != "install" {
@@ -41,15 +41,15 @@ func (c Context) goBuilds(args []shell.Arg) []string {
 	return out
 }
 
-// unlinks denies taking bulkhead away through Homebrew.
+// unlinks denies taking cippus away through Homebrew.
 func unlinks(args []shell.Arg) Decision {
 	ops := operands(args)
 	if len(ops) < 2 || !slices.Contains([]string{"uninstall", "remove", "rm", "unlink"}, ops[0]) {
 		return Decision{}
 	}
 	for _, formula := range ops[1:] {
-		if path.Base(formula) == "bulkhead" {
-			return denyBy(ruleWeakens, "without bulkhead there is no protection, and its hooks refuse every call: ask the person to remove it")
+		if path.Base(formula) == "cippus" {
+			return denyBy(ruleWeakens, "without cippus there is no protection, and its hooks refuse every call: ask the person to remove it")
 		}
 	}
 	return Decision{}

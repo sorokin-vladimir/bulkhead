@@ -5,8 +5,8 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // A secret kept in a variable lives until the end of the line, so it passes

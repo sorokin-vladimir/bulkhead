@@ -10,8 +10,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/files"
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/files"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // List keys of [secrets] that hold patterns.

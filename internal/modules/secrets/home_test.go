@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // withHome is the module for an empty project and a home folder with files.

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/core"
 )
 
 // Password managers can serve a dotenv file through a pipe: reading it waits

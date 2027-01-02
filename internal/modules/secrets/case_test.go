@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // The file systems of macOS and Windows open a file under any case of its
@@ -24,10 +24,10 @@ func TestLetterCaseDoesNotMatterWhereFilesIgnoreIt(t *testing.T) {
 		`cd CONFIG && cat MASTER.txt`,
 		`echo x > .Claude/settings.json`,
 		`echo x > .claude/SETTINGS.JSON`,
-		`echo x > .BULKHEAD.toml`,
+		`echo x > .CIPPUS.toml`,
 		`rm -rf .CLAUDE`,
 		`cp -R evil/.claude/. .Claude`,
-		`echo x > ~/.Config/Bulkhead/config.toml`,
+		`echo x > ~/.Config/Cippus/config.toml`,
 		`echo x > .GIT/hooks/pre-commit`,
 		// letters the file system takes for s and k
 		"cat ~/.aw\u017f/credentials",

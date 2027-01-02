@@ -201,7 +201,7 @@ var (
 )
 
 // unset is a variable nothing sets, for what the text does not tell.
-const unset = "${__bulkhead_unknown}"
+const unset = "${__cippus_unknown}"
 
 // reparse is a partly known text as a command line.
 func (a Arg) reparse() string {

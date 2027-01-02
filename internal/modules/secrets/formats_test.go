@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // sample writes a text that matches the pattern, as short as it allows.
@@ -140,7 +140,7 @@ func TestAFormatCanBeIgnored(t *testing.T) {
 	if want := token + " [REDACTED:FORMAT:gitlab-token]\n" + pem; got != want {
 		t.Errorf("got %q", got)
 	}
-	// A value bulkhead knows is masked whatever it looks like.
+	// A value cippus knows is masked whatever it looks like.
 	a := core.Action{Kind: core.Command, Cwd: root, Env: []string{"GITHUB_TOKEN=" + token}}
 	if got, _, _ := m.Filter(a, token); got != "[REDACTED:ENV:GITHUB_TOKEN]" {
 		t.Errorf("a known value: got %q", got)

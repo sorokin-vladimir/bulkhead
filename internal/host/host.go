@@ -11,7 +11,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/core"
 )
 
 // Host is one agent host's hook protocol.
@@ -53,7 +53,7 @@ func (h Host) WithAskFallback(v core.Verdict) Host {
 // Name is the host's name in flags, config and log file names.
 func (h Host) Name() string { return h.name }
 
-// Event is the part of a hook's stdin JSON that bulkhead reads. Claude Code
+// Event is the part of a hook's stdin JSON that cippus reads. Claude Code
 // and Codex share these field names.
 type Event struct {
 	HookEventName string         `json:"hook_event_name"`
@@ -233,12 +233,12 @@ func (h Host) Post(out any, changed bool) ([]byte, error) {
 	}
 	return json.Marshal(map[string]any{
 		"decision": "block",
-		"reason":   "Tool output, with secret values masked by bulkhead:\n" + text,
+		"reason":   "Tool output, with secret values masked by cippus:\n" + text,
 	})
 }
 
 // Withheld is the stub for a whole output that could not be masked.
-const Withheld = "[REDACTED:ERROR:masking-failed] bulkhead could not mask this output, so it is withheld. The tool did run. Ask the person to run bulkhead doctor."
+const Withheld = "[REDACTED:ERROR:masking-failed] cippus could not mask this output, so it is withheld. The tool did run. Ask the person to run cippus doctor."
 
 // Withhold renders the answer that puts Withheld in place of out.
 func (h Host) Withhold(out any) ([]byte, error) {

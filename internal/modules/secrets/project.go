@@ -1,9 +1,9 @@
 package secrets
 
 import (
-	"github.com/sorokin-vladimir/bulkhead/internal/config"
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/config"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // Project implements core.Projector: protected paths lose reading and

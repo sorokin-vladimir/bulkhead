@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // maxCopied is how many files of a copied folder are looked at.
@@ -128,7 +128,7 @@ func (c Context) lands(name string, args []shell.Arg, from, to string) Decision 
 func (c Context) unclear(to string) Decision {
 	d := c.writePath(to, true)
 	if d.Deny {
-		d.Reason = fmt.Sprintf("bulkhead: what this puts into %s cannot be told, and the folder holds files that must not change (%q): copy the files you need by name, or ask the person",
+		d.Reason = fmt.Sprintf("cippus: what this puts into %s cannot be told, and the folder holds files that must not change (%q): copy the files you need by name, or ask the person",
 			c.show(to), d.Rule)
 	}
 	return d

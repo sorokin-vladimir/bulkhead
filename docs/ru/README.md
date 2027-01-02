@@ -1,12 +1,12 @@
-# Документация bulkhead
+# Документация cippus
 
-[bulkhead](../../README.ru.md) · [English version](../README.md)
+[cippus](../../README.ru.md) · [English version](../README.md)
 
 **Начало**
 
 - [Установка](install.md): все способы поставить программу, скилл для агента, проверка загрузки
 - [Настройка](setup.md): что `install` пишет для каждого хоста, все проекты сразу, `--strict`, обновление правил, VS Code, удаление
-- [Переход на cippus](from-bulkhead.md), новое имя bulkhead
+- [Переход с bulkhead](from-bulkhead.md): так cippus назывался до 0.7.0
 - [Переход с secret-guard](secret-guard.md)
 
 **Что он делает**

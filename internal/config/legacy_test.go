@@ -31,7 +31,7 @@ func TestMigrateUserTakesOnlyTheSecretGuardSection(t *testing.T) {
 		t.Fatal(err)
 	}
 	if after, _ := os.ReadFile(UserPath(home)); string(after) != string(before) {
-		t.Error("it moves once: an existing bulkhead config is never overwritten")
+		t.Error("it moves once: an existing cippus config is never overwritten")
 	}
 }
 
@@ -145,7 +145,7 @@ func TestMigrateWithoutOldConfigDoesNothing(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(UserPath(home)); err == nil {
-		t.Error("no bulkhead config is created from nothing")
+		t.Error("no cippus config is created from nothing")
 	}
 }
 

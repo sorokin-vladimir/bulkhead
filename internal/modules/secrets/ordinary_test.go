@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/keys"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/keys"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 func TestWorthMasking(t *testing.T) {

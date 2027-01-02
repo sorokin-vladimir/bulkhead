@@ -5,17 +5,17 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/ojson"
+	"github.com/sorokin-vladimir/cippus/internal/ojson"
 )
 
-// ourHook marks a hook command as bulkhead's, so a later install
+// ourHook marks a hook command as cippus's, so a later install
 // replaces it instead of adding a second one.
-const ourHook = "bulkhead hook"
+const ourHook = "cippus hook"
 
 // Claude Code tools that read or write files or run commands.
 const claudePreMatcher = "Bash|PowerShell|Monitor|Read|Grep|Glob|Edit|MultiEdit|Write|NotebookEdit"
 
-// hookCommand fails closed when bulkhead is not on PATH. A missing command
+// hookCommand fails closed when cippus is not on PATH. A missing command
 // exits 127, which a host treats as a hook error and lets the call through:
 // Codex always, and Claude Code builds without onFailure, such as the one a
 // VS Code extension bundles. The wrapper answers exit 2, a refusal, instead.
@@ -23,14 +23,14 @@ const claudePreMatcher = "Bash|PowerShell|Monitor|Read|Grep|Glob|Edit|MultiEdit|
 // Code runs a hook of both once only while the commands are equal.
 func hookCommand(host string) string {
 	file := hookFiles[host]
-	return `sh -c 'command -v bulkhead >/dev/null 2>&1 || { echo "bulkhead is not on PATH, so this call is refused. To install it: https://github.com/sorokin-vladimir/bulkhead. To do without it, the person takes its hooks out of ` +
-		file + ` or ~/` + file + `" >&2; exit 2; }; exec bulkhead hook --host ` + host + `'`
+	return `sh -c 'command -v cippus >/dev/null 2>&1 || { echo "cippus is not on PATH, so this call is refused. To install it: https://github.com/sorokin-vladimir/cippus. To do without it, the person takes its hooks out of ` +
+		file + ` or ~/` + file + `" >&2; exit 2; }; exec cippus hook --host ` + host + `'`
 }
 
-// promptCommand is the one for a message. Without bulkhead the message goes
+// promptCommand is the one for a message. Without cippus the message goes
 // through with a warning: the person may be asking the agent about just that.
 func promptCommand(host string) string {
-	return `sh -c 'command -v bulkhead >/dev/null 2>&1 || { echo "{\"systemMessage\": \"bulkhead is not on PATH, so this message was not checked for secrets. To install it: https://github.com/sorokin-vladimir/bulkhead\"}"; exit 0; }; exec bulkhead hook --host ` + host + `'`
+	return `sh -c 'command -v cippus >/dev/null 2>&1 || { echo "{\"systemMessage\": \"cippus is not on PATH, so this message was not checked for secrets. To install it: https://github.com/sorokin-vladimir/cippus\"}"; exit 0; }; exec cippus hook --host ` + host + `'`
 }
 
 // commandFor is what the hook of an event runs.
@@ -46,7 +46,7 @@ var hookFiles = map[string]string{"claude": ".claude/settings.json", "codex": ".
 
 var claudeCommand = hookCommand("claude")
 
-// SessionStart sources bulkhead needs, which are all of them: each names the
+// SessionStart sources cippus needs, which are all of them: each names the
 // project config entries that had no effect, and in Claude Code each may be a
 // new session, whose shell has to be set up again. The rules are brought up
 // to date only on startup and resume.
@@ -58,7 +58,7 @@ const (
 // promptEvent comes with each message to the agent. It knows no matcher.
 const promptEvent = "UserPromptSubmit"
 
-// hookEvents are the events bulkhead hooks.
+// hookEvents are the events cippus hooks.
 var hookEvents = []string{"PreToolUse", "PostToolUse", "SessionStart", promptEvent}
 
 // matchers are what each hook is called for, by host and event.
@@ -77,7 +77,7 @@ func addClaudeHooks(settings *ojson.Object) {
 	setGroup(hooks, promptEvent, "", commandFor("claude", promptEvent), false)
 }
 
-// CodexHooks merges bulkhead's hooks into a Codex hooks.json. data may be empty.
+// CodexHooks merges cippus's hooks into a Codex hooks.json. data may be empty.
 func CodexHooks(data []byte) ([]byte, bool, error) {
 	obj := ojson.NewObject()
 	if len(strings.TrimSpace(string(data))) > 0 {
@@ -98,7 +98,7 @@ func CodexHooks(data []byte) ([]byte, bool, error) {
 	return out, string(out) != string(data), nil
 }
 
-// setGroup replaces bulkhead's matcher group for an event, or appends it,
+// setGroup replaces cippus's matcher group for an event, or appends it,
 // and leaves every other group as it is.
 func setGroup(hooks *ojson.Object, event, matcher, command string, failClosed bool) {
 	handler := ojson.NewObject()
@@ -135,7 +135,7 @@ func setGroup(hooks *ojson.Object, event, matcher, command string, failClosed bo
 	hooks.Set(event, out)
 }
 
-// AnyHooks reports a hook of bulkhead in a settings or hooks file, whether the
+// AnyHooks reports a hook of cippus in a settings or hooks file, whether the
 // others are there or not.
 func AnyHooks(data []byte) bool {
 	obj, err := settingsObject(data)
@@ -160,7 +160,7 @@ func anyGroup(obj *ojson.Object, wanted func(group any) bool, events ...string) 
 	})
 }
 
-// HasHooks reports whether a settings or hooks file carries bulkhead's
+// HasHooks reports whether a settings or hooks file carries cippus's
 // PreToolUse and PostToolUse hooks.
 func HasHooks(data []byte) bool {
 	obj, err := settingsObject(data)
@@ -175,7 +175,7 @@ func HasLegacyHooks(data []byte) bool {
 
 // HooksCurrent reports whether a settings or hooks file has the hooks for the
 // start of a session and for messages, which came later than the others, and
-// every bulkhead hook in it is called for the tools or sources and runs the
+// every cippus hook in it is called for the tools or sources and runs the
 // command this version installs for host ("claude", "codex").
 func HooksCurrent(data []byte, host string) bool {
 	obj, err := settingsObject(data)

@@ -9,9 +9,9 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/config"
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/config"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // Name is the module's name in decisions, config and the log.
@@ -56,7 +56,7 @@ func (m *Module) Decide(a core.Action) core.Decision {
 	l := shell.Line{Cwd: a.Cwd, Home: m.home, Environ: a.Env}
 	if len(m.temps) > 0 {
 		// Nothing is there yet, which is what matters about it.
-		l.Temp = filepath.ToSlash(m.temps[0]) + "/bulkhead-mktemp"
+		l.Temp = filepath.ToSlash(m.temps[0]) + "/cippus-mktemp"
 	}
 	shell.Walk(a.Command, l, judge{m: m, out: &d, around: &surroundings{}})
 	return d
@@ -100,19 +100,19 @@ func reason(v core.Verdict, match shell.Match, r config.CommandRule) string {
 			whose = "your own rule asks first"
 		}
 		if match == shell.Unclear {
-			return fmt.Sprintf("bulkhead: this may be `%s`, which needs your approval: %s", r.Pattern, whose)
+			return fmt.Sprintf("cippus: this may be `%s`, which needs your approval: %s", r.Pattern, whose)
 		}
-		return fmt.Sprintf("bulkhead: `%s` needs your approval: %s", r.Pattern, whose)
+		return fmt.Sprintf("cippus: `%s` needs your approval: %s", r.Pattern, whose)
 	}
 	whose := "a rule of this project"
 	if user {
 		whose = "the user's own rule"
 	}
 	if match == shell.Unclear {
-		return fmt.Sprintf("bulkhead: `%s` is banned by %s, and the text does not tell which %s command this is. Write it out in full, without a variable or a substitution.",
+		return fmt.Sprintf("cippus: `%s` is banned by %s, and the text does not tell which %s command this is. Write it out in full, without a variable or a substitution.",
 			r.Pattern, whose, r.Pattern.Name())
 	}
-	return fmt.Sprintf("bulkhead: `%s` is banned by %s. Do not look for another way to do the same: no other command, script or tool. "+
+	return fmt.Sprintf("cippus: `%s` is banned by %s. Do not look for another way to do the same: no other command, script or tool. "+
 		"Tell the user what you wanted to run and leave it to them, then go on with the rest of the task.", r.Pattern, whose)
 }
 
@@ -171,7 +171,7 @@ func (j judge) TooDeep(what string) bool {
 	}
 	return j.add(core.Decision{
 		Verdict: core.Deny, Module: Name, Rule: ruleNesting,
-		Reason: "bulkhead: the command nests " + what + " too deeply to check it against the rules about commands",
+		Reason: "cippus: the command nests " + what + " too deeply to check it against the rules about commands",
 	})
 }
 

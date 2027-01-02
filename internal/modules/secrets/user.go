@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/config"
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/config"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // ProjectUser implements core.UserProjector. Unlike Project it lists no files,

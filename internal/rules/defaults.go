@@ -5,7 +5,7 @@ import "regexp"
 // SecretName matches environment variable names that usually hold a secret.
 var SecretName = regexp.MustCompile(`(?i)(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL)`)
 
-// DefaultSource marks rules that ship with bulkhead.
+// DefaultSource marks rules that ship with cippus.
 const DefaultSource = "default"
 
 // The lists never overlap: hosts cannot carve an exception out of a deny
@@ -54,7 +54,7 @@ var defaultAllow = []string{
 	"*.pub",
 }
 
-// GuardSource marks the read-only rules that keep bulkhead itself in place.
+// GuardSource marks the read-only rules that keep cippus itself in place.
 const GuardSource = "self-protection"
 
 // guardReadonly are the files that hold the protection: the config, the
@@ -62,14 +62,14 @@ const GuardSource = "self-protection"
 // it could switch the protection off. Every Set carries them, whatever the
 // config says.
 var guardReadonly = []string{
-	".bulkhead.toml",
-	"~/.config/bulkhead/**",
+	".cippus.toml",
+	"~/.config/cippus/**",
 	".claude/settings.json",
 	".claude/settings.local.json",
-	".claude/bulkhead.json",
-	".claude/bulkhead.local.json",
+	".claude/cippus.json",
+	".claude/cippus.local.json",
 	"~/.claude/settings.json",
-	"~/.claude/bulkhead.json",
+	"~/.claude/cippus.json",
 	".codex/**",
 	"~/.codex/config.toml",
 	"~/.codex/hooks.json",

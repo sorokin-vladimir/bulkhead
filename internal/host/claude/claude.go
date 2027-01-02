@@ -7,17 +7,17 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/install"
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/install"
+	"github.com/sorokin-vladimir/cippus/internal/native"
 )
 
 // Files of a project, relative to its root.
 const (
 	SettingsRel    = ".claude/settings.json"
 	LocalRel       = ".claude/settings.local.json"
-	LedgerRel      = ".claude/bulkhead.json"
-	LocalLedgerRel = ".claude/bulkhead.local.json"
+	LedgerRel      = ".claude/cippus.json"
+	LocalLedgerRel = ".claude/cippus.local.json"
 )
 
 // Check names in doctor.
@@ -218,7 +218,7 @@ func (Adapter) Hooks(p host.Project) host.HookState {
 func (a Adapter) Sync(p host.Project, update bool) string {
 	data, err := host.ReadFile(p.Root, SettingsRel)
 	if err != nil {
-		return "bulkhead: cannot read " + SettingsRel + ": " + err.Error()
+		return "cippus: cannot read " + SettingsRel + ": " + err.Error()
 	}
 	if data == nil {
 		return ""
@@ -226,7 +226,7 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 	plan := native.Build(p.Projection)
 	missing, err := install.MissingClaude(data, plan.Claude)
 	if err != nil {
-		return "bulkhead: " + SettingsRel + " is not valid JSON; rules not checked"
+		return "cippus: " + SettingsRel + " is not valid JSON; rules not checked"
 	}
 	if !install.HasHooks(data) {
 		return ""
@@ -235,7 +235,7 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 	shared, local := files(plan, level, data)
 	sr, err := reconcile(p.Root, shared, level)
 	if err != nil {
-		return "bulkhead: " + err.Error() + "; rules not checked"
+		return "cippus: " + err.Error() + "; rules not checked"
 	}
 	sharedNeeds := host.Changes(len(missing), "rule", len(install.Misplaced(data, plan)), sr.removed, !install.HooksCurrent(data, "claude"))
 
@@ -244,16 +244,16 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 	if localNeeded(p.Root, plan) {
 		localData, err := host.ReadFile(p.Root, LocalRel)
 		if err != nil {
-			return "bulkhead: cannot read " + LocalRel + ": " + err.Error()
+			return "cippus: cannot read " + LocalRel + ": " + err.Error()
 		}
 		own := plan.Local.Deny
 		if localData != nil {
 			if own, err = install.MissingClaude(localData, plan.Local); err != nil {
-				return "bulkhead: " + LocalRel + " is not valid JSON; rules not checked"
+				return "cippus: " + LocalRel + " is not valid JSON; rules not checked"
 			}
 		}
 		if lr, err = reconcile(p.Root, local, level); err != nil {
-			return "bulkhead: " + err.Error() + "; rules not checked"
+			return "cippus: " + err.Error() + "; rules not checked"
 		}
 		mine = host.Changes(len(own), "rule", 0, lr.removed, false)
 	}
@@ -268,12 +268,12 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 		if mine != "" {
 			needs = append(needs, LocalRel+" needs "+mine)
 		}
-		return "bulkhead: " + strings.Join(needs, ", ") + "; run bulkhead install --host claude"
+		return "cippus: " + strings.Join(needs, ", ") + "; run cippus install --host claude"
 	}
 	var done []string
 	if sharedNeeds != "" {
 		if err := write(p.Root, shared, sr); err != nil {
-			return fmt.Sprintf("bulkhead: could not update %s (%v); run bulkhead install --host claude", SettingsRel, err)
+			return fmt.Sprintf("cippus: could not update %s (%v); run cippus install --host claude", SettingsRel, err)
 		}
 		done = append(done, SettingsRel+" ("+sharedNeeds+"; review and commit it)")
 	}
@@ -281,14 +281,14 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 		note, ok := keepLocalOut(p.Root)
 		if !ok {
 			if len(done) > 0 {
-				return "bulkhead updated " + done[0] + "; " + note
+				return "cippus updated " + done[0] + "; " + note
 			}
-			return "bulkhead: " + note
+			return "cippus: " + note
 		}
 		if err := write(p.Root, local, lr); err != nil {
-			return fmt.Sprintf("bulkhead: could not update %s (%v); run bulkhead install --host claude", LocalRel, err)
+			return fmt.Sprintf("cippus: could not update %s (%v); run cippus install --host claude", LocalRel, err)
 		}
 		done = append(done, LocalRel+" ("+mine+")")
 	}
-	return "bulkhead updated " + strings.Join(done, " and ")
+	return "cippus updated " + strings.Join(done, " and ")
 }

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/core"
 )
 
 func TestDecideNamesModuleAndRule(t *testing.T) {
@@ -21,8 +21,8 @@ func TestDecideNamesModuleAndRule(t *testing.T) {
 	}{
 		{core.Action{Kind: core.Read, Paths: []string{".env"}, Cwd: root}, ".env"},
 		{core.Action{Kind: core.Command, Command: "printenv", Cwd: root}, ruleCommand},
-		{core.Action{Kind: core.Command, Command: "bulkhead keys .env", Cwd: root}, ruleKeys},
-		{core.Action{Kind: core.Write, Paths: []string{"ok.txt", ".bulkhead.toml"}, Cwd: root}, ".bulkhead.toml"},
+		{core.Action{Kind: core.Command, Command: "cippus keys .env", Cwd: root}, ruleKeys},
+		{core.Action{Kind: core.Write, Paths: []string{"ok.txt", ".cippus.toml"}, Cwd: root}, ".cippus.toml"},
 	}
 	for _, tc := range cases {
 		d := m.Decide(tc.a)

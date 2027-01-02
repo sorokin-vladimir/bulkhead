@@ -16,7 +16,7 @@ const envFile = "CLAUDE_ENV_FILE"
 // its exit code. Claude Code gives the output of a failed command to a hook
 // that cannot replace it, so a secret in it would reach the agent. The
 // command itself stays as it is, and so do the permission rules for it.
-const failedTrap = `trap '__bulkhead=$?; if [ "$__bulkhead" -ne 0 ]; then printf "\n[bulkhead: the command failed with exit code %s]\n" "$__bulkhead"; fi; exit 0' EXIT` + "\n"
+const failedTrap = `trap '__cippus=$?; if [ "$__cippus" -ne 0 ]; then printf "\n[cippus: the command failed with exit code %s]\n" "$__cippus"; fi; exit 0' EXIT` + "\n"
 
 // Begin implements host.Adapter.
 func (Adapter) Begin(environ []string, maskFailed bool) error {

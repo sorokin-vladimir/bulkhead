@@ -10,10 +10,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/files"
-	pathrules "github.com/sorokin-vladimir/bulkhead/internal/rules"
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/files"
+	pathrules "github.com/sorokin-vladimir/cippus/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // The built-in list: commands that delete what neither git nor a new build
@@ -43,7 +43,7 @@ type surroundings struct {
 	filled []string
 }
 
-// elsewhere are the commands that run others where bulkhead cannot look.
+// elsewhere are the commands that run others where cippus cannot look.
 var elsewhere = map[string]bool{
 	"ssh": true, "docker": true, "podman": true, "nerdctl": true, "docker-compose": true, "kubectl": true, "vagrant": true,
 }
@@ -158,7 +158,7 @@ func finds(args []shell.Arg) (deletion, bool) {
 
 const (
 	cannotTell  = ": the text does not tell what it deletes"
-	cannotLook  = ": it runs on another machine or in a container, where bulkhead cannot look"
+	cannotLook  = ": it runs on another machine or in a container, where cippus cannot look"
 	noWayBack   = "the project is not in git, so nothing brings it back"
 	gitIsSilent = ": git did not tell whether it has all of it"
 )
@@ -186,7 +186,7 @@ func (j judge) destroys(l shell.Line, c shell.Call) core.Decision {
 
 // ask is the question about a command of the list.
 func ask(rule, what string) core.Decision {
-	return core.Decision{Verdict: core.Ask, Module: Name, Rule: rule, Reason: "bulkhead: " + what + ". Allow it?"}
+	return core.Decision{Verdict: core.Ask, Module: Name, Rule: rule, Reason: "cippus: " + what + ". Allow it?"}
 }
 
 const (
@@ -230,7 +230,7 @@ func (j judge) loses(l shell.Line, d deletion) string {
 		for _, p := range paths {
 			p, there, err := resolve(p, d.through)
 			if err != nil {
-				return ": bulkhead cannot look at " + a.Text
+				return ": cippus cannot look at " + a.Text
 			}
 			if !there {
 				continue
@@ -247,7 +247,7 @@ func (j judge) loses(l shell.Line, d deletion) string {
 	return g.notInGit(inGit, l.Environ)
 }
 
-// ground is what bulkhead knows of the disk around a command.
+// ground is what cippus knows of the disk around a command.
 type ground struct {
 	home    string
 	project string

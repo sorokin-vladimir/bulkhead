@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // An alias hides the command a rule names: gp may be git push, and so may

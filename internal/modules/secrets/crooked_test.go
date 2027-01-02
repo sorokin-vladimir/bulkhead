@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // crooked is a project at home/work/app and a protected ~/docs/.secrets,
@@ -101,8 +101,8 @@ func TestCrookedWritesToTheProtectionAreDenied(t *testing.T) {
 		`src/../.claude/./settings.json`,
 		`../app/.claude/settings.json`,
 		`.claude/sub/../settings.json`,
-		`$HOME/work/../.config/bulkhead/config.toml`,
-		`~/.config/new/../bulkhead/config.toml`,
+		`$HOME/work/../.config/cippus/config.toml`,
+		`~/.config/new/../cippus/config.toml`,
 	}
 	if runtime.GOOS != "windows" {
 		paths = append(paths, `src/claude/../settings.json`)

@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/install"
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/install"
+	"github.com/sorokin-vladimir/cippus/internal/native"
 )
 
 // Remove implements host.Adapter.
@@ -27,7 +27,7 @@ func (Adapter) RemoveUser(home string) ([]host.Edit, error) {
 }
 
 // Kept is a settings file that Remove or RemoveUser leaves with rules like
-// bulkhead's own: install did not add them, so nobody can tell whose they are.
+// cippus's own: install did not add them, so nobody can tell whose they are.
 type Kept struct {
 	// File is relative to the project, or under ~/ for the person's settings.
 	File  string

@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/files"
-	"github.com/sorokin-vladimir/bulkhead/internal/install"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/files"
+	"github.com/sorokin-vladimir/cippus/internal/install"
 )
 
 // Protocol is a host's hook protocol: Host implements it.
@@ -36,7 +36,7 @@ type Protocol interface {
 	Sent(v core.Verdict) core.Verdict
 }
 
-// Adapter is everything bulkhead knows about one host. Adding a host means
+// Adapter is everything cippus knows about one host. Adding a host means
 // writing an adapter and listing it; modules and the core stay as they are.
 type Adapter interface {
 	Protocol
@@ -80,10 +80,10 @@ type Adapter interface {
 	// CheckUser is Check for the person's own host settings.
 	CheckUser(u User) []Finding
 	// SetUp tells whether install left anything in the project. Unlike Hooks
-	// it does not count host files that have nothing of bulkhead's.
+	// it does not count host files that have nothing of cippus's.
 	SetUp(p Project) bool
 
-	// Remove lists the edits that take bulkhead out of the project at root,
+	// Remove lists the edits that take cippus out of the project at root,
 	// and RemoveUser those for the person's own host settings. Neither makes
 	// them.
 	Remove(root string) ([]Edit, error)
@@ -105,7 +105,7 @@ type Edit struct {
 	// Before and After are the texts of the file. One with nothing left in it
 	// goes.
 	Before, After string
-	// Own says that the file is bulkhead's alone, so it goes whatever it holds.
+	// Own says that the file is cippus's alone, so it goes whatever it holds.
 	Own bool
 }
 
@@ -135,14 +135,14 @@ type Options struct {
 	DryRun bool
 }
 
-// HookState is how a project's host files stand with bulkhead's hooks.
+// HookState is how a project's host files stand with cippus's hooks.
 type HookState int
 
 // Hook states.
 const (
 	// HooksAbsent: the host is not set up in the project.
 	HooksAbsent HookState = iota
-	// HooksMissing: the host is set up but bulkhead's hooks are not there.
+	// HooksMissing: the host is set up but cippus's hooks are not there.
 	HooksMissing
 	// HooksOutdated: the hooks run another command than this version installs.
 	HooksOutdated
@@ -166,9 +166,9 @@ func (s Status) String() string {
 
 // Names of the doctor checks every host has.
 const (
-	// CheckLegacy: secret-guard, which bulkhead replaces, is still set up.
+	// CheckLegacy: secret-guard, which cippus replaces, is still set up.
 	CheckLegacy = "secret-guard"
-	// CheckHooks: bulkhead's hooks are in place and current.
+	// CheckHooks: cippus's hooks are in place and current.
 	CheckHooks = "hooks"
 )
 
@@ -205,7 +205,7 @@ type Finding struct {
 	Run    string
 }
 
-// HooksFinding is how a host stands with bulkhead's hooks; ok is false for a
+// HooksFinding is how a host stands with cippus's hooks; ok is false for a
 // host that is not set up. note is what the host still needs for the hooks to
 // run, and fix the command that sets them up.
 func HooksFinding(state HookState, title, note, fix string) (f Finding, ok bool) {

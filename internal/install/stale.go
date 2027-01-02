@@ -7,8 +7,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
-	"github.com/sorokin-vladimir/bulkhead/internal/ojson"
+	"github.com/sorokin-vladimir/cippus/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/ojson"
 )
 
 // LevelOf tells the level a Claude Code settings file was installed at: strict
@@ -83,9 +83,9 @@ func MissingClaude(settings []byte, want native.Claude) ([]string, error) {
 	return missing, nil
 }
 
-// MissingCodex lists the paths of plan that the bulkhead profile in a
+// MissingCodex lists the paths of plan that the cippus profile in a
 // project's Codex config.toml lacks or gives another access. ok is false when
-// the config holds no bulkhead profile.
+// the config holds no cippus profile.
 func MissingCodex(config []byte, plan native.Plan) (missing []string, ok bool, err error) {
 	var cfg struct {
 		DefaultPermissions string `toml:"default_permissions"`
@@ -108,7 +108,7 @@ func MissingCodex(config []byte, plan native.Plan) (missing []string, ok bool, e
 	return missing, true, nil
 }
 
-// StaleCodex lists the paths bulkhead's blocks in a project's Codex config.toml
+// StaleCodex lists the paths cippus's blocks in a project's Codex config.toml
 // hold that plan no longer has, sorted. Only the blocks are read: what stands
 // outside them is the person's.
 func StaleCodex(config []byte, plan native.Plan) ([]string, error) {
@@ -122,7 +122,7 @@ func StaleCodex(config []byte, plan native.Plan) ([]string, error) {
 		} `toml:"permissions"`
 	}
 	if _, err := toml.Decode(strings.Join(blocks, ""), &cfg); err != nil {
-		return nil, fmt.Errorf("the bulkhead blocks are not valid TOML: %w", err)
+		return nil, fmt.Errorf("the cippus blocks are not valid TOML: %w", err)
 	}
 	roots, _ := cfg.Permissions[profileName].Filesystem[":workspace_roots"].(map[string]any)
 	var stale []string

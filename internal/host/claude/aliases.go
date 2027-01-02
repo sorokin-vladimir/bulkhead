@@ -8,8 +8,8 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // Claude Code starts every command of the agent with a snapshot of the

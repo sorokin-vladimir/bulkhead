@@ -2,13 +2,13 @@
 
 [All documentation](README.md) · [Русская версия](ru/diagnostics.md)
 
-- `bulkhead doctor`: is everything in place?
-- `bulkhead check .env` or `bulkhead check -- git push`: what would happen to this file or command, and by which rule? It exits 1 when a file may not be read or a command would not simply run;
-- `bulkhead log`: what was stopped, and why?
+- `cippus doctor`: is everything in place?
+- `cippus check .env` or `cippus check -- git push`: what would happen to this file or command, and by which rule? It exits 1 when a file may not be read or a command would not simply run;
+- `cippus log`: what was stopped, and why?
 
 ## doctor
 
-`bulkhead doctor` checks that the protection is in place and exits 1 if it is not:
+`cippus doctor` checks that the protection is in place and exits 1 if it is not:
 
 - the host settings hold the current rules and the hooks;
 - the level, Codex trust and full access, and what each of them means;
@@ -23,8 +23,8 @@ In Codex it also tries to read every protected file through `codex sandbox`. It 
 
 ## Journal
 
-`bulkhead log` shows what the protection asked and denied in the latest session: module, rule, reason and the command, with secret values masked, whether you allowed an ask, and how many calls went through. Allowed calls are only counted, never recorded. Of a message held back it keeps the line and where the secret is from, not the text. `bulkhead log --list` lists the sessions, `bulkhead log <id>` picks one. The journal keeps one file per session in `~/.local/state/bulkhead/log` (`$XDG_STATE_HOME` when set) for 30 days or up to 50 MB in all, whichever comes first; `[log]` in your user config changes both.
+`cippus log` shows what the protection asked and denied in the latest session: module, rule, reason and the command, with secret values masked, whether you allowed an ask, and how many calls went through. Allowed calls are only counted, never recorded. Of a message held back it keeps the line and where the secret is from, not the text. `cippus log --list` lists the sessions, `cippus log <id>` picks one. The journal keeps one file per session in `~/.local/state/cippus/log` (`$XDG_STATE_HOME` when set) for 30 days or up to 50 MB in all, whichever comes first; `[log]` in your user config changes both.
 
-With `verbose = true` under `[log]` the journal also records how each hook call went: how long it took, how many values were masked and from which file, whether they were known or guessed, and how each protected file was read. `bulkhead log --verbose` shows it. That helps when something is masked that should not be, or the other way round.
+With `verbose = true` under `[log]` the journal also records how each hook call went: how long it took, how many values were masked and from which file, whether they were known or guessed, and how each protected file was read. `cippus log --verbose` shows it. That helps when something is masked that should not be, or the other way round.
 
-Secrets stay out of the journal in either mode. Nothing in it comes from the content of a protected file, key names included, and a refused command is masked more strictly than output: whatever looks like a secret is hidden. What cannot be masked is left out. A short password that is stored nowhere bulkhead knows of, typed right into a refused command, is the one thing it cannot recognize.
+Secrets stay out of the journal in either mode. Nothing in it comes from the content of a protected file, key names included, and a refused command is masked more strictly than output: whatever looks like a secret is hidden. What cannot be masked is left out. A short password that is stored nowhere cippus knows of, typed right into a refused command, is the one thing it cannot recognize.

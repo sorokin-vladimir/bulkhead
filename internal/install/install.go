@@ -12,8 +12,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
-	"github.com/sorokin-vladimir/bulkhead/internal/ojson"
+	"github.com/sorokin-vladimir/cippus/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/ojson"
 )
 
 // Level is how far install goes.
@@ -91,18 +91,18 @@ func encode(obj *ojson.Object, before []byte) ([]byte, bool, error) {
 	return out, string(out) != string(before), nil
 }
 
-// The markers of the two blocks bulkhead owns in a Codex config.toml. The key
+// The markers of the two blocks cippus owns in a Codex config.toml. The key
 // that picks the profile stands at the top, before any table, and the profile
 // at the end: a key below a table belongs to that table in TOML, so a profile
 // above the person's settings would take them in.
 const (
-	blockBegin  = "# >>> bulkhead: managed block, edits are overwritten >>>"
-	blockEnd    = "# <<< bulkhead <<<"
-	profileName = "bulkhead"
+	blockBegin  = "# >>> cippus: managed block, edits are overwritten >>>"
+	blockEnd    = "# <<< cippus <<<"
+	profileName = "cippus"
 )
 
 // Codex writes plan as a permission profile into a Codex config.toml, around
-// the person's settings, replacing earlier bulkhead blocks. data may be empty.
+// the person's settings, replacing earlier cippus blocks. data may be empty.
 func Codex(data []byte, plan native.Plan) ([]byte, bool, error) {
 	rest, err := withoutBlocks(string(data))
 	if err != nil {
@@ -143,14 +143,14 @@ func profile(plan native.Plan) string {
 	return b.String()
 }
 
-// The block secret-guard, which bulkhead grew out of, wrote. Install replaces
+// The block secret-guard, which cippus grew out of, wrote. Install replaces
 // it: two profiles cannot both be the default.
 const (
 	legacyBlockBegin = "# >>> secret-guard: managed block, edits are overwritten >>>"
 	legacyBlockEnd   = "# <<< secret-guard <<<"
 )
 
-// withoutBlocks drops bulkhead's blocks and secret-guard's from a Codex config.
+// withoutBlocks drops cippus's blocks and secret-guard's from a Codex config.
 func withoutBlocks(s string) (string, error) {
 	rest, _, err := cutBlocks(s, blockBegin, blockEnd)
 	if err != nil {
@@ -193,7 +193,7 @@ func checkConflicts(rest string) error {
 	}
 	for _, key := range []string{"default_permissions", "sandbox_mode", "sandbox_workspace_write"} {
 		if _, ok := cfg[key]; ok {
-			return fmt.Errorf("config already sets %s; bulkhead needs its own permission profile, remove it or merge by hand", key)
+			return fmt.Errorf("config already sets %s; cippus needs its own permission profile, remove it or merge by hand", key)
 		}
 	}
 	if perms, ok := cfg["permissions"].(map[string]any); ok {
@@ -204,7 +204,7 @@ func checkConflicts(rest string) error {
 	return nil
 }
 
-// HasBlock reports a block of bulkhead in a Codex config.
+// HasBlock reports a block of cippus in a Codex config.
 func HasBlock(config []byte) bool { return strings.Contains(string(config), blockBegin) }
 
 // Sandboxed reports whether a Codex user config leaves the sandbox on, which

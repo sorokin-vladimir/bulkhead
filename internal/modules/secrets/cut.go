@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/keys"
+	"github.com/sorokin-vladimir/cippus/internal/keys"
 )
 
 const (

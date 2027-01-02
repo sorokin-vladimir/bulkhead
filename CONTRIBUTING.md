@@ -22,7 +22,7 @@ mise run check     # everything below, as CI runs it
 | Task | What it checks |
 |---|---|
 | `vet`, `lint`, `test` | `go vet`, golangci-lint, the tests |
-| `perf` | the hook, which runs on every tool call, stays within its time limits (`cmd/bulkhead/perf_test.go`) |
+| `perf` | the hook, which runs on every tool call, stays within its time limits (`cmd/cippus/perf_test.go`) |
 | `test-windows-build` | the tests compile for Windows |
 | `actions` | GitHub Actions workflows (arbitre) |
 | `secrets` | the git history for secrets (betterleaks) |

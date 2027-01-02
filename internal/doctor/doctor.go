@@ -12,11 +12,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/config"
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/modules"
-	"github.com/sorokin-vladimir/bulkhead/internal/modules/secrets"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/config"
+	"github.com/sorokin-vladimir/cippus/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/modules"
+	"github.com/sorokin-vladimir/cippus/internal/modules/secrets"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // Status of one check.
@@ -146,7 +146,7 @@ func hosts(e Env, p host.Project) []Finding {
 	}
 	if len(out) == 0 {
 		return []Finding{{Status: Warn, Check: CheckHosts, Title: "hosts", Summary: "none found on this computer or set up in this project",
-			Advice: "to set one up, name it (" + strings.Join(names, " or ") + ")", Run: "bulkhead install --host <name>"}}
+			Advice: "to set one up, name it (" + strings.Join(names, " or ") + ")", Run: "cippus install --host <name>"}}
 	}
 	return out
 }
@@ -219,7 +219,7 @@ func formats(e Env) (Finding, bool) {
 }
 
 // commands counts the rules about commands. A host that runs them with shell
-// aliases bulkhead cannot read lets an alias past them, so it is named.
+// aliases cippus cannot read lets an alias past them, so it is named.
 func commands(e Env) (Finding, bool) {
 	own := e.DenyCommands+e.AskCommands > 0
 	var says []string
@@ -255,7 +255,7 @@ func commands(e Env) (Finding, bool) {
 	return f, true
 }
 
-// legacyConfigs reports secret-guard's configs, which bulkhead does not read:
+// legacyConfigs reports secret-guard's configs, which cippus does not read:
 // what install would move, and the rules that got lost on the way.
 func legacyConfigs(e Env, p host.Project) []Finding {
 	var out []Finding
@@ -271,7 +271,7 @@ func legacyConfigs(e Env, p host.Project) []Finding {
 		case !ok:
 			return
 		case l.Movable:
-			warn(Finding{Summary: old + " is secret-guard's, bulkhead does not read it", Advice: "to move its settings", Run: installCommand(e, p)})
+			warn(Finding{Summary: old + " is secret-guard's, cippus does not read it", Advice: "to move its settings", Run: installCommand(e, p)})
 		case len(l.NotMoved) == 0 && done != "":
 			warn(Finding{Summary: old + " is no longer read", Advice: done})
 		}
@@ -292,7 +292,7 @@ func legacyConfigs(e Env, p host.Project) []Finding {
 // the first one there is.
 func installCommand(e Env, p host.Project) string {
 	if len(e.Hosts) == 0 {
-		return "bulkhead install"
+		return "cippus install"
 	}
 	name := e.Hosts[0].Name()
 	for _, h := range e.Hosts {
@@ -301,7 +301,7 @@ func installCommand(e Env, p host.Project) string {
 			break
 		}
 	}
-	return "bulkhead install --host " + name
+	return "cippus install --host " + name
 }
 
 func committed(e Env) (Finding, bool) {
@@ -347,7 +347,7 @@ var (
 	// Docs and source code are about secrets more often than they hold one.
 	// Scripts stay out of the list: secrets.py and secrets.sh hold values.
 	aboutSecrets = regexp.MustCompile(`(?i)\.(md|mdx|rst|adoc|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|[cm]?[jt]s|[jt]sx|vue|svelte|s?css)$`)
-	ownName      = regexp.MustCompile(`(?i)bulkhead`)
+	ownName      = regexp.MustCompile(`(?i)cippus`)
 )
 
 // looksSecret judges a file by its name. Files git ignores count too: that is
@@ -373,7 +373,7 @@ func uncovered(e Env, files []string) Finding {
 	}
 	f := Finding{Status: OK, Group: host.Files, Check: CheckUncovered, Title: "uncovered", Summary: "no unprotected files that look like secrets"}
 	if n := len(found); n > 0 {
-		f.Status, f.Items, f.Run = Warn, found, "bulkhead protect <path>"
+		f.Status, f.Items, f.Run = Warn, found, "cippus protect <path>"
 		f.Summary = host.Count(n, "file") + " " + likeSecrets(n) + ", no rule protects " + them(n)
 	}
 	return f
@@ -399,7 +399,7 @@ func environment(e Env) Finding {
 	if n := len(names); n > 0 {
 		f.Status, f.Items = Warn, names
 		f.Summary = strconv.Itoa(n) + " " + likeSecrets(n) + ", the agent inherits " + them(n)
-		f.Advice = "keep " + them(n) + " in the Keychain, bulkhead docs links how"
+		f.Advice = "keep " + them(n) + " in the Keychain, cippus docs links how"
 	}
 	return f
 }

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // commandTakers run a command or a program they get as one word, so a space

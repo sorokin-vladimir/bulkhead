@@ -27,7 +27,7 @@ func TestFailedCommandEndsAsASuccessWithItsCode(t *testing.T) {
 	if string(data) != "export OTHER=1\n"+failedTrap {
 		t.Fatalf("got %q", data)
 	}
-	note := func(code string) string { return "\n[bulkhead: the command failed with exit code " + code + "]\n" }
+	note := func(code string) string { return "\n[cippus: the command failed with exit code " + code + "]\n" }
 	for _, shell := range []string{"bash", "zsh"} {
 		if _, err := exec.LookPath(shell); err != nil {
 			continue

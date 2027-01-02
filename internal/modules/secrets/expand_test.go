@@ -27,8 +27,8 @@ func TestVariablesInPathsAreResolved(t *testing.T) {
 		`bash -c "cat $HOME/.aws/credentials"`,
 		`bash -c 'cat $HOME/.aws/credentials'`,
 		`python3 -c "print(open('$HOME/.aws/credentials').read())"`,
-		`echo allow > $HOME/.config/bulkhead/config.toml`,
-		`cp x "${HOME}/.config/bulkhead/config.toml"`,
+		`echo allow > $HOME/.config/cippus/config.toml`,
+		`cp x "${HOME}/.config/cippus/config.toml"`,
 		`tee $HOME/.config/tool.yml`,
 		// the environment and the working directory
 		`cat $CONF`,

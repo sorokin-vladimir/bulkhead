@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/install"
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/install"
+	"github.com/sorokin-vladimir/cippus/internal/native"
 )
 
 const (
-	userFix = "bulkhead install --user --host claude"
+	userFix = "cippus install --user --host claude"
 	// tilde stands before the files of the person's own settings, which have
 	// the same names as a project's.
 	tilde    = "~/"
@@ -34,7 +34,7 @@ func (Adapter) SetUpForUser(home string) bool {
 
 // InstallUser implements host.Adapter.
 func (Adapter) InstallUser(u host.User, dryRun bool) (string, error) {
-	// Claude Code reads its settings from there, and bulkhead does not guard it.
+	// Claude Code reads its settings from there, and cippus does not guard it.
 	if dir := variable(u.Environ, "CLAUDE_CONFIG_DIR"); dir != "" && !host.SameFolder(dir, u.Home+"/.claude") {
 		return "", fmt.Errorf("CLAUDE_CONFIG_DIR is %s, and only ~/.claude is supported", dir)
 	}
@@ -49,7 +49,7 @@ func (Adapter) InstallUser(u host.User, dryRun bool) (string, error) {
 func (Adapter) SyncUser(u host.User, update bool) string {
 	data, err := host.ReadFile(u.Home, SettingsRel)
 	if err != nil {
-		return "bulkhead: cannot read " + userFile + ": " + err.Error()
+		return "cippus: cannot read " + userFile + ": " + err.Error()
 	}
 	if data == nil || !install.AnyHooks(data) {
 		return ""
@@ -57,23 +57,23 @@ func (Adapter) SyncUser(u host.User, update bool) string {
 	f := userSettings(u)
 	missing, err := install.MissingClaude(data, f.want)
 	if err != nil {
-		return "bulkhead: " + userFile + " is not valid JSON; rules not checked"
+		return "cippus: " + userFile + " is not valid JSON; rules not checked"
 	}
 	r, err := reconcile(u.Home, f, install.Default)
 	if err != nil {
-		return "bulkhead: " + err.Error() + "; rules not checked"
+		return "cippus: " + err.Error() + "; rules not checked"
 	}
 	needs := host.Changes(len(missing), "rule", 0, r.removed, !hooksCurrent(data))
 	switch {
 	case needs == "":
 		return ""
 	case !update:
-		return "bulkhead: " + userFile + " needs " + needs + "; run " + userFix
+		return "cippus: " + userFile + " needs " + needs + "; run " + userFix
 	}
 	if err := write(u.Home, f, r); err != nil {
-		return fmt.Sprintf("bulkhead: could not update %s (%v); run %s", userFile, err, userFix)
+		return fmt.Sprintf("cippus: could not update %s (%v); run %s", userFile, err, userFix)
 	}
-	return "bulkhead updated " + userFile + " (" + needs + ")"
+	return "cippus updated " + userFile + " (" + needs + ")"
 }
 
 func hooksCurrent(settings []byte) bool {

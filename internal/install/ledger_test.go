@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/native"
 )
 
 // cycle runs one install the way the Claude adapter does: prune what the
@@ -84,7 +84,7 @@ func TestAdoptNeedsHooks(t *testing.T) {
 	if got := Adopt(bare, want); !got.Empty() {
 		t.Errorf("without hooks nothing is adopted: %+v", got)
 	}
-	for _, hook := range []string{"exec bulkhead hook --host claude", "exec secret-guard hook --host claude"} {
+	for _, hook := range []string{"exec cippus hook --host claude", "exec secret-guard hook --host claude"} {
 		s := []byte(`{"permissions":{"deny":["Read(**/.env)","Bash(x)"]},"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"` + hook + `"}]}]}}`)
 		got := Adopt(s, want)
 		if !slices.Equal(got.Deny, []string{"Read(**/.env)"}) {

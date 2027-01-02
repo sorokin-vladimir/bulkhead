@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
-	"github.com/sorokin-vladimir/bulkhead/internal/ojson"
+	"github.com/sorokin-vladimir/cippus/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/ojson"
 )
 
 // Owned lists the entries of one Claude Code settings file that install
@@ -29,9 +29,9 @@ type ledgerFile struct {
 	Owned
 }
 
-const ledgerAbout = "Written by bulkhead install: the entries it added to the settings file next to this one, so a later install can remove those the config no longer yields. Do not edit."
+const ledgerAbout = "Written by cippus install: the entries it added to the settings file next to this one, so a later install can remove those the config no longer yields. Do not edit."
 
-// legacyHook marks a hook of secret-guard, which bulkhead grew out of.
+// legacyHook marks a hook of secret-guard, which cippus grew out of.
 const legacyHook = "secret-guard hook"
 
 // ReadLedger parses a ledger. ok is false when there is none yet.
@@ -63,7 +63,7 @@ func Want(c native.Claude, level Level) Owned {
 }
 
 // Adopt is the ledger for a settings file that has none: the entries that
-// match want, when bulkhead or secret-guard hooks show that install ran
+// match want, when cippus or secret-guard hooks show that install ran
 // there before. Without such hooks nothing is adopted, so no hand-written
 // rule is ever taken over.
 func Adopt(settings []byte, want Owned) Owned {
@@ -76,7 +76,7 @@ func Adopt(settings []byte, want Owned) Owned {
 
 // AdoptLocal is the ledger for a local settings file that has none. That file
 // holds no hooks, so the committed one, shared, tells who wrote the rules:
-// only secret-guard's hooks count, as bulkhead has always kept a ledger of
+// only secret-guard's hooks count, as cippus has always kept a ledger of
 // what it added. shared must be read before install replaces those hooks.
 func AdoptLocal(local, shared []byte, want Owned) Owned {
 	obj, err := settingsObject(local)
@@ -223,7 +223,7 @@ func intersect(a, b []string) []string {
 	return out
 }
 
-// hasAnyHooks reports a hook of bulkhead or of secret-guard in a settings file.
+// hasAnyHooks reports a hook of cippus or of secret-guard in a settings file.
 func hasAnyHooks(obj *ojson.Object) bool {
 	return anyGroup(obj, func(g any) bool { return isOurs(g) || runs(g, legacyHook) }, hookEvents...)
 }

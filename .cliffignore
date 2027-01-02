@@ -1,5 +1,5 @@
 # git-cliff skips these commits: they are the history of secret-guard, which
-# bulkhead grew out of. That history lives on in the secret-guard repository.
+# cippus grew out of. That history lives on in the secret-guard repository.
 1e900068aedf3af56c1759d6c42e7a7dca41bec1
 7b76c7b3c5bbf130ae04bc89d5c40a61e323685b
 f5c06f81d2b7945cd84811ac7729c3bceed05cde

@@ -7,12 +7,12 @@ import (
 )
 
 const (
-	configDiff   = "--- a/.bulkhead.toml\n+++ b/.bulkhead.toml\n@@ -1 +1 @@\n-x\n+y\n"
+	configDiff   = "--- a/.cippus.toml\n+++ b/.cippus.toml\n@@ -1 +1 @@\n-x\n+y\n"
 	settingsDiff = "--- settings.json\n+++ settings.json\n@@ -1 +1 @@\n-x\n+y\n"
 	sourceDiff   = "--- a/src/app.py\n+++ b/src/app.py\n@@ -1 +1 @@\n-x\n+y\n"
 )
 
-// bulkhead unprotect prints a command instead of doing something, so what
+// cippus unprotect prints a command instead of doing something, so what
 // has to hold is that the agent cannot run that command.
 func TestAgentCannotApplyWhatUnprotectPrints(t *testing.T) {
 	c := context(t)
@@ -23,11 +23,11 @@ func TestAgentCannotApplyWhatUnprotectPrints(t *testing.T) {
 	}
 	const hunk = "@@ -1 +1 @@\n-x\n+y\nEOF"
 	for _, cmd := range []string{
-		"patch .bulkhead.toml <<'EOF'\n" + hunk,
-		"patch " + c.Cwd + "/.bulkhead.toml <<'EOF' && bulkhead install --host claude\n" + hunk,
-		"mkdir -p ~/.config/bulkhead && patch ~/.config/bulkhead/config.toml <<'EOF'\n" + hunk,
+		"patch .cippus.toml <<'EOF'\n" + hunk,
+		"patch " + c.Cwd + "/.cippus.toml <<'EOF' && cippus install --host claude\n" + hunk,
+		"mkdir -p ~/.config/cippus && patch ~/.config/cippus/config.toml <<'EOF'\n" + hunk,
 		"cd .claude && patch settings.json <<'EOF'\n" + hunk,
-		"bash <<'E'\npatch .bulkhead.toml < x\nE",
+		"bash <<'E'\npatch .cippus.toml < x\nE",
 		"patch -p1 <<'EOF'\n" + configDiff + "EOF",
 		"patch -p1 < config.diff",
 		"patch -p1 -i config.diff",
@@ -44,12 +44,12 @@ func TestAgentCannotApplyWhatUnprotectPrints(t *testing.T) {
 		}
 	}
 	for _, cmd := range []string{
-		`bulkhead unprotect vault.dat`,
-		`bulkhead unprotect --user vault.dat`,
-		`bulkhead protect vault.dat`,
-		`bulkhead protect --readonly policy.yml`,
-		`bulkhead check vault.dat`,
-		`bulkhead doctor`,
+		`cippus unprotect vault.dat`,
+		`cippus unprotect --user vault.dat`,
+		`cippus protect vault.dat`,
+		`cippus protect --readonly policy.yml`,
+		`cippus check vault.dat`,
+		`cippus doctor`,
 		"patch -p1 < src.diff",
 		"patch src/app.py <<'EOF'\n" + hunk,
 		"git apply src.diff",

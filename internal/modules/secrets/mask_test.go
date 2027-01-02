@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 func maskProject(t *testing.T) (*rules.Set, string) {

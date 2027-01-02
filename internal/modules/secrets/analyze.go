@@ -13,8 +13,8 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // Context is where a command runs and which rules apply.
@@ -71,7 +71,7 @@ func declaration(x *syntax.DeclClause) Decision {
 var metaOnly = map[string]bool{
 	"ls": true, "stat": true, "test": true, "[": true, "[[": true, "du": true,
 	"realpath": true, "readlink": true, "basename": true, "dirname": true,
-	"rm": true, "touch": true, "chmod": true, "bulkhead": true,
+	"rm": true, "touch": true, "chmod": true, "cippus": true,
 }
 
 var (
@@ -345,7 +345,7 @@ func (c Context) path(p string) Decision {
 		return deny(p + " holds the environment of a process, secrets included")
 	}
 	if rule, ok := c.protectedBy(p); ok {
-		return denyBy(rule.Pattern, fmt.Sprintf("%s is protected by %q (%s); key names without values: bulkhead keys %s",
+		return denyBy(rule.Pattern, fmt.Sprintf("%s is protected by %q (%s); key names without values: cippus keys %s",
 			c.show(p), rule.Pattern, rule.Source, c.show(p)))
 	}
 	return Decision{}
@@ -400,7 +400,7 @@ func (c Context) writePath(p string, tree bool) Decision {
 		return Decision{}
 	}
 	if rule.Source == rules.GuardSource {
-		return denyBy(rule.Pattern, fmt.Sprintf("%s holds bulkhead's protection (%q): read it, but do not change it; ask the person to edit it",
+		return denyBy(rule.Pattern, fmt.Sprintf("%s holds cippus's protection (%q): read it, but do not change it; ask the person to edit it",
 			c.show(p), rule.Pattern))
 	}
 	return denyBy(rule.Pattern, fmt.Sprintf("%s is read-only by %q (%s): read it, but do not change it; ask the person to edit it",
@@ -450,7 +450,7 @@ func skipOptions(args []shell.Arg, assignments bool) []shell.Arg {
 }
 
 func deny(reason string) Decision {
-	return Decision{Deny: true, Reason: "bulkhead: " + reason}
+	return Decision{Deny: true, Reason: "cippus: " + reason}
 }
 
 // denyBy is deny with the config pattern that caused it.

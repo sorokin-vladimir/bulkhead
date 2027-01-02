@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/config"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/config"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 func TestGlobalRulesGoToTheLocalFile(t *testing.T) {

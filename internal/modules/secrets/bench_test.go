@@ -5,18 +5,18 @@ import (
 	"os"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // TestBench masks texts from outside the repository, so that another project's
-// cases can be graded without copying them here: BULKHEAD_BENCH names a file
+// cases can be graded without copying them here: CIPPUS_BENCH names a file
 // with a JSON list of strings, and the masked ones go next to it, into the
 // same name with .out. No value is known, only what the text itself shows.
 func TestBench(t *testing.T) {
-	path := os.Getenv("BULKHEAD_BENCH")
+	path := os.Getenv("CIPPUS_BENCH")
 	if path == "" {
-		t.Skip("BULKHEAD_BENCH is not set")
+		t.Skip("CIPPUS_BENCH is not set")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {

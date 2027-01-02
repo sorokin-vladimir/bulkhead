@@ -4,13 +4,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/files"
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/install"
+	"github.com/sorokin-vladimir/cippus/internal/files"
+	"github.com/sorokin-vladimir/cippus/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/install"
 )
 
 const (
-	userFix = "bulkhead install --user --host codex"
+	userFix = "cippus install --user --host codex"
 	// userHooksRel is the hooks file in the Codex home directory.
 	userHooksRel = "hooks.json"
 )
@@ -42,7 +42,7 @@ func (a Adapter) InstallUser(u host.User, dryRun bool) (string, error) {
 	if err := host.Apply(a.home, userHooksRel, shown, out, changed, dryRun, &report); err != nil {
 		return "", err
 	}
-	report.WriteString("in Codex only the hooks protect at this level: a read ban of the sandbox needs bulkhead install in the project\n")
+	report.WriteString("in Codex only the hooks protect at this level: a read ban of the sandbox needs cippus install in the project\n")
 	report.WriteString(reviewHooks)
 	return report.String(), nil
 }
@@ -54,7 +54,7 @@ func (a Adapter) SyncUser(u host.User, _ bool) string {
 	if err != nil || !install.AnyHooks(data) || hooksCurrent(data) {
 		return ""
 	}
-	return "bulkhead: " + shown + " has outdated hooks; run " + userFix + ", then trust them in /hooks"
+	return "cippus: " + shown + " has outdated hooks; run " + userFix + ", then trust them in /hooks"
 }
 
 func hooksCurrent(hooks []byte) bool {

@@ -1,0 +1,25 @@
+{
+  "name": "cippus",
+  "version": "0.6.3",
+  "description": "Tells the agent how to work when cippus keeps secret values out of its context or refuses a command, how to protect a file and how to ban a command.",
+  "author": {
+    "name": "Vladimir Sorokin",
+    "url": "https://github.com/sorokin-vladimir"
+  },
+  "homepage": "https://github.com/sorokin-vladimir/cippus",
+  "repository": "https://github.com/sorokin-vladimir/cippus",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "cippus",
+    "shortDescription": "Work without seeing secret values",
+    "developerName": "Vladimir Sorokin",
+    "category": "Coding",
+    "capabilities": [
+      "Read"
+    ],
+    "defaultPrompt": [
+      "Which keys does .env hold?"
+    ]
+  }
+}

@@ -55,7 +55,7 @@ func TestAddPatternKeepsTheRestOfTheFile(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), ".bulkhead.toml")
+			path := filepath.Join(t.TempDir(), ".cippus.toml")
 			if tc.before != "" {
 				write(t, path, tc.before)
 			}
@@ -99,7 +99,7 @@ func TestWithoutPatternKeepsTheRestOfTheList(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), ".bulkhead.toml")
+			path := filepath.Join(t.TempDir(), ".cippus.toml")
 			write(t, path, "[secrets]\nprotect = "+tc.before+"\n")
 			c, _, err := WithoutPattern(path, "x")
 			if want := "[secrets]\nprotect = " + tc.want + "\n"; err != nil || c.After != want {
@@ -111,7 +111,7 @@ func TestWithoutPatternKeepsTheRestOfTheList(t *testing.T) {
 
 func TestWithoutPattern(t *testing.T) {
 	const text = "[secrets]\nprotect = [\"a\", \"vault.dat\"]\nreadonly = [\"vault.dat\"]\n"
-	path := filepath.Join(t.TempDir(), ".bulkhead.toml")
+	path := filepath.Join(t.TempDir(), ".cippus.toml")
 	write(t, path, text)
 	c, keys, err := WithoutPattern(path, "vault.dat")
 	if err != nil || len(keys) != 2 || c.Before != text {

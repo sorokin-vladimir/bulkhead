@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/core"
 )
 
 func clock(t time.Time) func() time.Time { return func() time.Time { return t } }

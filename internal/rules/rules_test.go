@@ -160,9 +160,9 @@ func TestSelfProtectionIsAlwaysReadonly(t *testing.T) {
 	s := New(root, home, nil, nil).With(nil, []string{".claude/settings.json"}, "project")
 	for _, p := range []string{
 		filepath.Join(root, ".claude/settings.json"),
-		filepath.Join(root, ".bulkhead.toml"),
+		filepath.Join(root, ".cippus.toml"),
 		filepath.Join(home, ".claude/settings.json"),
-		filepath.Join(home, ".config/bulkhead/config.toml"),
+		filepath.Join(home, ".config/cippus/config.toml"),
 		filepath.Join(root, ".codex/config.toml"),
 		filepath.Join(root, ".git/hooks/pre-commit"),
 	} {

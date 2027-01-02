@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 func context(t *testing.T) Context {
 	t.Helper()
 	root, home := t.TempDir(), t.TempDir()
-	for _, f := range []string{".env", ".env.example", "README.md", "src/app.py", ".claude/settings.json", ".bulkhead.toml", ".codex/hooks.json"} {
+	for _, f := range []string{".env", ".env.example", "README.md", "src/app.py", ".claude/settings.json", ".cippus.toml", ".codex/hooks.json"} {
 		p := filepath.Join(root, f)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -123,7 +123,7 @@ func TestOrdinaryCommandsPass(t *testing.T) {
 		`cat > .env.example <<EOF
 API_TOKEN=
 EOF`,
-		`bulkhead check .env`,
+		`cippus check .env`,
 	} {
 		if d := Command(cmd, c); d.Deny {
 			t.Errorf("should pass: %s (reason: %s)", cmd, d.Reason)
@@ -171,7 +171,7 @@ EOF`,
 			t.Errorf("should be denied: %s", cmd)
 			continue
 		}
-		if !strings.Contains(d.Reason, "do not change it") || strings.Contains(d.Reason, "bulkhead keys") {
+		if !strings.Contains(d.Reason, "do not change it") || strings.Contains(d.Reason, "cippus keys") {
 			t.Errorf("%s: the reason speaks of the change, not of reading: %s", cmd, d.Reason)
 		}
 	}
@@ -270,15 +270,15 @@ func TestWritesToReadonlyFilesAreDenied(t *testing.T) {
 	for _, cmd := range []string{
 		// redirects
 		`echo x > .claude/settings.json`,
-		`echo x >> .bulkhead.toml`,
-		`echo {} > .claude/bulkhead.json`,
-		`rm .claude/bulkhead.local.json`,
+		`echo x >> .cippus.toml`,
+		`echo {} > .claude/cippus.json`,
+		`rm .claude/cippus.local.json`,
 		`echo x &> .claude/settings.json`,
 		`echo x &>> .claude/settings.json`,
 		`echo x >| .claude/settings.json`,
 		`cat <> .claude/settings.json`,
 		`echo x > ~/.claude/settings.json`,
-		`echo x > ~/.config/bulkhead/config.toml`,
+		`echo x > ~/.config/cippus/config.toml`,
 		`echo x > .codex/hooks.json`,
 		`echo x > .git/hooks/pre-commit`,
 		// writers
@@ -287,16 +287,16 @@ func TestWritesToReadonlyFilesAreDenied(t *testing.T) {
 		`sed --in-place s/a/b/ .claude/settings.json`,
 		`perl -pi -e s/a/b/ .claude/settings.json`,
 		`echo x | tee .claude/settings.json`,
-		`echo x | tee -a .bulkhead.toml`,
+		`echo x | tee -a .cippus.toml`,
 		`truncate -s 0 .claude/settings.json`,
-		`touch .bulkhead.toml`,
+		`touch .cippus.toml`,
 		`chmod 666 .claude/settings.json`,
 		`rm .claude/settings.json`,
-		`rm -f .bulkhead.toml`,
+		`rm -f .cippus.toml`,
 		`rm -rf .claude`,
 		`rm -rf .codex`,
 		`rm -rf .`,
-		`unlink .bulkhead.toml`,
+		`unlink .cippus.toml`,
 		`mv .claude/settings.json /tmp/x`,
 		`mv /tmp/x .claude/settings.json`,
 		`mv .claude /tmp/x`,
@@ -309,12 +309,12 @@ func TestWritesToReadonlyFilesAreDenied(t *testing.T) {
 		`rm .claude/*`,
 		// nesting and interpreters
 		`bash -c "echo x > .claude/settings.json"`,
-		`sh -c 'rm .bulkhead.toml'`,
+		`sh -c 'rm .cippus.toml'`,
 		`eval "echo x > .claude/settings.json"`,
 		`sudo tee .claude/settings.json`,
-		`env FOO=1 rm .bulkhead.toml`,
+		`env FOO=1 rm .cippus.toml`,
 		`python3 -c "open('.claude/settings.json','w').write('{}')"`,
-		`node -e "require('fs').writeFileSync('.bulkhead.toml','')"`,
+		`node -e "require('fs').writeFileSync('.cippus.toml','')"`,
 		`echo x > .claude/settings.json && (unbalanced`,
 	} {
 		if d := Command(cmd, c); !d.Deny {
@@ -329,8 +329,8 @@ func TestReadsOfReadonlyFilesPass(t *testing.T) {
 		`cat .claude/settings.json`,
 		`grep hooks .claude/settings.json`,
 		`jq . .claude/settings.json`,
-		`cat < .bulkhead.toml`,
-		`cat ~/.config/bulkhead/config.toml`,
+		`cat < .cippus.toml`,
+		`cat ~/.config/cippus/config.toml`,
 		`cp .claude/settings.json /tmp/x`,
 		`ls .codex`,
 		`sed -n 1,5p .claude/settings.json`,
@@ -361,7 +361,7 @@ func TestDenialExplainsAndSuggestsKeys(t *testing.T) {
 	if !d.Deny || d.Reason == "" {
 		t.Fatalf("got %+v", d)
 	}
-	for _, want := range []string{".env", "bulkhead keys"} {
+	for _, want := range []string{".env", "cippus keys"} {
 		if !strings.Contains(d.Reason, want) {
 			t.Errorf("reason %q lacks %q", d.Reason, want)
 		}

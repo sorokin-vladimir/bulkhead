@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/install"
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/install"
+	"github.com/sorokin-vladimir/cippus/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // Files of a project, relative to its root.
@@ -117,7 +117,7 @@ func (a Adapter) Install(p host.Project, o host.Options) (string, error) {
 	return report.String(), nil
 }
 
-const reviewHooks = "Codex asks you to review new or changed hooks before they run: open /hooks in Codex and trust the bulkhead hooks\n"
+const reviewHooks = "Codex asks you to review new or changed hooks before they run: open /hooks in Codex and trust the cippus hooks\n"
 
 // SetUp implements host.Adapter.
 func (Adapter) SetUp(p host.Project) bool {
@@ -167,33 +167,33 @@ func (a Adapter) Sync(p host.Project, update bool) string {
 		changes := strings.Join(needs, " and ")
 		switch {
 		case err != nil:
-			lines = append(lines, "bulkhead: "+ConfigRel+" is not valid TOML; rules not checked")
+			lines = append(lines, "cippus: "+ConfigRel+" is not valid TOML; rules not checked")
 		case !ok:
 		case staleErr != nil:
-			lines = append(lines, fmt.Sprintf("bulkhead: %s: %v", ConfigRel, staleErr))
+			lines = append(lines, fmt.Sprintf("cippus: %s: %v", ConfigRel, staleErr))
 		case len(needs) == 0:
 		case !update:
-			lines = append(lines, fmt.Sprintf("bulkhead: %s needs %s; run bulkhead install --host codex", ConfigRel, changes))
+			lines = append(lines, fmt.Sprintf("cippus: %s needs %s; run cippus install --host codex", ConfigRel, changes))
 		default:
 			out, _, err := install.Codex(data, plan)
 			if err == nil {
 				err = host.WriteFile(p.Root, ConfigRel, out)
 			}
 			if err != nil {
-				lines = append(lines, fmt.Sprintf("bulkhead: could not update %s (%v); run bulkhead install --host codex", ConfigRel, err))
+				lines = append(lines, fmt.Sprintf("cippus: could not update %s (%v); run cippus install --host codex", ConfigRel, err))
 			} else {
-				lines = append(lines, fmt.Sprintf("bulkhead updated %s: %s, from the next session; review and commit it", ConfigRel, changes))
+				lines = append(lines, fmt.Sprintf("cippus updated %s: %s, from the next session; review and commit it", ConfigRel, changes))
 			}
 		}
 	}
 	if !install.HooksCurrent(hooks, "codex") {
-		lines = append(lines, "bulkhead: "+HooksRel+" has outdated hooks; run bulkhead install --host codex, then trust them in /hooks")
+		lines = append(lines, "cippus: "+HooksRel+" has outdated hooks; run cippus install --host codex, then trust them in /hooks")
 	}
 	return strings.Join(lines, " | ")
 }
 
 const (
-	fix = "bulkhead install --host codex"
+	fix = "cippus install --host codex"
 	// hooksNote: doctor cannot see whether the person did it.
 	hooksNote = " once trusted in /hooks"
 )
@@ -234,14 +234,14 @@ func (a Adapter) checkProfile(p host.Project, hooks host.HookState) (f host.Find
 		f.Summary = err.Error()
 		return f, false
 	}
-	if data == nil || !strings.Contains(string(data), "default_permissions = \"bulkhead\"") {
+	if data == nil || !strings.Contains(string(data), "default_permissions = \"cippus\"") {
 		f.Status, f.Run = host.Warn, fix
 		switch {
 		case !install.Sandboxed(a.userConfig()):
 			f.Summary = "Codex runs without a sandbox for you, so read bans cannot apply"
 			f.Advice, f.Run = "to switch this project to the sandbox", fix+" --strict"
 		case hooks >= host.HooksOutdated:
-			f.Summary = "no bulkhead profile in " + ConfigRel
+			f.Summary = "no cippus profile in " + ConfigRel
 		default:
 			f.Summary = "not set up"
 		}
@@ -262,9 +262,9 @@ func (a Adapter) checkProfile(p host.Project, hooks host.HookState) (f host.Find
 	case len(missing) > 0:
 		f.Summary, f.Items = fmt.Sprintf("%s missing in %s", host.Count(len(missing), "path"), ConfigRel), missing
 	case install.OneBlock(data):
-		f.Summary = "the bulkhead block in " + ConfigRel + " is in an old layout that takes in your own settings below it"
+		f.Summary = "the cippus block in " + ConfigRel + " is in an old layout that takes in your own settings below it"
 	case len(stale) > 0:
-		f.Summary, f.Items = fmt.Sprintf("no longer in the config: %s of the bulkhead profile in %s", host.Count(len(stale), "path"), ConfigRel), stale
+		f.Summary, f.Items = fmt.Sprintf("no longer in the config: %s of the cippus profile in %s", host.Count(len(stale), "path"), ConfigRel), stale
 	default:
 		f.Status, f.Run = host.OK, ""
 		f.Summary = host.Count(len(plan.Codex), "path")

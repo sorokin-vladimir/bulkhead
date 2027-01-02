@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/core"
 )
 
 // Record is one line of a session file.
@@ -69,7 +69,7 @@ type Journal struct {
 }
 
 // Dir is the journal folder under the person's state directory.
-func Dir(stateDir string) string { return filepath.Join(stateDir, "bulkhead", "log") }
+func Dir(stateDir string) string { return filepath.Join(stateDir, "cippus", "log") }
 
 var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9_-]`)
 

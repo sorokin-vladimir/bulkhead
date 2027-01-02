@@ -12,10 +12,10 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/files"
+	"github.com/sorokin-vladimir/cippus/internal/files"
 )
 
-// The files secret-guard, which bulkhead grew out of, read. Other tools of
+// The files secret-guard, which cippus grew out of, read. Other tools of
 // the same author keep their own sections there, so only [secret_guard] is
 // taken, and the files stay as they are: secret-guard may still run in other
 // projects.
@@ -56,13 +56,13 @@ func readLegacy(path string) (legacyFile, bool, error) {
 
 // Legacy is what a config of secret-guard still holds.
 type Legacy struct {
-	// Movable is true while install would move its settings: the bulkhead
+	// Movable is true while install would move its settings: the cippus
 	// config that takes them does not exist yet.
 	Movable bool
-	// NotMoved are the rules that the bulkhead configs do not have and
+	// NotMoved are the rules that the cippus configs do not have and
 	// install does not move.
 	NotMoved []NotMoved
-	// text is the bulkhead config to write when Movable.
+	// text is the cippus config to write when Movable.
 	text string
 }
 
@@ -189,7 +189,7 @@ func exists(path string) bool {
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
-// MigrateUser moves secret-guard's user settings into the bulkhead user
+// MigrateUser moves secret-guard's user settings into the cippus user
 // config, once: only while that file does not exist yet. It returns lines
 // for the person: what moved, and what did not and is missing there.
 func MigrateUser(home string) ([]string, error) {
@@ -204,7 +204,7 @@ func MigrateUser(home string) ([]string, error) {
 	return append([]string{moved}, l.notMoved()...), nil
 }
 
-// MigrateProject moves secret-guard's project settings into .bulkhead.toml in
+// MigrateProject moves secret-guard's project settings into .cippus.toml in
 // the same way, except for those that would weaken the protection.
 func MigrateProject(home, root string) ([]string, error) {
 	l, ok, err := LegacyProject(home, root)
@@ -233,7 +233,7 @@ func boundTo(home, root, pattern string) string {
 	}
 }
 
-// render writes a fresh bulkhead config; empty when there is nothing to say.
+// render writes a fresh cippus config; empty when there is nothing to say.
 func render(rulesUpdate string, useDefaults *bool, protect, readonly, allow []string) string {
 	var b strings.Builder
 	if rulesUpdate != "" {

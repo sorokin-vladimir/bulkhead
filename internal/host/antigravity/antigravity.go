@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/install"
-	"github.com/sorokin-vladimir/bulkhead/internal/ojson"
+	"github.com/sorokin-vladimir/cippus/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/install"
+	"github.com/sorokin-vladimir/cippus/internal/ojson"
 )
 
 const (
@@ -21,12 +21,12 @@ const (
 // CheckAntigravity is the check's name in doctor.
 const CheckAntigravity = "antigravity"
 
-// entryName is the hook of bulkhead in a hooks file, which names its hooks.
-const entryName = "bulkhead"
+// entryName is the hook of cippus in a hooks file, which names its hooks.
+const entryName = "cippus"
 
 const (
-	fix     = "bulkhead install --host " + Name
-	userFix = "bulkhead install --user --host " + Name
+	fix     = "cippus install --host " + Name
+	userFix = "cippus install --user --host " + Name
 )
 
 // judged are the tools whose calls are looked at before they run.
@@ -36,22 +36,22 @@ const judged = "run_command|manage_task|read_file|write_file|edit_file"
 // own: a hook that is cut off lets the call through.
 const hookTimeout = 90
 
-// hookCommand refuses by itself when bulkhead is not there or dies, since the
+// hookCommand refuses by itself when cippus is not there or dies, since the
 // host counts that as a hook without an answer and runs the call. The answer
 // fits both events.
 var hookCommand = func() string {
 	answer, _ := json.Marshal(map[string]string{
 		"decision": "deny",
-		"reason": "bulkhead gave no answer, so this call is refused. To install it: https://github.com/sorokin-vladimir/bulkhead. " +
+		"reason": "cippus gave no answer, so this call is refused. To install it: https://github.com/sorokin-vladimir/cippus. " +
 			"To do without it, the person takes its entry out of " + HooksRel + " or ~/" + userHooksRel,
 		"overwriteResult": host.Withheld,
 	})
-	return "bulkhead hook --host " + Name + " || printf %s '" + string(answer) + "'"
+	return "cippus hook --host " + Name + " || printf %s '" + string(answer) + "'"
 }()
 
 // promptCommand is the one before a call of the model. Without an answer the
 // message goes through, as on the other hosts; there is no way to say so.
-const promptCommand = "bulkhead hook --host " + Name + " || echo '{}'"
+const promptCommand = "cippus hook --host " + Name + " || echo '{}'"
 
 // Adapter is the Antigravity adapter.
 type Adapter struct{}
@@ -80,7 +80,7 @@ func (Adapter) Aliases(string, []string) host.Aliases { return host.Aliases{} }
 // hook like any other.
 func (Adapter) Begin([]string, bool) error { return nil }
 
-// entry is bulkhead's hook as this version installs it.
+// entry is cippus's hook as this version installs it.
 func entry() *ojson.Object {
 	handler := func(command string) *ojson.Object {
 		h := ojson.NewObject()
@@ -115,7 +115,7 @@ func parse(data []byte) (*ojson.Object, error) {
 	return v.(*ojson.Object), nil
 }
 
-// withEntry is a hooks file with bulkhead's current hook in it.
+// withEntry is a hooks file with cippus's current hook in it.
 func withEntry(data []byte) ([]byte, bool, error) {
 	obj, err := parse(data)
 	if err != nil {
@@ -126,7 +126,7 @@ func withEntry(data []byte) ([]byte, bool, error) {
 	return out, string(out) != string(data), err
 }
 
-// stateOf tells how a hooks file stands with bulkhead's hook.
+// stateOf tells how a hooks file stands with cippus's hook.
 func stateOf(data []byte) host.HookState {
 	obj, err := parse(data)
 	if err != nil {
@@ -209,12 +209,12 @@ func sync(dir, rel, shown, command string, update bool) string {
 		return ""
 	}
 	if !update {
-		return "bulkhead: " + shown + " has outdated hooks; run " + command
+		return "cippus: " + shown + " has outdated hooks; run " + command
 	}
 	if _, err := write(dir, rel, shown, false); err != nil {
-		return fmt.Sprintf("bulkhead: could not update %s (%v); run %s", shown, err, command)
+		return fmt.Sprintf("cippus: could not update %s (%v); run %s", shown, err, command)
 	}
-	return "bulkhead updated the hooks in " + shown
+	return "cippus updated the hooks in " + shown
 }
 
 // Sync implements host.Adapter.
@@ -249,7 +249,7 @@ func check(dir, rel, shown, command, fine string) []host.Finding {
 	case state == host.HooksAbsent:
 		f.Status, f.Summary, f.Run = host.Warn, "not set up", command
 	case state == host.HooksMissing:
-		f.Status, f.Summary, f.Run = host.Fail, "the bulkhead hook is turned off in "+shown, command
+		f.Status, f.Summary, f.Run = host.Fail, "the cippus hook is turned off in "+shown, command
 	case state == host.HooksOutdated:
 		f.Status, f.Summary, f.Run = host.Fail, "hooks are outdated in "+shown, command
 	}

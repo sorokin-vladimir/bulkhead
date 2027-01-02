@@ -204,7 +204,7 @@ func TestBadValuesAreErrors(t *testing.T) {
 
 func TestBrokenTOMLIsAnError(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	write(t, filepath.Join(root, ".bulkhead.toml"), "[secrets\n")
+	write(t, filepath.Join(root, ".cippus.toml"), "[secrets\n")
 	if _, err := Load(home, root); err == nil {
 		t.Error("a broken config must not silently fall back to defaults")
 	}

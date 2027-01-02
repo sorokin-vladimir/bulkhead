@@ -1,13 +1,13 @@
-// Package modules lists the modules bulkhead runs for a project.
+// Package modules lists the modules cippus runs for a project.
 package modules
 
 import (
-	"github.com/sorokin-vladimir/bulkhead/internal/config"
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/modules/commands"
-	"github.com/sorokin-vladimir/bulkhead/internal/modules/secrets"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/config"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/modules/commands"
+	"github.com/sorokin-vladimir/cippus/internal/modules/secrets"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // Enabled says which modules, and options of theirs, the config turned on.

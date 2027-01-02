@@ -1,5 +1,5 @@
-// Package config reads the bulkhead config: the user config
-// ~/.config/bulkhead/config.toml and the project's .bulkhead.toml. Lists
+// Package config reads the cippus config: the user config
+// ~/.config/cippus/config.toml and the project's .cippus.toml. Lists
 // from both files add up. The project config comes with the repository, so
 // it may only tighten the protection: an entry there that would weaken it
 // has no effect and is reported instead.
@@ -15,7 +15,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // Sources of a config entry.
@@ -85,7 +85,7 @@ const (
 	DestructiveOff = "off"
 )
 
-// Config is the merged bulkhead configuration.
+// Config is the merged cippus configuration.
 type Config struct {
 	// RulesUpdate is RulesInstall or RulesReport; the project's value wins.
 	RulesUpdate string
@@ -173,12 +173,12 @@ type file struct {
 
 // UserPath is the user config file for the given home directory.
 func UserPath(home string) string {
-	return filepath.Join(home, ".config", "bulkhead", "config.toml")
+	return filepath.Join(home, ".config", "cippus", "config.toml")
 }
 
 // ProjectPath is the project config file for the given project root.
 func ProjectPath(root string) string {
-	return filepath.Join(root, ".bulkhead.toml")
+	return filepath.Join(root, ".cippus.toml")
 }
 
 // Default is the configuration without any config file.
@@ -199,7 +199,7 @@ func Default() Config {
 }
 
 // Load merges the user and the project config. A missing file is fine; a
-// broken one, or one with a key bulkhead does not know, is an error, so a
+// broken one, or one with a key cippus does not know, is an error, so a
 // typo never leaves a file unprotected without a word.
 //
 // Several roots are projects that hold at once; as each may only tighten,

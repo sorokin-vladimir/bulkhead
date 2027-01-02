@@ -7,10 +7,10 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/keys"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/keys"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 // Name is the module's name in decisions, config and the log.
@@ -159,7 +159,7 @@ func (m *Module) Filter(a core.Action, out any) (any, bool, error) {
 	return masked, changed, nil
 }
 
-// keysCall recognises `bulkhead keys FILE`. The module answers it instead of
+// keysCall recognises `cippus keys FILE`. The module answers it instead of
 // letting it run: the command may be kept from reading FILE as any other.
 func keysCall(cmd string) (string, bool) {
 	file, err := syntax.NewParser().Parse(strings.NewReader(cmd), "")
@@ -178,7 +178,7 @@ func keysCall(cmd string) (string, bool) {
 		}
 		words = append(words, s)
 	}
-	if shell.CommandName(words[0]) != "bulkhead" || words[1] != "keys" {
+	if shell.CommandName(words[0]) != "cippus" || words[1] != "keys" {
 		return "", false
 	}
 	return words[2], true
@@ -188,12 +188,12 @@ func keysCall(cmd string) (string, bool) {
 func (c Context) keys(file string) Decision {
 	data, err := os.ReadFile(c.abs(file))
 	if err != nil {
-		return Decision{Deny: true, Rule: ruleKeys, Reason: "bulkhead keys: " + err.Error()}
+		return Decision{Deny: true, Rule: ruleKeys, Reason: "cippus keys: " + err.Error()}
 	}
 	list, err := keys.Parse(c.abs(file), data)
 	if err != nil {
-		return Decision{Deny: true, Rule: ruleKeys, Reason: fmt.Sprintf("bulkhead keys %s: %v", file, err)}
+		return Decision{Deny: true, Rule: ruleKeys, Reason: fmt.Sprintf("cippus keys %s: %v", file, err)}
 	}
-	return Decision{Deny: true, Rule: ruleKeys, Reason: fmt.Sprintf("bulkhead answered this call itself; keys in %s, values withheld:\n%s",
+	return Decision{Deny: true, Rule: ruleKeys, Reason: fmt.Sprintf("cippus answered this call itself; keys in %s, values withheld:\n%s",
 		file, keys.Render(list))}
 }

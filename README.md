@@ -1,12 +1,12 @@
-# bulkhead
+# cippus
 
 [Русская версия](README.ru.md)
-
-> **bulkhead becomes cippus.** 0.6.3 is the last version under this name, the project goes on as cippus from 0.7.0. [How to move](docs/from-bulkhead.md).
 
 > **Not publicly released yet.** Until 1.0, commands, config and behavior may change without notice.
 
 Keeps secret values out of the context of AI coding agents, and the commands you ban from running. For Claude Code and Codex, and for Antigravity, where it is [not checked live yet](docs/limits.md).
+
+Say *KIP-us*. In Rome a cippus was a boundary stone, and such stones marked the line inside which nobody could carry weapons. Up to 0.6.3 the project was called bulkhead: [how to move](docs/from-bulkhead.md).
 
 ## What it does
 
@@ -21,7 +21,7 @@ Programs keep working: `npm test` may load `.env`, only the agent does not see t
 **Commands you ban do not run.** "Never push" in `CLAUDE.md` is a request the agent may forget. A rule is held by the hook:
 
 ```sh
-bulkhead ban "git push"
+cippus ban "git push"
 ```
 
 It also stops `git -C ../lib push`, `cd x && git push` and your alias for it. Without any rule of yours, `rm -r` and `find -delete` ask you first when they would delete what neither git nor a new build brings back. More in [rules about commands](docs/commands.md).
@@ -40,7 +40,7 @@ Planned for 1.0: more destructive commands that ask first, such as `git reset --
 ```sh
 brew tap sorokin-vladimir/tap
 brew trust sorokin-vladimir/tap
-brew install sorokin-vladimir/tap/bulkhead
+brew install sorokin-vladimir/tap/cippus
 ```
 
 Binaries for macOS, Linux and Windows, building from source and the skills that teach the agent to work without the values and to respect your rules: [install](docs/install.md).
@@ -50,19 +50,19 @@ Binaries for macOS, Linux and Windows, building from source and the skills that 
 For yourself, in all your projects at once:
 
 ```sh
-bulkhead install --user
+cippus install --user
 ```
 
 Or for everyone who works on a project: run this in its root and commit the files it writes.
 
 ```sh
-bulkhead install
+cippus install
 ```
 
 Both set up the hosts you use. In Codex, trust the project and approve the hooks in `/hooks`: it ignores them until then. Afterwards check that everything is in place:
 
 ```sh
-bulkhead doctor
+cippus doctor
 ```
 
 What is written where, and how to take it out again: [set up](docs/setup.md).
@@ -71,16 +71,16 @@ What is written where, and how to take it out again: [set up](docs/setup.md).
 
 | Command | What it does |
 |---|---|
-| `bulkhead protect <path>` | protects one more file or glob |
-| `bulkhead unprotect <path>` | prints the command that opens it again |
-| `bulkhead ban "<command>"` | bans a command; with `--ask` you are asked each time |
-| `bulkhead unban "<command>"` | prints the command that lifts the ban |
-| `bulkhead check <path>`, `check -- <command>` | tells what would happen, and by which rule |
-| `bulkhead keys <file>` | lists the key names in a secrets file, without values |
-| `bulkhead doctor` | checks that the protection is in place |
-| `bulkhead log` | shows what was refused, and why |
+| `cippus protect <path>` | protects one more file or glob |
+| `cippus unprotect <path>` | prints the command that opens it again |
+| `cippus ban "<command>"` | bans a command; with `--ask` you are asked each time |
+| `cippus unban "<command>"` | prints the command that lifts the ban |
+| `cippus check <path>`, `check -- <command>` | tells what would happen, and by which rule |
+| `cippus keys <file>` | lists the key names in a secrets file, without values |
+| `cippus doctor` | checks that the protection is in place |
+| `cippus log` | shows what was refused, and why |
 
-The agent may run all of them. `unprotect` and `unban` only print a command, which the hook refuses to the agent: weakening the protection is up to you. `bulkhead help <command>` has the flags, and [config](docs/config.md) the settings.
+The agent may run all of them. `unprotect` and `unban` only print a command, which the hook refuses to the agent: weakening the protection is up to you. `cippus help <command>` has the flags, and [config](docs/config.md) the settings.
 
 ## Limits
 
@@ -90,7 +90,7 @@ The agent may run all of them. `unprotect` and `unban` only print a command, whi
 - **Exported variables reach the agent.** An `export GITHUB_TOKEN=...` in `~/.zshrc` is inherited by every agent you start. [Keep it in the Keychain](docs/environment.md) instead.
 - **Antigravity and Windows are not checked live yet.**
 
-The [full list](docs/limits.md) is longer. Read it before you rely on bulkhead.
+The [full list](docs/limits.md) is longer. Read it before you rely on cippus.
 
 ## Documentation
 
@@ -103,7 +103,7 @@ The [full list](docs/limits.md) is longer. Read it before you rely on bulkhead.
 - [Checking the protection: doctor, check and the journal](docs/diagnostics.md)
 - [Limits](docs/limits.md)
 - [Secrets in the agent's environment](docs/environment.md)
-- [Moving to cippus](docs/from-bulkhead.md)
+- [Coming from bulkhead](docs/from-bulkhead.md), the name of cippus up to 0.6.3
 - [Coming from secret-guard](docs/secret-guard.md)
 
 ## License

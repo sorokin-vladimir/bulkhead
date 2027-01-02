@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/keys"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/keys"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // Found is a secret in a message to the agent, without its value.

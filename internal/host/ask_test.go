@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/core"
 )
 
 func pre(t *testing.T, h Host, d core.Decision) (string, string) {

@@ -7,7 +7,7 @@
 To keep commits and pushes for yourself:
 
 ```toml
-# ~/.config/bulkhead/config.toml
+# ~/.config/cippus/config.toml
 [commands]
 deny = [
   "git commit", "git push",
@@ -28,7 +28,7 @@ A rule is the words of a command:
 
 When the text does not tell which command runs, as in `git "$cmd"`, the rules for `git` hold, and the agent is asked to write it out.
 
-A project may add rules in its `.bulkhead.toml`, for everyone who works on it. Exceptions go into your user config only, and also lift a rule that came with a project:
+A project may add rules in its `.cippus.toml`, for everyone who works on it. Exceptions go into your user config only, and also lift a rule that came with a project:
 
 ```toml
 [commands]
@@ -36,25 +36,25 @@ deny = ["git stash"]
 allow = ["git stash list"]
 ```
 
-`bulkhead ban` writes a rule for you and keeps the rest of the file as it is:
+`cippus ban` writes a rule for you and keeps the rest of the file as it is:
 
 ```sh
-bulkhead ban "git push"
-bulkhead ban --ask "gh pr merge"
-bulkhead ban --project "npm publish"   # into .bulkhead.toml, for everyone
+cippus ban "git push"
+cippus ban --ask "gh pr merge"
+cippus ban --project "npm publish"   # into .cippus.toml, for everyone
 ```
 
 Without `--project` the rule goes into your user config, unlike `protect`, which writes to the project's. The agent may run `ban`, since it only tightens: it turns an `ask` into a `deny`, never the other way round. When an `allow` wins over the whole rule, it writes nothing and names that `allow`.
 
-`bulkhead unban "git push"` is the way back. Like `unprotect`, it changes nothing itself and prints a command for you to run in your own terminal; the hook refuses that command to the agent. When only a wider rule or one of the project covers the command, what it prints adds an `allow` to your user config. `unban --project` takes the rule out for everyone.
+`cippus unban "git push"` is the way back. Like `unprotect`, it changes nothing itself and prints a command for you to run in your own terminal; the hook refuses that command to the agent. When only a wider rule or one of the project covers the command, what it prints adds an `allow` to your user config. `unban --project` takes the rule out for everyone.
 
-`bulkhead check -- git push origin main` shows what a command would get.
+`cippus check -- git push origin main` shows what a command would get.
 
 ## Deleting for good
 
-Before `rm -r` or `find -delete` runs, bulkhead looks at what it would delete, and asks you when neither git nor a new build brings that back:
+Before `rm -r` or `find -delete` runs, cippus looks at what it would delete, and asks you when neither git nor a new build brings that back:
 
-> bulkhead: `rm -rf data` deletes data for good: 14 files that git does not have. Allow it?
+> cippus: `rm -rf data` deletes data for good: 14 files that git does not have. Allow it?
 
 There is no question when everything the command names is one of these:
 

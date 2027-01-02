@@ -1,4 +1,4 @@
-module github.com/sorokin-vladimir/bulkhead
+module github.com/sorokin-vladimir/cippus
 
 go 1.27.5
 

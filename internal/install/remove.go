@@ -3,10 +3,10 @@ package install
 import (
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/ojson"
+	"github.com/sorokin-vladimir/cippus/internal/ojson"
 )
 
-// WithoutClaude is a Claude Code settings file without bulkhead's hooks and
+// WithoutClaude is a Claude Code settings file without cippus's hooks and
 // the entries it owns, or nothing when no other entry is left. The sandbox
 // switch stays as it is: the ledger does not tell who turned it on.
 func WithoutClaude(settings []byte, owned Owned) ([]byte, error) {
@@ -31,7 +31,7 @@ func WithoutClaude(settings []byte, owned Owned) ([]byte, error) {
 	return leftOver(obj)
 }
 
-// WithoutHooks is a Codex hooks file without bulkhead's hooks, or nothing when
+// WithoutHooks is a Codex hooks file without cippus's hooks, or nothing when
 // no other entry is left.
 func WithoutHooks(data []byte) ([]byte, error) {
 	obj, err := settingsObject(data)
@@ -42,7 +42,7 @@ func WithoutHooks(data []byte) ([]byte, error) {
 	return leftOver(obj)
 }
 
-// WithoutCodex is a Codex config without bulkhead's blocks.
+// WithoutCodex is a Codex config without cippus's blocks.
 func WithoutCodex(config []byte) ([]byte, error) {
 	rest, _, err := cutBlocks(string(config), blockBegin, blockEnd)
 	if err != nil {

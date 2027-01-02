@@ -1,4 +1,4 @@
-// Package files holds what every part of bulkhead that writes a file or shows
+// Package files holds what every part of cippus that writes a file or shows
 // its path to the person does the same way.
 package files
 

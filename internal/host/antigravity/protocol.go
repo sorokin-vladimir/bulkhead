@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/host"
 )
 
 // Name is the host's name in flags and log file names.
@@ -168,7 +168,7 @@ func (Adapter) Refuse(eventName string, err error) []byte {
 	answer := map[string]string{}
 	if eventName != "PostToolUse" {
 		answer["decision"] = "deny"
-		answer["reason"] = "bulkhead could not check this call, so it is refused: " + err.Error() + ". Ask the person to run bulkhead doctor"
+		answer["reason"] = "cippus could not check this call, so it is refused: " + err.Error() + ". Ask the person to run cippus doctor"
 	}
 	if eventName != "PreToolUse" {
 		answer["overwriteResult"] = host.Withheld

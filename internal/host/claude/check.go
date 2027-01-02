@@ -3,12 +3,12 @@ package claude
 import (
 	"fmt"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/install"
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/install"
+	"github.com/sorokin-vladimir/cippus/internal/native"
 )
 
-const fix = "bulkhead install --host claude"
+const fix = "cippus install --host claude"
 
 // Check implements host.Adapter. Rules and hooks share a line while both are
 // fine.
@@ -118,7 +118,7 @@ func stale(root string, f file, data []byte, level install.Level, run string) (h
 		return broken("%s is not valid JSON", f.under+f.rel), true
 	}
 	if len(old) > 0 {
-		return wrong(run, old, "no longer in the config: %s that bulkhead wrote into %s", host.Count(len(old), "rule"), f.under+f.rel), true
+		return wrong(run, old, "no longer in the config: %s that cippus wrote into %s", host.Count(len(old), "rule"), f.under+f.rel), true
 	}
 	return host.Finding{}, false
 }

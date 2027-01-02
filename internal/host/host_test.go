@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/modules/secrets"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/modules/secrets"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // maskProject is a project with a .env, an allowed template and a key, run
@@ -128,7 +128,7 @@ func TestPreDeniesEditsOfReadonlyFiles(t *testing.T) {
 	for _, tc := range []map[string]any{
 		{"tool_name": "Edit", "tool_input": map[string]any{"file_path": settings, "old_string": "a", "new_string": "b"}},
 		{"tool_name": "Write", "tool_input": map[string]any{"file_path": settings, "content": "{}"}},
-		{"tool_name": "apply_patch", "tool_input": map[string]any{"command": "*** Begin Patch\n*** Delete File: .bulkhead.toml\n*** End Patch\n"}},
+		{"tool_name": "apply_patch", "tool_input": map[string]any{"command": "*** Begin Patch\n*** Delete File: .cippus.toml\n*** End Patch\n"}},
 	} {
 		tc["hook_event_name"] = "PreToolUse"
 		if d, _ := decision(handle(t, Codex, set, tc)); d != "deny" {
@@ -146,7 +146,7 @@ func TestPreDeniesEditsOfReadonlyFiles(t *testing.T) {
 
 func TestPreAnswersKeysItself(t *testing.T) {
 	set, _ := maskProject(t)
-	for _, cmd := range []string{"bulkhead keys .env", "bulkhead.exe keys .env"} {
+	for _, cmd := range []string{"cippus keys .env", "cippus.exe keys .env"} {
 		v := handle(t, Claude, set, map[string]any{
 			"hook_event_name": "PreToolUse", "tool_name": "Bash",
 			"tool_input": map[string]any{"command": cmd},

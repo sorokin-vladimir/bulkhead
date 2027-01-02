@@ -7,14 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/config"
-	"github.com/sorokin-vladimir/bulkhead/internal/host"
-	"github.com/sorokin-vladimir/bulkhead/internal/host/claude"
-	"github.com/sorokin-vladimir/bulkhead/internal/host/codex"
-	"github.com/sorokin-vladimir/bulkhead/internal/install"
-	"github.com/sorokin-vladimir/bulkhead/internal/modules"
-	"github.com/sorokin-vladimir/bulkhead/internal/native"
-	"github.com/sorokin-vladimir/bulkhead/internal/rules"
+	"github.com/sorokin-vladimir/cippus/internal/config"
+	"github.com/sorokin-vladimir/cippus/internal/host"
+	"github.com/sorokin-vladimir/cippus/internal/host/claude"
+	"github.com/sorokin-vladimir/cippus/internal/host/codex"
+	"github.com/sorokin-vladimir/cippus/internal/install"
+	"github.com/sorokin-vladimir/cippus/internal/modules"
+	"github.com/sorokin-vladimir/cippus/internal/native"
+	"github.com/sorokin-vladimir/cippus/internal/rules"
 )
 
 // Check names of the host adapters.
@@ -233,7 +233,7 @@ func TestClaudeHooksMissing(t *testing.T) {
 	expect(t, f.run(), CheckHooks, Fail, "Claude Code", "install --host claude")
 }
 
-// An install from an older bulkhead left a hook command without the
+// An install from an older cippus left a hook command without the
 // fail-closed wrapper; it still runs, so only doctor can tell.
 func TestClaudeHooksOutdated(t *testing.T) {
 	f := newFixture(t, ".env")
@@ -248,7 +248,7 @@ func TestClaudeHooksOutdated(t *testing.T) {
 	}
 	for _, event := range []string{"PreToolUse", "PostToolUse"} {
 		group := v["hooks"].(map[string]any)[event].([]any)[0].(map[string]any)
-		group["hooks"].([]any)[0].(map[string]any)["command"] = "bulkhead hook --host claude"
+		group["hooks"].([]any)[0].(map[string]any)["command"] = "cippus hook --host claude"
 	}
 	out, _ := json.Marshal(v)
 	f.write(".claude/settings.json", string(out))
@@ -354,9 +354,9 @@ func TestUncoveredSecretLookingFiles(t *testing.T) {
 
 func TestDocsAndSourceAboutSecretsAreNotSecrets(t *testing.T) {
 	f := newFixture(t,
-		"specs/bulkhead.md", "docs/adr/0001-token-as-identity.md", "docs/Passwords.MD", "docs/credentials.rst",
+		"specs/cippus.md", "docs/adr/0001-token-as-identity.md", "docs/Passwords.MD", "docs/credentials.rst",
 		"internal/hook/tokens.go", "internal/hook/tokens_test.go", "web/PasswordInput.tsx", "web/design-tokens.css",
-		"bin/bulkhead", "bin/bulkhead.exe", "notes/bulkhead.txt",
+		"bin/cippus", "bin/cippus.exe", "notes/cippus.txt",
 	)
 	if got, ok := find(f.run(), CheckUncovered); !ok || got.Status != OK {
 		t.Errorf("got %+v", got)
@@ -367,7 +367,7 @@ func TestFilesThatMayHoldSecretsAreStillReported(t *testing.T) {
 	// One project per file: the report lists only the first few.
 	for _, name := range []string{
 		"token.txt", "passwords.csv", "client_secret.json", "secrets.yaml", "credentials",
-		"secrets.py", "secrets.sh", "bulkhead-token.txt", ".env.md",
+		"secrets.py", "secrets.sh", "cippus-token.txt", ".env.md",
 	} {
 		f := newFixture(t, name)
 		if got, ok := find(f.run(), CheckUncovered); !ok || got.Status != Warn || !strings.Contains(detail(got), name) {

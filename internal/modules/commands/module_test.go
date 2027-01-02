@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sorokin-vladimir/bulkhead/internal/config"
-	"github.com/sorokin-vladimir/bulkhead/internal/core"
-	"github.com/sorokin-vladimir/bulkhead/internal/shell"
+	"github.com/sorokin-vladimir/cippus/internal/config"
+	"github.com/sorokin-vladimir/cippus/internal/core"
+	"github.com/sorokin-vladimir/cippus/internal/shell"
 )
 
 func pattern(t *testing.T, text string) shell.Pattern {
@@ -101,7 +101,7 @@ func TestABannedCommandIsDeniedHoweverItIsWritten(t *testing.T) {
 		`gh pr view 5`,
 		`git config push.default current`,
 		`ls git push`,
-		`bulkhead check -- git push`,
+		`cippus check -- git push`,
 		`go test ./...`,
 	)
 }
@@ -192,7 +192,7 @@ func TestTextThatIsNoShellSyntaxIsSearchedForTheWords(t *testing.T) {
 func TestTheReasonTellsTheAgentToStop(t *testing.T) {
 	m := New("/home/anna", rules(t, config.UserSource, "git push"), rules(t, config.UserSource, "gh pr merge"), nil)
 	d := decide(m, `git push origin main`)
-	for _, want := range []string{"bulkhead: ", "`git push`", "the user's own rule", "Do not look for another way", "Tell the user"} {
+	for _, want := range []string{"cippus: ", "`git push`", "the user's own rule", "Do not look for another way", "Tell the user"} {
 		if !strings.Contains(d.Reason, want) {
 			t.Errorf("no %q in %q", want, d.Reason)
 		}
