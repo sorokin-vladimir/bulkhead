@@ -18,6 +18,13 @@ A project config can no longer open a file (`allow`) or drop the built-in list (
 
 Keep secret-guard installed until every project has moved: without the program its hooks refuse every command. The [documentation](https://github.com/sorokin-vladimir/bulkhead/blob/main/docs/secret-guard.md) has the details.
 {% endif %}\
+{% if version == "v0.6.3" %}
+### bulkhead becomes cippus
+
+This is the last version under the name bulkhead. The project goes on as cippus, starting with 0.7.0. Until that is out there is nothing to do: bulkhead keeps protecting as before.
+
+Then install cippus next to bulkhead and run `cippus install` wherever bulkhead is set up. Remove bulkhead last: without the program its hooks refuse every command. [How to move](https://github.com/sorokin-vladimir/bulkhead/blob/main/docs/from-bulkhead.md) has the steps.
+{% endif %}\
 {% for group, commits in commits | group_by(attribute="group") %}\
 {# Before 0.1.0 nothing was out, so there was nothing to fix for anyone. #}\
 {% if version != "v0.1.0" or group is ending_with("Features") %}

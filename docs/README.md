@@ -6,6 +6,7 @@
 
 - [Install](install.md): every way to get the program, the agent skill, checking a download
 - [Set up](setup.md): what `install` writes for each host, all projects at once, `--strict`, updates, VS Code, taking it out
+- [Moving to cippus](from-bulkhead.md), the new name of bulkhead
 - [Coming from secret-guard](secret-guard.md)
 
 **What it does**

@@ -79,6 +79,14 @@ func run(args []string, e env, stdout, stderr io.Writer) int {
 }
 
 func runWithInput(args []string, e env, stdin io.Reader, stdout, stderr io.Writer) int {
+	code := runCommand(args, e, stdin, stdout, stderr)
+	if e.tty && (len(args) == 0 || args[0] != "hook") {
+		_, _ = fmt.Fprintf(stderr, "\n%s\n", renamed)
+	}
+	return code
+}
+
+func runCommand(args []string, e env, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		_, _ = io.WriteString(stderr, overview())
 		return 2

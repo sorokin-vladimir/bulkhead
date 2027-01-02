@@ -2,6 +2,8 @@
 
 [English version](README.md)
 
+> **bulkhead становится cippus.** 0.6.3 — последняя версия под этим именем, с 0.7.0 проект продолжается как cippus. [Как перейти](docs/ru/from-bulkhead.md).
+
 > **Публично ещё не выпущен.** До версии 1.0 команды, конфиг и поведение могут меняться без предупреждения.
 
 Не даёт значениям секретов попасть в контекст AI-агентов, а запрещённым тобой командам выполниться. Для Claude Code и Codex, а ещё для Antigravity, где он [вживую пока не проверен](docs/ru/limits.md).
@@ -101,6 +103,7 @@ bulkhead doctor
 - [Проверка защиты: doctor, check и журнал](docs/ru/diagnostics.md)
 - [Ограничения](docs/ru/limits.md)
 - [Секреты в окружении агента](docs/ru/environment.md)
+- [Переход на cippus](docs/ru/from-bulkhead.md)
 - [Переход с secret-guard](docs/ru/secret-guard.md)
 
 ## Лицензия

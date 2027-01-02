@@ -2,6 +2,8 @@
 
 [Русская версия](README.ru.md)
 
+> **bulkhead becomes cippus.** 0.6.3 is the last version under this name, the project goes on as cippus from 0.7.0. [How to move](docs/from-bulkhead.md).
+
 > **Not publicly released yet.** Until 1.0, commands, config and behavior may change without notice.
 
 Keeps secret values out of the context of AI coding agents, and the commands you ban from running. For Claude Code and Codex, and for Antigravity, where it is [not checked live yet](docs/limits.md).
@@ -101,6 +103,7 @@ The [full list](docs/limits.md) is longer. Read it before you rely on bulkhead.
 - [Checking the protection: doctor, check and the journal](docs/diagnostics.md)
 - [Limits](docs/limits.md)
 - [Secrets in the agent's environment](docs/environment.md)
+- [Moving to cippus](docs/from-bulkhead.md)
 - [Coming from secret-guard](docs/secret-guard.md)
 
 ## License

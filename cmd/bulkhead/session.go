@@ -40,6 +40,7 @@ func sessionLines(e env, a host.Adapter, ev host.Event, set *rules.Set, cfg conf
 	if ev.Source != "startup" && ev.Source != "resume" {
 		return lines, nil
 	}
+	lines = append(lines, renamed)
 	_ = journal.Clean(dir, time.Duration(cfg.LogMaxAgeDays)*24*time.Hour, int64(cfg.LogMaxSizeMB)<<20, time.Now())
 	u, own, err := userLevel(e)
 	if err != nil {

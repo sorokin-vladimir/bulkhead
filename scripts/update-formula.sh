@@ -81,6 +81,14 @@ class Bulkhead < Formula
     bin.install "bulkhead"
   end
 
+  def caveats
+    <<~EOS
+      bulkhead becomes cippus, this is its last version. Keep it until
+      every project has moved. How to move:
+        https://github.com/${owner}/bulkhead/blob/main/docs/from-bulkhead.md
+    EOS
+  end
+
   test do
     assert_match version.to_s, shell_output("#{bin}/bulkhead version")
   end

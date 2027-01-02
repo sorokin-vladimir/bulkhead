@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,9 +14,17 @@ import (
 	"github.com/sorokin-vladimir/bulkhead/internal/config"
 )
 
-// startSession runs the hook on a SessionStart event and returns the message
-// for the person, failing when the output carries anything else.
+// startSession is sessionMessage without the note about the new name, which
+// each new session has.
 func startSession(t *testing.T, e env, root, host, source string) string {
+	t.Helper()
+	parts := strings.Split(sessionMessage(t, e, root, host, source), " | ")
+	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == renamed }), " | ")
+}
+
+// sessionMessage runs the hook on a SessionStart event and returns the message
+// for the person, failing when the output carries anything else.
+func sessionMessage(t *testing.T, e env, root, host, source string) string {
 	t.Helper()
 	in, _ := json.Marshal(map[string]any{"hook_event_name": "SessionStart", "source": source, "cwd": root})
 	var out, errOut bytes.Buffer
