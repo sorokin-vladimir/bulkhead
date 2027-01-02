@@ -364,7 +364,7 @@ func projectRoot(dir string) string {
 }
 
 func isProject(dir string) bool {
-	for _, marker := range []string{".git", ".cippus.toml"} {
+	for _, marker := range []string{".git", ".cippus.toml", ".bulkhead.toml"} {
 		if _, err := os.Stat(filepath.Join(dir, marker)); err == nil {
 			return true
 		}

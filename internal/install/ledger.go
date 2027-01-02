@@ -31,9 +31,6 @@ type ledgerFile struct {
 
 const ledgerAbout = "Written by cippus install: the entries it added to the settings file next to this one, so a later install can remove those the config no longer yields. Do not edit."
 
-// legacyHook marks a hook of secret-guard, which cippus grew out of.
-const legacyHook = "secret-guard hook"
-
 // ReadLedger parses a ledger. ok is false when there is none yet.
 func ReadLedger(data []byte) (o Owned, ok bool, err error) {
 	if len(bytes.TrimSpace(data)) == 0 {
@@ -63,7 +60,7 @@ func Want(c native.Claude, level Level) Owned {
 }
 
 // Adopt is the ledger for a settings file that has none: the entries that
-// match want, when cippus or secret-guard hooks show that install ran
+// match want, when hooks of cippus or a predecessor show that install ran
 // there before. Without such hooks nothing is adopted, so no hand-written
 // rule is ever taken over.
 func Adopt(settings []byte, want Owned) Owned {
@@ -76,11 +73,14 @@ func Adopt(settings []byte, want Owned) Owned {
 
 // AdoptLocal is the ledger for a local settings file that has none. That file
 // holds no hooks, so the committed one, shared, tells who wrote the rules:
-// only secret-guard's hooks count, as cippus has always kept a ledger of
-// what it added. shared must be read before install replaces those hooks.
+// only secret-guard's hooks count, as cippus, under its old name too, has
+// always kept a ledger of what it added. shared must be read before install
+// replaces those hooks.
 func AdoptLocal(local, shared []byte, want Owned) Owned {
 	obj, err := settingsObject(local)
-	if err != nil || !HasLegacyHooks(shared) {
+	hooks, hooksErr := settingsObject(shared)
+	if err != nil || hooksErr != nil ||
+		!anyGroup(hooks, func(g any) bool { return runs(g, predecessors[0].hook) }, hookEvents...) {
 		return Owned{}
 	}
 	return matching(obj, want)
@@ -223,9 +223,9 @@ func intersect(a, b []string) []string {
 	return out
 }
 
-// hasAnyHooks reports a hook of cippus or of secret-guard in a settings file.
+// hasAnyHooks reports a hook of cippus or of a predecessor in a settings file.
 func hasAnyHooks(obj *ojson.Object) bool {
-	return anyGroup(obj, func(g any) bool { return isOurs(g) || runs(g, legacyHook) }, hookEvents...)
+	return anyGroup(obj, func(g any) bool { return isOurs(g) || isReplaced(g) }, hookEvents...)
 }
 
 // runs reports whether a hook group has a command that contains marker.

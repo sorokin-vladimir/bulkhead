@@ -171,14 +171,24 @@ type file struct {
 	} `toml:"log"`
 }
 
-// UserPath is the user config file for the given home directory.
-func UserPath(home string) string {
+func userPath(home string) string {
 	return filepath.Join(home, ".config", "cippus", "config.toml")
 }
 
-// ProjectPath is the project config file for the given project root.
-func ProjectPath(root string) string {
+func projectPath(root string) string {
 	return filepath.Join(root, ".cippus.toml")
+}
+
+// UserPath is the user config file that counts for the given home directory:
+// bulkhead's until install has copied it.
+func UserPath(home string) string {
+	return inUse(userPath(home), bulkheadUserPath(home))
+}
+
+// ProjectPath is the project config file that counts for the given project
+// root, in the same way.
+func ProjectPath(root string) string {
+	return inUse(projectPath(root), bulkheadProjectPath(root))
 }
 
 // Default is the configuration without any config file.

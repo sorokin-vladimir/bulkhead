@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -89,7 +90,7 @@ func banCmd(args []string, e env) (string, int, error) {
 		b.WriteString("no host is set up yet, so nothing holds the rule: run cippus install\n")
 	}
 	if !user {
-		b.WriteString("commit .cippus.toml\n")
+		b.WriteString("commit " + filepath.Base(file) + "\n")
 	}
 	return b.String(), 0, nil
 }

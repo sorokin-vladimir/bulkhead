@@ -77,6 +77,13 @@ var guardReadonly = []string{
 	"~/.gemini/config/hooks.json",
 	"~/.gemini/antigravity-cli/settings.json",
 	".git/hooks/**",
+	// The files of bulkhead, as cippus was called up to 0.6.3: its configs
+	// count while there are no new ones, and install goes by its ledgers.
+	".bulkhead.toml",
+	"~/.config/bulkhead/**",
+	".claude/bulkhead.json",
+	".claude/bulkhead.local.json",
+	"~/.claude/bulkhead.json",
 }
 
 // DefaultProtect is the built-in list of protected patterns.

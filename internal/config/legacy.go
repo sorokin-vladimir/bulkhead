@@ -189,13 +189,18 @@ func exists(path string) bool {
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
-// MigrateUser moves secret-guard's user settings into the cippus user
-// config, once: only while that file does not exist yet. It returns lines
-// for the person: what moved, and what did not and is missing there.
+// MigrateUser moves the user settings of bulkhead, or else of secret-guard,
+// into the cippus user config, once: only while that file does not exist yet.
+// It returns lines for the person: what moved, and what did not and is
+// missing there.
 func MigrateUser(home string) ([]string, error) {
+	taken, err := takeOverUser(home)
+	if err != nil {
+		return nil, err
+	}
 	l, ok, err := LegacyUser(home)
 	if err != nil || !ok || !l.Movable {
-		return l.notMoved(), err
+		return append(taken, l.notMoved()...), err
 	}
 	if err := writeNew(UserPath(home), l.text); err != nil {
 		return nil, err
@@ -204,12 +209,16 @@ func MigrateUser(home string) ([]string, error) {
 	return append([]string{moved}, l.notMoved()...), nil
 }
 
-// MigrateProject moves secret-guard's project settings into .cippus.toml in
-// the same way, except for those that would weaken the protection.
+// MigrateProject moves the project's settings into .cippus.toml in the same
+// way, except for those of secret-guard that would weaken the protection.
 func MigrateProject(home, root string) ([]string, error) {
+	taken, err := takeOverProject(root)
+	if err != nil {
+		return nil, err
+	}
 	l, ok, err := LegacyProject(home, root)
 	if err != nil || !ok || !l.Movable {
-		return l.notMoved(), err
+		return append(taken, l.notMoved()...), err
 	}
 	if err := writeNew(ProjectPath(root), l.text); err != nil {
 		return nil, err

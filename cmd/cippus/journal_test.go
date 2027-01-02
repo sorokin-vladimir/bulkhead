@@ -65,7 +65,7 @@ func TestSessionStartRecordsIgnoredEntries(t *testing.T) {
 	e, root := setup(t)
 	projectConfig(t, root, "[secrets]\nallow = [\".env\"]\n")
 	startSession(t, e, root, "claude", "startup")
-	if out := call(e, "log"); !strings.Contains(out.stdout, "ignored in .cippus.toml: secrets.allow") {
+	if out := call(e, "log"); !strings.Contains(out.stdout, "ignored in the project config: secrets.allow") {
 		t.Errorf("got %+v", out)
 	}
 }

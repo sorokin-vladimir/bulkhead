@@ -83,7 +83,13 @@ func (a Adapter) Install(p host.Project, o host.Options) (string, error) {
 		merge func([]byte) ([]byte, bool, error)
 	}
 	var targets []target
-	if o.Level == install.Default && !install.Sandboxed(user) {
+	config, err := host.ReadFile(p.Root, ConfigRel)
+	if err != nil {
+		return "", err
+	}
+	// A profile a predecessor left there is replaced in any case.
+	replace := install.Predecessors(nil, config) != ""
+	if o.Level == install.Default && !install.Sandboxed(user) && !replace {
 		report.WriteString("Codex runs without a sandbox for you, so the read ban is skipped and your mode stays as it is; hooks still protect. Use --strict to switch this project to the sandbox\n")
 	} else {
 		targets = append(targets, target{ConfigRel, func(d []byte) ([]byte, bool, error) { return install.Codex(d, plan) }})
@@ -124,6 +130,27 @@ func (Adapter) SetUp(p host.Project) bool {
 	hooks, _ := host.ReadFile(p.Root, HooksRel)
 	config, _ := host.ReadFile(p.Root, ConfigRel)
 	return install.AnyHooks(hooks) || install.HasBlock(config)
+}
+
+// replaced names the programs cippus took the place of that the project still
+// has.
+func replaced(root string) string {
+	hooks, _ := host.ReadFile(root, HooksRel)
+	config, _ := host.ReadFile(root, ConfigRel)
+	return install.Predecessors(hooks, config)
+}
+
+// FromBulkhead implements host.Adapter.
+func (Adapter) FromBulkhead(p host.Project) bool {
+	hooks, _ := host.ReadFile(p.Root, HooksRel)
+	config, _ := host.ReadFile(p.Root, ConfigRel)
+	return install.FromBulkhead(hooks, config)
+}
+
+// FromBulkheadForUser implements host.Adapter.
+func (a Adapter) FromBulkheadForUser(home string) bool {
+	data, _, err := a.userHooks(home)
+	return err == nil && install.FromBulkhead(data, nil)
 }
 
 // Hooks implements host.Adapter. A profile without hooks counts as set up
@@ -212,11 +239,9 @@ func (a Adapter) Check(p host.Project) []host.Finding {
 	if written {
 		out = append(out, a.checkSandbox(p)...)
 	}
-	hooks, _ := host.ReadFile(p.Root, HooksRel)
-	config, _ := host.ReadFile(p.Root, ConfigRel)
-	if install.HasLegacyHooks(hooks) || install.HasLegacyBlock(config) {
+	if old := replaced(p.Root); old != "" {
 		out = append(out, host.Finding{Status: host.Warn, Check: host.CheckLegacy,
-			Summary: "secret-guard is still set up in .codex/; once it is replaced, trust the new hooks in /hooks", Run: fix})
+			Summary: old + " is still set up in .codex/; once it is replaced, trust the new hooks in /hooks", Run: fix})
 	}
 	for i := range out {
 		out[i].Title = a.Title()

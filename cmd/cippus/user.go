@@ -40,7 +40,7 @@ func installUser(e env, name, rulesUpdate string, strict, dryRun bool) (string, 
 		return "", 0, errors.New("--strict does not go with --user: it would turn the sandbox on in every project; run install --strict in the projects that need it")
 	}
 	pick := func(cfg config.Config) (hosts, skipped []host.Adapter, err error) {
-		return hostsFor(e, cfg, name, func(a host.Adapter) bool { return a.SetUpForUser(e.home) })
+		return hostsFor(e, cfg, name, func(a host.Adapter) bool { return a.SetUpForUser(e.home) || a.FromBulkheadForUser(e.home) })
 	}
 	// Settings move only once, so a call that cannot end well must not start.
 	_, cfg, err := userLevel(e)

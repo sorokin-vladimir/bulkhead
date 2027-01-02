@@ -21,7 +21,7 @@ const (
 // sandbox in it is theirs, so the level is always the default.
 func userSettings(u host.User) file {
 	plan := native.BuildUser(u.Projection)
-	return file{tilde, SettingsRel, LedgerRel,
+	return file{tilde, SettingsRel, LedgerRel, bulkheadLedgerRel,
 		func(d []byte) ([]byte, bool, error) { return install.Claude(d, plan, install.Default) }, plan.Claude,
 		install.Adopt}
 }
@@ -86,6 +86,10 @@ func (a Adapter) CheckUser(u host.User) []host.Finding {
 	rules.Check, rules.Title = CheckClaude, a.Title()
 	out := []host.Finding{rules}
 	data, err := host.ReadFile(u.Home, SettingsRel)
+	if old := install.Predecessors(data, nil); err == nil && old != "" {
+		out = append(out, host.Finding{Status: host.Warn, Check: host.CheckLegacy, Title: a.Title(),
+			Summary: old + " hooks are still in " + userFile, Run: userFix})
+	}
 	if err != nil || !a.SetUpForUser(u.Home) {
 		return out
 	}
@@ -100,10 +104,6 @@ func (a Adapter) CheckUser(u host.User) []host.Finding {
 		f, _ := host.HooksFinding(state, a.Title(), "", userFix)
 		f.Summary += " in " + userFile
 		out = append(out, f)
-	}
-	if install.HasLegacyHooks(data) {
-		out = append(out, host.Finding{Status: host.Warn, Check: host.CheckLegacy, Title: a.Title(),
-			Summary: "secret-guard hooks are still in " + userFile, Run: userFix})
 	}
 	return out
 }

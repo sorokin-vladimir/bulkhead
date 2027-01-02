@@ -82,6 +82,11 @@ type Adapter interface {
 	// SetUp tells whether install left anything in the project. Unlike Hooks
 	// it does not count host files that have nothing of cippus's.
 	SetUp(p Project) bool
+	// FromBulkhead tells whether the project, and FromBulkheadForUser whether
+	// the person's own host settings, were set up by bulkhead, as cippus was
+	// called up to 0.6.3, and not moved yet.
+	FromBulkhead(p Project) bool
+	FromBulkheadForUser(home string) bool
 
 	// Remove lists the edits that take cippus out of the project at root,
 	// and RemoveUser those for the person's own host settings. Neither makes
@@ -166,8 +171,9 @@ func (s Status) String() string {
 
 // Names of the doctor checks every host has.
 const (
-	// CheckLegacy: secret-guard, which cippus replaces, is still set up.
-	CheckLegacy = "secret-guard"
+	// CheckLegacy: bulkhead or secret-guard, which cippus replaces, is still
+	// set up.
+	CheckLegacy = "legacy"
 	// CheckHooks: cippus's hooks are in place and current.
 	CheckHooks = "hooks"
 )

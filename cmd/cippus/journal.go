@@ -218,7 +218,7 @@ func renderSession(s journal.Session, records []journal.Record, verbose bool) st
 				renderDetails(&b, at, r)
 			}
 		case "ignored":
-			fmt.Fprintf(&b, "%s  ignored in .cippus.toml: %s\n", at, strings.Join(r.Keys, ", "))
+			fmt.Fprintf(&b, "%s  ignored in the project config: %s\n", at, strings.Join(r.Keys, ", "))
 		}
 	}
 	return b.String()

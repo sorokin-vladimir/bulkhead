@@ -75,5 +75,5 @@ func ignoredLine(cfg config.Config) string {
 	if len(keys) == 0 {
 		return ""
 	}
-	return "cippus ignored " + strings.Join(keys, ", ") + " in .cippus.toml: only your user config may weaken it"
+	return "cippus ignored " + strings.Join(keys, ", ") + " in the project config: only your user config may weaken it"
 }

@@ -52,7 +52,10 @@ func installCmd(args []string, e env) (string, int, error) {
 		o.Level = install.Strict
 	}
 	pick := func(cfg config.Config) (hosts, skipped []host.Adapter, err error) {
-		return hostsFor(e, cfg, name, func(a host.Adapter) bool { return a.Hooks(host.Project{Root: root}) >= host.HooksOutdated })
+		return hostsFor(e, cfg, name, func(a host.Adapter) bool {
+			p := host.Project{Root: root}
+			return a.Hooks(p) >= host.HooksOutdated || a.FromBulkhead(p)
+		})
 	}
 
 	// Settings move only once, so a call that cannot end well must not start.

@@ -37,13 +37,13 @@ func promptAnswer(e env, a host.Adapter, ev host.Event, set *rules.Set, cfg conf
 		return "", err
 	}
 	rec.heldBack(action, found)
-	out, err := a.HoldBack(heldBack(found, ev.Automatic()))
+	out, err := a.HoldBack(heldBack(found, ev.Automatic(), shown(e, config.UserPath(e.home))))
 	return string(out), err
 }
 
 // heldBack tells the person why a message did not go out. automatic is for one
-// that nobody typed.
-func heldBack(found []secrets.Found, automatic bool) string {
+// that nobody typed, userConfig the file with the settings that count.
+func heldBack(found []secrets.Found, automatic bool, userConfig string) string {
 	var list, formats []string
 	for _, f := range found[:min(len(found), maxFound)] {
 		list = append(list, fmt.Sprintf("line %d holds a secret, %s", f.Line, f.What))
@@ -63,9 +63,7 @@ func heldBack(found []secrets.Found, automatic bool) string {
 		"Take the value out and send it again: the agent can use it by its name. " +
 		"The message is still in your input, or in the prompt history (↑).\n"
 	if len(formats) > 0 {
-		text += "If it is no secret: ignore_formats = [" + strings.Join(formats, ", ") + "] under [secrets] in " + userConfigShown + "\n"
+		text += "If it is no secret: ignore_formats = [" + strings.Join(formats, ", ") + "] under [secrets] in " + userConfig + "\n"
 	}
-	return text + `To turn this check off: prompts = "off" under [secrets] in ` + userConfigShown
+	return text + `To turn this check off: prompts = "off" under [secrets] in ` + userConfig
 }
-
-const userConfigShown = "~/.config/cippus/config.toml"

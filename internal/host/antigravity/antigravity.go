@@ -24,6 +24,13 @@ const CheckAntigravity = "antigravity"
 // entryName is the hook of cippus in a hooks file, which names its hooks.
 const entryName = "cippus"
 
+// bulkheadName is the name cippus had up to 0.6.3, and so its hook. Another
+// tool of that name may have put its own there; bulkheadHook tells them apart.
+const (
+	bulkheadName = "bulkhead"
+	bulkheadHook = "bulkhead hook --host " + Name
+)
+
 const (
 	fix     = "cippus install --host " + Name
 	userFix = "cippus install --user --host " + Name
@@ -115,11 +122,40 @@ func parse(data []byte) (*ojson.Object, error) {
 	return v.(*ojson.Object), nil
 }
 
-// withEntry is a hooks file with cippus's current hook in it.
+// hasBulkhead reports the hook of bulkhead in a hooks file.
+func hasBulkhead(obj *ojson.Object) bool {
+	old, ok := obj.Path(bulkheadName)
+	if !ok {
+		return false
+	}
+	text, err := ojson.Encode(old)
+	return err == nil && strings.Contains(string(text), bulkheadHook)
+}
+
+func fromBulkhead(dir, rel string) bool {
+	data, err := host.ReadFile(dir, rel)
+	if err != nil {
+		return false
+	}
+	obj, err := parse(data)
+	return err == nil && hasBulkhead(obj)
+}
+
+// FromBulkhead implements host.Adapter.
+func (Adapter) FromBulkhead(p host.Project) bool { return fromBulkhead(p.Root, HooksRel) }
+
+// FromBulkheadForUser implements host.Adapter.
+func (Adapter) FromBulkheadForUser(home string) bool { return fromBulkhead(home, userHooksRel) }
+
+// withEntry is a hooks file with cippus's current hook in it, and without the
+// one of bulkhead.
 func withEntry(data []byte) ([]byte, bool, error) {
 	obj, err := parse(data)
 	if err != nil {
 		return nil, false, err
+	}
+	if hasBulkhead(obj) {
+		obj.Delete(bulkheadName)
 	}
 	obj.Set(entryName, entry())
 	out, err := ojson.Encode(obj)
@@ -252,6 +288,10 @@ func check(dir, rel, shown, command, fine string) []host.Finding {
 		f.Status, f.Summary, f.Run = host.Fail, "the cippus hook is turned off in "+shown, command
 	case state == host.HooksOutdated:
 		f.Status, f.Summary, f.Run = host.Fail, "hooks are outdated in "+shown, command
+	}
+	if fromBulkhead(dir, rel) {
+		return []host.Finding{f, {Status: host.Warn, Check: host.CheckLegacy, Title: f.Title,
+			Summary: "bulkhead hooks are still in " + shown, Run: command}}
 	}
 	return []host.Finding{f}
 }

@@ -22,9 +22,10 @@ func (a Adapter) Check(p host.Project) []host.Finding {
 			out = append(out, f)
 		}
 	}
-	if data, err := host.ReadFile(p.Root, SettingsRel); err == nil && install.HasLegacyHooks(data) {
+	data, err := host.ReadFile(p.Root, SettingsRel)
+	if old := install.Predecessors(data, nil); err == nil && old != "" {
 		out = append(out, host.Finding{Status: host.Warn, Check: host.CheckLegacy, Title: a.Title(),
-			Summary: "secret-guard hooks are still in " + SettingsRel, Run: fix})
+			Summary: old + " hooks are still in " + SettingsRel, Run: fix})
 	}
 	return out
 }
@@ -65,7 +66,7 @@ func check(p host.Project, hooked bool) host.Finding {
 	if f, bad := stale(p.Root, shared, data, level, fix); bad {
 		return f
 	}
-	if len(plan.Local.Deny) > 0 || host.Exists(p.Root, LocalLedgerRel) {
+	if localNeeded(p.Root, plan) {
 		local, err := host.ReadFile(p.Root, LocalRel)
 		if err != nil {
 			return broken("%v", err)
@@ -111,7 +112,9 @@ func stale(root string, f file, data []byte, level install.Level, run string) (h
 	}
 	w := install.Want(f.want, level)
 	if !ok {
-		owned = install.Adopt(data, w)
+		if owned, ok = bulkheadLedger(root, f.oldLedgerRel); !ok {
+			owned = install.Adopt(data, w)
+		}
 	}
 	old, err := install.Stale(data, owned, w, level)
 	if err != nil {

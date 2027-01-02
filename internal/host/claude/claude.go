@@ -5,6 +5,8 @@ package claude
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/sorokin-vladimir/cippus/internal/host"
@@ -18,6 +20,10 @@ const (
 	LocalRel       = ".claude/settings.local.json"
 	LedgerRel      = ".claude/cippus.json"
 	LocalLedgerRel = ".claude/cippus.local.json"
+
+	// The ledgers of bulkhead, as cippus was called up to 0.6.3.
+	bulkheadLedgerRel      = ".claude/bulkhead.json"
+	bulkheadLocalLedgerRel = ".claude/bulkhead.local.json"
 )
 
 // Check names in doctor.
@@ -60,6 +66,8 @@ type file struct {
 	// under stands before rel in messages.
 	under          string
 	rel, ledgerRel string
+	// oldLedgerRel is the ledger of bulkhead, which install takes over.
+	oldLedgerRel string
 	// merge adds the plan's entries and hooks to the settings.
 	merge func(data []byte) ([]byte, bool, error)
 	want  native.Claude
@@ -70,10 +78,10 @@ type file struct {
 // files are the two settings files; settings is the committed one as it was
 // before install changes it.
 func files(plan native.Plan, level install.Level, settings []byte) (shared, local file) {
-	shared = file{"", SettingsRel, LedgerRel,
+	shared = file{"", SettingsRel, LedgerRel, bulkheadLedgerRel,
 		func(d []byte) ([]byte, bool, error) { return install.Claude(d, plan, level) }, plan.Claude,
 		install.Adopt}
-	local = file{"", LocalRel, LocalLedgerRel,
+	local = file{"", LocalRel, LocalLedgerRel, bulkheadLocalLedgerRel,
 		func(d []byte) ([]byte, bool, error) { return install.ClaudeLocal(d, plan, level) }, plan.Local,
 		func(d []byte, want install.Owned) install.Owned { return install.AdoptLocal(d, settings, want) }}
 	return shared, local
@@ -84,10 +92,22 @@ type result struct {
 	data, out             []byte
 	ledgerData, ledgerOut []byte
 	removed               int
+	// takenOver tells that the ledger of bulkhead went into this one.
+	takenOver bool
 }
 
 func (r result) changed() bool       { return string(r.out) != string(r.data) }
 func (r result) ledgerChanged() bool { return string(r.ledgerOut) != string(r.ledgerData) }
+
+// bulkheadLedger is what bulkhead's install recorded at rel; ok is false when
+// there is no such file or it is not its own.
+func bulkheadLedger(root, rel string) (o install.Owned, ok bool) {
+	data, err := host.ReadFile(root, rel)
+	if err != nil || data == nil {
+		return install.Owned{}, false
+	}
+	return install.ReadBulkheadLedger(data)
+}
 
 // reconcile prunes the entries install owns that the plan dropped, merges
 // the plan and records what install owns now. It writes nothing.
@@ -105,8 +125,11 @@ func reconcile(root string, f file, level install.Level) (result, error) {
 	if err != nil {
 		return result{}, fmt.Errorf("%s: %w", f.under+f.ledgerRel, err)
 	}
+	takenOver := false
 	if !ok {
-		owned = f.adopt(data, want)
+		if owned, takenOver = bulkheadLedger(root, f.oldLedgerRel); !takenOver {
+			owned = f.adopt(data, want)
+		}
 	}
 	pruned, removed, err := install.Prune(data, owned, want, level)
 	if err != nil {
@@ -120,8 +143,8 @@ func reconcile(root string, f file, level install.Level) (result, error) {
 	if err != nil {
 		return result{}, fmt.Errorf("%s: %w", f.under+f.rel, err)
 	}
-	r := result{data: data, out: out, ledgerData: ledgerData, removed: removed}
-	if !next.Empty() || len(ledgerData) > 0 {
+	r := result{data: data, out: out, ledgerData: ledgerData, removed: removed, takenOver: takenOver}
+	if !next.Empty() || len(ledgerData) > 0 || takenOver {
 		r.ledgerOut = install.EncodeLedger(next)
 	}
 	return r, nil
@@ -134,8 +157,18 @@ func write(root string, f file, r result) error {
 			return err
 		}
 	}
+	return writeLedger(root, f, r)
+}
+
+// writeLedger saves the ledger, and only then drops the one it took over.
+func writeLedger(root string, f file, r result) error {
 	if r.ledgerChanged() {
-		return host.WriteFile(root, f.ledgerRel, r.ledgerOut)
+		if err := host.WriteFile(root, f.ledgerRel, r.ledgerOut); err != nil {
+			return err
+		}
+	}
+	if r.takenOver {
+		return os.Remove(filepath.Join(root, filepath.FromSlash(f.oldLedgerRel)))
 	}
 	return nil
 }
@@ -143,7 +176,19 @@ func write(root string, f file, r result) error {
 // localNeeded tells whether the local file has anything to do: rules from the
 // person's config, or old ones install wrote there.
 func localNeeded(root string, plan native.Plan) bool {
-	return len(plan.Local.Deny) > 0 || host.Exists(root, LocalLedgerRel)
+	_, old := bulkheadLedger(root, bulkheadLocalLedgerRel)
+	return old || len(plan.Local.Deny) > 0 || host.Exists(root, LocalLedgerRel)
+}
+
+// FromBulkhead implements host.Adapter.
+func (Adapter) FromBulkhead(p host.Project) bool { return fromBulkhead(p.Root) }
+
+// FromBulkheadForUser implements host.Adapter.
+func (Adapter) FromBulkheadForUser(home string) bool { return fromBulkhead(home) }
+
+func fromBulkhead(root string) bool {
+	data, err := host.ReadFile(root, SettingsRel)
+	return err == nil && install.FromBulkhead(data, nil)
 }
 
 // Install implements host.Adapter.
@@ -188,10 +233,13 @@ func apply(root string, f file, level install.Level, dryRun bool, report *string
 	if r.removed > 0 {
 		fmt.Fprintf(report, "removed %s from %s: the config no longer yields them\n", host.Count(r.removed, "old rule"), f.under+f.rel)
 	}
-	if r.ledgerChanged() && !dryRun {
-		return host.WriteFile(root, f.ledgerRel, r.ledgerOut)
+	if dryRun {
+		return nil
 	}
-	return nil
+	if r.takenOver {
+		fmt.Fprintf(report, "%s is now %s\n", f.under+f.oldLedgerRel, f.under+f.ledgerRel)
+	}
+	return writeLedger(root, f, r)
 }
 
 // SetUp implements host.Adapter.

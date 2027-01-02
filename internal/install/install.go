@@ -143,20 +143,16 @@ func profile(plan native.Plan) string {
 	return b.String()
 }
 
-// The block secret-guard, which cippus grew out of, wrote. Install replaces
-// it: two profiles cannot both be the default.
-const (
-	legacyBlockBegin = "# >>> secret-guard: managed block, edits are overwritten >>>"
-	legacyBlockEnd   = "# <<< secret-guard <<<"
-)
-
-// withoutBlocks drops cippus's blocks and secret-guard's from a Codex config.
+// withoutBlocks drops the blocks of cippus and its predecessors from a Codex
+// config.
 func withoutBlocks(s string) (string, error) {
 	rest, _, err := cutBlocks(s, blockBegin, blockEnd)
-	if err != nil {
-		return "", err
+	for _, p := range predecessors {
+		if err != nil {
+			return "", err
+		}
+		rest, _, err = cutBlocks(rest, p.blockBegin, p.blockEnd)
 	}
-	rest, _, err = cutBlocks(rest, legacyBlockBegin, legacyBlockEnd)
 	return rest, err
 }
 
@@ -177,11 +173,6 @@ func cutBlocks(s, begin, end string) (rest string, blocks []string, err error) {
 		blocks = append(blocks, text)
 		s = strings.TrimPrefix(after, "\n")
 	}
-}
-
-// HasLegacyBlock reports secret-guard's block in a Codex config.
-func HasLegacyBlock(config []byte) bool {
-	return strings.Contains(string(config), legacyBlockBegin)
 }
 
 // checkConflicts refuses a config that already picks its own sandbox policy:

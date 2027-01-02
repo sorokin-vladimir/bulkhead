@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/sorokin-vladimir/cippus/internal/config"
+	"github.com/sorokin-vladimir/cippus/internal/files"
 	"github.com/sorokin-vladimir/cippus/internal/host"
 	"github.com/sorokin-vladimir/cippus/internal/modules"
 	"github.com/sorokin-vladimir/cippus/internal/modules/secrets"
@@ -102,6 +103,7 @@ func Run(e Env) []Finding {
 	if f, ok := commands(e); ok {
 		out = append(out, f)
 	}
+	out = append(out, bulkheadConfigs(e, p)...)
 	out = append(out, legacyConfigs(e, p)...)
 	if f, ok := committed(e); ok {
 		out = append(out, f)
@@ -130,11 +132,13 @@ func hosts(e Env, p host.Project) []Finding {
 	for _, h := range e.Hosts {
 		names = append(names, h.Name())
 		inUse, everywhere := h.InUse(e.Home), e.User != nil && h.SetUpForUser(e.Home)
-		if everywhere || atHome(e) && inUse {
+		if everywhere || atHome(e) && inUse || e.User != nil && h.FromBulkheadForUser(e.Home) {
 			out = append(out, h.CheckUser(*e.User)...)
 		}
 		switch {
 		case atHome(e):
+		case h.FromBulkhead(p):
+			out = append(out, h.Check(p)...)
 		case everywhere && !h.SetUp(p):
 			out = append(out, Finding{Status: OK, Check: CheckHooks, Title: h.Title(),
 				Summary: "this project has no install of its own; the hooks from your user settings protect it for you, not for others who work on it"})
@@ -253,6 +257,28 @@ func commands(e Env) (Finding, bool) {
 		}
 	}
 	return f, true
+}
+
+// bulkheadConfigs reports the configs from the time cippus was called
+// bulkhead: one that still counts, and one that looks as if it did.
+func bulkheadConfigs(e Env, p host.Project) []Finding {
+	var out []Finding
+	look := func(o config.Old, ok bool, shown, done string) {
+		if !ok {
+			return
+		}
+		f := Finding{Status: Warn, Group: host.Settings, Check: host.CheckLegacy, Title: "bulkhead",
+			Summary: shown + " is no longer read", Advice: done}
+		if o.Read {
+			f.Summary, f.Advice, f.Run = shown+" still counts, under the old name of cippus", "to move it", installCommand(e, p)
+		}
+		out = append(out, f)
+	}
+	user, ok := config.OldUser(e.Home)
+	look(user, ok, files.Tilde(e.Home, user.Path), "remove it once no project runs bulkhead any more")
+	project, ok := config.OldProject(e.Root)
+	look(project, ok, filepath.Base(project.Path), "remove it")
+	return out
 }
 
 // legacyConfigs reports secret-guard's configs, which cippus does not read:

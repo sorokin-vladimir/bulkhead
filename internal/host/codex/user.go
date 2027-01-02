@@ -79,9 +79,9 @@ func (a Adapter) CheckUser(u host.User) []host.Finding {
 		f.Summary += " in " + shown
 	}
 	out := []host.Finding{f}
-	if install.HasLegacyHooks(data) {
+	if old := install.Predecessors(data, nil); old != "" {
 		out = append(out, host.Finding{Status: host.Warn, Check: host.CheckLegacy, Title: a.Title(),
-			Summary: "secret-guard hooks are still in " + shown + "; once they are replaced, trust the new ones in /hooks", Run: userFix})
+			Summary: old + " hooks are still in " + shown + "; once they are replaced, trust the new ones in /hooks", Run: userFix})
 	}
 	return out
 }

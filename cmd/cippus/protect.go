@@ -235,7 +235,7 @@ func afterEdit(e env, path string, user bool, b *strings.Builder) error {
 		return nil
 	}
 	if !user {
-		b.WriteString("commit .cippus.toml and the host files that changed\n")
+		b.WriteString("commit " + filepath.Base(config.ProjectPath(p.Root)) + " and the host files that changed\n")
 	}
 	return nil
 }

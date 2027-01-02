@@ -98,8 +98,8 @@ func CodexHooks(data []byte) ([]byte, bool, error) {
 	return out, string(out) != string(data), nil
 }
 
-// setGroup replaces cippus's matcher group for an event, or appends it,
-// and leaves every other group as it is.
+// setGroup replaces the matcher group of cippus or of a predecessor for an
+// event, or appends it, and leaves every other group as it is.
 func setGroup(hooks *ojson.Object, event, matcher, command string, failClosed bool) {
 	handler := ojson.NewObject()
 	handler.Set("type", "command")
@@ -120,7 +120,7 @@ func setGroup(hooks *ojson.Object, event, matcher, command string, failClosed bo
 	var out []any
 	placed := false
 	for _, g := range groups {
-		if isOurs(g) || runs(g, legacyHook) {
+		if isOurs(g) || isReplaced(g) {
 			if !placed {
 				out = append(out, group)
 				placed = true
@@ -165,12 +165,6 @@ func anyGroup(obj *ojson.Object, wanted func(group any) bool, events ...string) 
 func HasHooks(data []byte) bool {
 	obj, err := settingsObject(data)
 	return err == nil && anyGroup(obj, isOurs, "PreToolUse") && anyGroup(obj, isOurs, "PostToolUse")
-}
-
-// HasLegacyHooks reports a secret-guard hook in a settings or hooks file.
-func HasLegacyHooks(data []byte) bool {
-	obj, err := settingsObject(data)
-	return err == nil && anyGroup(obj, func(g any) bool { return runs(g, legacyHook) }, hookEvents...)
 }
 
 // HooksCurrent reports whether a settings or hooks file has the hooks for the
