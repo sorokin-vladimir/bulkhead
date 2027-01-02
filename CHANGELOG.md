@@ -1,6 +1,19 @@
 # Changelog
 
-bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
+Up to 0.6.3 cippus was called bulkhead. It grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
+
+## 0.7.0 - 2027-01-02
+
+### Coming from bulkhead
+
+bulkhead is called cippus from this version on. Install it next to bulkhead, then run `cippus install --user` and `cippus install` in each project that has bulkhead's files. It replaces the hooks and the Codex profile of bulkhead, takes over the rules it wrote, and copies your settings. In Codex, trust the new hooks in `/hooks` afterwards.
+
+Until a project has moved, its `.bulkhead.toml` still counts. Keep bulkhead installed until every project has: without the program its hooks refuse every command. [Coming from bulkhead](https://github.com/sorokin-vladimir/cippus/blob/main/docs/from-bulkhead.md) has the steps.
+
+### Features
+
+- [breaking] Rename bulkhead to cippus
+- Take over what bulkhead has set up
 
 ## 0.6.3 - 2027-01-02
 
