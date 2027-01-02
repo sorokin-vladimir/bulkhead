@@ -2,6 +2,26 @@
 
 bulkhead grew out of secret-guard 0.4.1; that history lives in the [secret-guard repository](https://github.com/sorokin-vladimir/secret-guard).
 
+## 0.6.3 - 2027-01-02
+
+### bulkhead becomes cippus
+
+This is the last version under the name bulkhead. The project goes on as cippus, starting with 0.7.0. Until that is out there is nothing to do: bulkhead keeps protecting as before.
+
+Then install cippus next to bulkhead and run `cippus install` wherever bulkhead is set up. Remove bulkhead last: without the program its hooks refuse every command. [How to move](https://github.com/sorokin-vladimir/bulkhead/blob/main/docs/from-bulkhead.md) has the steps.
+
+### Features
+
+- Announce the new name, cippus
+
+### Documentation
+
+- Say whose question Claude Code shows
+
+### Tests
+
+- Make the missed deadline tests steady
+
 ## 0.6.2 - 2027-01-01
 
 ### Features
